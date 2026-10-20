@@ -1,0 +1,52 @@
+## Dotfiles lists the sidebar as a prerequisite
+
+**Category:** enhancement
+**Summary:** dotfiles stops holding the sidebar's programs and lists agent-sidebar as a prerequisite, cloned on its own and installed by role, while keeping the configuration that wires it in; the sidebar on the Mac and remote-1 behaves as it did
+**Status:** ready-for-agent
+**blocked-by:** [standalone/001-extract-with-history], [standalone/002-install-by-host-role]
+
+**Current behavior:**
+dotfiles holds the sidebar's scripts in its `bin` package, the frame's
+config in its `tmux` package, the loop's crate, and the sidebar's Readme
+sections. Its configuration wires them in: the sidebar's lines in the Oh
+my tmux! local config, and the hooks and status line in the user-level
+Claude settings. The Mac and remote-1 get both by stowing dotfiles.
+
+**Desired behavior:**
+- dotfiles no longer holds the sidebar's programs, the frame's config, the
+  crate or its Readme sections
+- dotfiles' Readme lists agent-sidebar beside its other prerequisites: clone
+  it on its own, run its installer with the host's role, and read its
+  README for the rest. dotfiles' agent instructions no longer describe the
+  crate
+- dotfiles keeps the configuration, as it does for tmux and Claude Code:
+  the sidebar's tmux bindings and hooks, and the Claude hooks and status
+  line, call the installed programs at the paths they use today
+- On the Mac and on remote-1, after the switch, the sidebar behaves as before
+- Switching a host leaves no symlink pointing at a dotfiles file that is
+  gone
+
+**Key interfaces:**
+- The stow packages that lose files: `bin` and `tmux`
+- The installed paths the configuration calls the programs by
+- The switch-over steps per host: unstow before the pull, then restow,
+  clone agent-sidebar and install
+
+**Acceptance criteria:**
+- [ ] The Maintainer creates agent-sidebar's remote, and dotfiles' Readme
+      names it
+- [ ] dotfiles' tree holds none of the moved files; what `git grep
+      claude-sidebar` finds there is configuration calling an installed
+      program, or the Readme's prerequisite entry
+- [ ] On the Mac, a fresh clone of each repo, dotfiles stowed and
+      agent-sidebar installed as `workstation`, gives the Maintainer a
+      working frame
+- [ ] On remote-1, installed as `host`, the Mac's sidebar lists remote-1's
+      sessions as before
+- [ ] On both hosts `find -L ~/.local/bin ~ -maxdepth 1 -type l` lists
+      nothing
+
+**Out of scope:**
+- Changing the configuration itself, including moving the Mac's setup to
+  Omarchy's conventions, which is dotfiles' work
+- dotfiles' other packages
