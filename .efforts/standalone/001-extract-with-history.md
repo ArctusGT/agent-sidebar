@@ -50,7 +50,7 @@ the kit, its links, and copies of `multi-host-agents` 034 and 035.
 **Acceptance criteria:**
 - [x] `git log --follow` on `claude-sidebar` and on the crate's `main.rs`
       each reaches that file's first commit in dotfiles
-- [ ] `.agents/bin/new-slice multi-host-agents probe` prints 039; the
+- [x] `.agents/bin/new-slice multi-host-agents probe` prints 039; the
       probe file is deleted afterwards
 - [ ] `cargo test` passes for the crate from a clean clone of this repo
 - [ ] Every shipped check answers `--help`, and the sessions comparison
