@@ -10,7 +10,7 @@
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 crate=$(dirname "$here")
 repo=$(dirname "$crate")
-SIDEBAR=$(realpath "${SIDEBAR:-$repo/bin/.local/bin/claude-sidebar}")
+SIDEBAR=$(realpath "${SIDEBAR:-$repo/bin/claude-sidebar}")
 if [[ -z $BINARY ]]; then
   BINARY=$crate/target/release/claude-sidebar-loop
   [[ -x $BINARY ]] || cargo build --release --locked --quiet --manifest-path "$crate/Cargo.toml" || exit 1

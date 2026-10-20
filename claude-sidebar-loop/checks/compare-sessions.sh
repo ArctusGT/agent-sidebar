@@ -21,7 +21,7 @@ usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
 (( $# == 0 )) || { usage >&2; exit 2; }
 source "$(dirname "$0")/lib.sh"
-reference=$repo/bin/.local/bin/claude-sessions binary=$BINARY
+reference=$repo/bin/claude-sessions binary=$BINARY
 work=$(mktemp -d -t x)
 src_state=$work/src-state src_records=$work/src-records panes_file=$work/src-panes
 mkdir -p "$src_state" "$src_records"
