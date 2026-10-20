@@ -26,8 +26,9 @@ revision, `profile.sh` measures CPU, and `install.sh` runs the repo's installer
 for each role under a scratch HOME. Each runs in a directory of its own,
 and in tmux servers of its own where it needs one, so none touches the usual
 tmux or a running sidebar's cache. `SIDEBAR` and `BINARY` choose the script
-and binary a check runs, by default this repo's `bin/claude-sidebar` and the
-crate's release build.
+and binary the sidebar's checks run, by default this repo's
+`bin/claude-sidebar` and the crate's release build; `install.sh` always runs
+the repo's installer and its build.
 
 ## Run the sidebar
 

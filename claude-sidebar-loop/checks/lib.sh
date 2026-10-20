@@ -1,5 +1,6 @@
-# Sourced by the checks, which each run a sidebar script and a claude-sidebar-loop
-# binary in a throwaway tmux server and a directory of their own.
+# Sourced by the checks, which each run in a directory of their own; those of
+# the sidebar run a sidebar script and a claude-sidebar-loop binary in a
+# throwaway tmux server.
 #   SIDEBAR  the claude-sidebar script (default: the repo's)
 #   BINARY   the claude-sidebar-loop binary (default: this crate, built
 #            into its target/ if absent)

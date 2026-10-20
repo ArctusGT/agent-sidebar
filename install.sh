@@ -25,6 +25,7 @@ link() { targets+=("$1"); sources+=("$2"); }
 # a host's part, then what the workstation adds for the frame
 scripts=(claude-sessions claude-session-state claude-statusline claude-tmux-status claude-sidebar)
 needs=(jq bash:5.0 tmux cargo:1.92)
+(( $# == 1 )) || { usage >&2; exit 2; }
 case $1 in
   --help) usage; exit 0 ;;
   host) ;;
@@ -82,6 +83,12 @@ for i in "${!targets[@]}"; do
     todo+=("$i")
   fi
 done
+# the loop is copied in place, over a real file such as cargo install left,
+# but never through a link
+if [[ -L $bin/claude-sidebar-loop ]]; then
+  echo "install.sh: ~/.local/bin/claude-sidebar-loop links to $(readlink "$bin/claude-sidebar-loop"), where the loop is copied" >&2
+  taken=1
+fi
 (( taken )) && { echo "install.sh: changed nothing; move those aside and run it again" >&2; exit 1; }
 
 crate=$repo/claude-sidebar-loop
@@ -100,7 +107,7 @@ if ! cmp -s "$built" "$bin/claude-sidebar-loop"; then
 fi
 
 for i in "${todo[@]}"; do
-  ln -s "${sources[i]}" "${targets[i]}"
+  ln -s "${sources[i]}" "${targets[i]}" || exit 1
   echo "linked $(shown "${targets[i]}")"
   changed=1
 done

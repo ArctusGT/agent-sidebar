@@ -5,7 +5,8 @@
 #   install.sh   (no arguments)
 # Builds the loop into the crate's target/, as the installer does. Changes
 # nothing outside its temporary directory; keeps the real CARGO_HOME and
-# RUSTUP_HOME, so cargo finds its toolchain under the scratch HOME.
+# RUSTUP_HOME, so cargo finds its toolchain under the scratch HOME. TMPDIR
+# chooses where that directory goes.
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 source "$(dirname "$0")/lib.sh"
 installer=$repo/install.sh
@@ -45,7 +46,7 @@ frame_config_linked() { # $1 case
 
 install_in host host
 check "host: exits 0" test $? -eq 0
-check "host: links the four hook-side scripts and claude-sidebar, nothing else" links_exactly host "$host_scripts"
+check "host: links its five scripts, nothing else" links_exactly host "$host_scripts"
 check "host: installs the loop" loop_installed host
 check "host: leaves the frame's config out" test ! -e "$run/host/.tmux-frame.conf" -a ! -L "$run/host/.tmux-frame.conf"
 
@@ -69,20 +70,28 @@ second_run_changes_nothing() { # $1 case, $2 role
 check "host: a second run reports no change and changes nothing" second_run_changes_nothing host host
 check "workstation: a second run reports no change and changes nothing" second_run_changes_nothing ws workstation
 
-# whether workstation under HOME=$run/$1, with claude-statusline already taken
+# whether workstation under HOME=$run/$1, with ~/.local/bin/$3 already taken
 # by what $2 makes there, names it, exits non-zero and creates nothing else
-refuses_taken_target() { # $1 case, $2 command that makes the taken target at its argument
-  local home=$run/$1 taken=$run/$1/.local/bin/claude-statusline
+refuses_taken_target() { # $1 case, $2 command that makes the taken target at its argument, $3 its name
+  local home=$run/$1
   mkdir -p "$home/.local/bin"
-  "$2" "$taken"
+  "$2" "$home/.local/bin/$3"
   ! install_in "$1" workstation &&
-    grep -qF '~/.local/bin/claude-statusline' "$home.out" &&
-    [[ $(cd "$home" && find . | sort | tr '\n' ' ') == ". ./.local ./.local/bin ./.local/bin/claude-statusline " ]]
+    grep -qF "~/.local/bin/$3" "$home.out" &&
+    [[ $(cd "$home" && find . | sort | tr '\n' ' ') == ". ./.local ./.local/bin ./.local/bin/$3 " ]]
 }
 real_file() { echo mine >"$1"; }
 foreign_link() { ln -s /usr/bin/true "$1"; }
-check "a real file at one target is named, exit non-zero, nothing else created" refuses_taken_target real real_file
-check "a symlink elsewhere at one target is named, exit non-zero, nothing else created" refuses_taken_target foreign foreign_link
+check "a real file at one target is named, exit non-zero, nothing else created" refuses_taken_target real real_file claude-statusline
+check "a symlink elsewhere at one target is named, exit non-zero, nothing else created" refuses_taken_target foreign foreign_link claude-statusline
+check "a symlink where the loop is copied is named, exit non-zero, nothing else created" refuses_taken_target loop-link foreign_link claude-sidebar-loop
+
+# whether a second argument is refused with usage, exit 2, and HOME left empty
+refuses_extra_argument() { # $1 case
+  install_in "$1" host extra
+  [[ $? == 2 ]] && grep -q 'install.sh host' "$run/$1.out" && [[ -z $(ls -A "$run/$1") ]]
+}
+check "a second argument prints usage, exits 2 and changes nothing" refuses_extra_argument extra
 
 # PATH with each directory holding jq swapped for a copy of it without jq
 no_jq_path() {
