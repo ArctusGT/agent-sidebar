@@ -31,13 +31,23 @@ esac
 
 crate=$repo/claude-sidebar-loop
 cargo build --quiet --locked --release --manifest-path "$crate/Cargo.toml" --target-dir "$crate/target" || exit 1
+changed=0
 mkdir -p "$bin"
-# a new file renamed into place, so a running loop keeps its own
-cp "$crate/target/release/claude-sidebar-loop" "$bin/.claude-sidebar-loop.new"
-mv -f "$bin/.claude-sidebar-loop.new" "$bin/claude-sidebar-loop"
-echo "installed ~/.local/bin/claude-sidebar-loop"
+built=$crate/target/release/claude-sidebar-loop
+# cargo install would replace the loop on every run, built or not; a copy made
+# only when the build differs leaves a second run changing nothing. A new file
+# renamed into place, so a running loop keeps its own
+if ! cmp -s "$built" "$bin/claude-sidebar-loop"; then
+  cp "$built" "$bin/.claude-sidebar-loop.new"
+  mv -f "$bin/.claude-sidebar-loop.new" "$bin/claude-sidebar-loop"
+  echo "installed ~/.local/bin/claude-sidebar-loop"
+  changed=1
+fi
 
 for i in "${!targets[@]}"; do
+  [[ -L ${targets[i]} ]] && continue
   ln -s "${sources[i]}" "${targets[i]}"
   echo "linked ~${targets[i]#"$HOME"}"
+  changed=1
 done
+(( changed )) || echo "install.sh: nothing to change"

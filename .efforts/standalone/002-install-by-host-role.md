@@ -47,7 +47,7 @@ workstation `cargo` was missing, measured with `command -v`.
       hook-side scripts and `claude-sidebar` and installs the loop, and
       `workstation` links all eight and the frame's config and installs the
       loop under that `HOME`
-- [ ] A second run of either reports no change and changes nothing
+- [x] A second run of either reports no change and changes nothing
 - [ ] A real file at one target is named, the exit status is non-zero, and
       no other target was created
 - [ ] With `PATH` lacking `jq`, the installer names `jq` and links nothing

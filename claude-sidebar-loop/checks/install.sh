@@ -54,4 +54,18 @@ check "workstation: links all eight scripts" links_exactly ws "$all_scripts"
 check "workstation: installs the loop" loop_installed ws
 check "workstation: links the frame's config" frame_config_linked ws
 
+# whether a second run under HOME=$run/$1 says nothing changed, and nothing
+# under it was created, removed or written
+second_run_changes_nothing() { # $1 case, $2 role
+  local home=$run/$1 before
+  before=$(find "$home" | sort)
+  touch "$run/stamp"
+  sleep 1 # a filesystem with whole-second times would hide a write
+  install_in "$1" "$2" || return 1
+  grep -q 'nothing to change' "$home.out" &&
+    [[ $(find "$home" | sort) == "$before" && -z $(find "$home" -newer "$run/stamp") ]]
+}
+check "host: a second run reports no change and changes nothing" second_run_changes_nothing host host
+check "workstation: a second run reports no change and changes nothing" second_run_changes_nothing ws workstation
+
 exit $fail
