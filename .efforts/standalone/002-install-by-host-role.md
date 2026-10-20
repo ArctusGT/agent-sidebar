@@ -50,7 +50,7 @@ workstation `cargo` was missing, measured with `command -v`.
 - [x] A second run of either reports no change and changes nothing
 - [x] A real file at one target is named, the exit status is non-zero, and
       no other target was created
-- [ ] With `PATH` lacking `jq`, the installer names `jq` and links nothing
+- [x] With `PATH` lacking `jq`, the installer names `jq` and links nothing
 - [ ] On the Omarchy workstation, after `workstation`,
       `claude-sidebar-loop --help` runs and `tmux-frame` opens the frame
 

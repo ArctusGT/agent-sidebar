@@ -83,4 +83,31 @@ foreign_link() { ln -s /usr/bin/true "$1"; }
 check "a real file at one target is named, exit non-zero, nothing else created" refuses_taken_target real real_file
 check "a symlink elsewhere at one target is named, exit non-zero, nothing else created" refuses_taken_target foreign foreign_link
 
+# PATH with each directory holding jq swapped for a copy of it without jq
+no_jq_path() {
+  local dir mirror path=
+  IFS=: read -r -a dirs <<<"$PATH"
+  for dir in "${dirs[@]}"; do
+    if [[ -e $dir/jq ]]; then
+      mirror=$(mktemp -d "$run/path.XXXXXX")
+      for cmd in "$dir"/*; do [[ ${cmd##*/} == jq ]] || ln -s "$cmd" "$mirror/"; done
+      dir=$mirror
+    fi
+    path+=${path:+:}$dir
+  done
+  echo "$path"
+}
+lacks_jq() ( PATH=$(no_jq_path); ! command -v jq >/dev/null )
+
+# whether $2 under HOME=$run/$1, with PATH lacking jq, names jq, exits
+# non-zero and leaves HOME empty
+names_missing_jq() { # $1 case, $2 role
+  local home=$run/$1
+  ( PATH=$(no_jq_path); ! install_in "$1" "$2" ) &&
+    grep -qw jq "$home.out" && [[ -z $(ls -A "$home") ]]
+}
+check "the PATH made for the next cases lacks jq" lacks_jq
+check "host: with PATH lacking jq, names jq and links nothing" names_missing_jq nojq-host host
+check "workstation: with PATH lacking jq, names jq and links nothing" names_missing_jq nojq-ws workstation
+
 exit $fail

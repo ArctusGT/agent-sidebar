@@ -9,6 +9,9 @@
 #                            claude-tmux-status, claude-sidebar and the loop
 #   install.sh workstation   everything: every script in bin/, the loop, and
 #                            tmux/tmux-frame.conf as ~/.tmux-frame.conf
+# Needs jq, bash 5, tmux and cargo 1.92 for both roles, and fzf 0.74, curl
+# and perl for the workstation. Changes nothing while one is missing, or while
+# a target holds anything but its link into this checkout.
 # HOME chooses where things land.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
@@ -22,12 +25,35 @@ case $1 in
   host)
     for name in claude-sessions claude-session-state claude-statusline claude-tmux-status claude-sidebar; do
       link "$bin/$name" "$repo/bin/$name"
-    done ;;
+    done
+    needs=(jq bash:5.0 tmux cargo:1.92) ;;
   workstation)
     for script in "$repo"/bin/*; do link "$bin/${script##*/}" "$script"; done
-    link "$HOME/.tmux-frame.conf" "$repo/tmux/tmux-frame.conf" ;;
+    link "$HOME/.tmux-frame.conf" "$repo/tmux/tmux-frame.conf"
+    needs=(jq bash:5.0 tmux cargo:1.92 fzf:0.74 curl perl) ;;
   *) usage >&2; exit 2 ;;
 esac
+
+# each of needs, CMD or CMD:LEAST, that is not on PATH or whose --version
+# reports a major.minor below LEAST
+missing=()
+for need in "${needs[@]}"; do
+  cmd=${need%%:*} least=${need#"$cmd"}; least=${least#:}
+  if ! command -v "$cmd" >/dev/null; then
+    missing+=("$cmd")
+  elif [[ $least ]]; then
+    have=$("$cmd" --version 2>/dev/null | awk 'match($0, /[0-9]+\.[0-9]+/) {print substr($0, RSTART, RLENGTH); exit}')
+    IFS=. read -r have_major have_minor <<<"${have:-0.0}"
+    IFS=. read -r least_major least_minor <<<"$least"
+    (( have_major > least_major || (have_major == least_major && have_minor >= least_minor) )) ||
+      missing+=("$cmd $least or later (found ${have:-no version})")
+  fi
+done
+if (( ${#missing[@]} )); then
+  for need in "${missing[@]}"; do echo "install.sh: $1 needs $need" >&2; done
+  echo "install.sh: changed nothing" >&2
+  exit 1
+fi
 
 shown() { echo "~${1#"$HOME"}"; } # $1 a path under HOME, as ~/...
 
