@@ -11,9 +11,11 @@ On the workstation, from the repo root:
     claude-sidebar-loop/checks/compare-sessions.sh
     claude-sidebar-loop/checks/e2e.sh
 
-`cargo test` should end in `test result: ok`, and each check prints one
-`ok` or `FAIL` line per case. The checks build the binary into
-`claude-sidebar-loop/target/` when it is missing.
+`cargo test` should end in `test result: ok`, `compare-sessions.sh` prints
+`identical` or `DIFFER` for each output it compares, and `e2e.sh` one `ok` or
+`FAIL` line per case. The checks build the binary into
+`claude-sidebar-loop/target/` when it is missing. On Linux, run only the first
+two: the other checks take BSD `mktemp` and `stat` (`checks/lib.sh` says which).
 
 `claude-sidebar-loop/checks/` holds the scripts that check the sidebar and the
 binary (`--help` says what each does): `attach.sh` drives `attach`,
@@ -48,10 +50,12 @@ The scripts call each other, and the frame reads its config, at fixed paths:
 
 A remote host that only answers the workstation's sidebar needs
 `claude-session-state`, `claude-statusline`, `claude-tmux-status` and
-`claude-sessions`, and the Claude Code hooks below.
+`claude-sessions`, and the Claude Code hooks below. To open its background
+sessions from the sidebar it also needs `claude-sidebar` and the binary, which
+the workstation runs there as `claude-sidebar attach`.
 
-It needs `jq`, `fzf` 0.74 or later, `curl`, `perl`, bash 5, and `cargo` 1.92
-or later to build the binary.
+The workstation needs `jq`, `fzf` 0.74 or later, `curl`, `perl`, bash 5, and
+`cargo` 1.92 or later to build the binary; a remote host needs `jq`.
 
 ## What a host's configuration wires in
 
@@ -88,6 +92,9 @@ configuration (dotfiles, for the Maintainer's hosts).
   running `claude-sidebar edge SIDE #{client_tty} #{pane_id} #{@ssh_tmux}`
 - `M-Shift-1` … `M-Shift-9` running `claude-sidebar pin-shown N`, under both
   `M-!`-style and `M-S-1`-style names
+- `M-MouseDrag1Pane` keeping the drag's start pane in its window's
+  `@drag_src`, which `tmux-mirror drop` takes for the mirror float; on a
+  remote host's tmux too, to mirror its panes
 - `detach-on-destroy off`, so closing a session's last window does not end
   the frame or an `ssh-tmux` relay
 

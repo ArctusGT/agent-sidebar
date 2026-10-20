@@ -3,7 +3,8 @@
 #   SIDEBAR  the claude-sidebar script (default: the repo's)
 #   BINARY   the claude-sidebar-loop binary (default: this crate, built
 #            into its target/ if absent)
-# macOS and bash 5 (EPOCHREALTIME, mapfile, BSD stat and mktemp).
+# bash 5 (EPOCHREALTIME, mapfile). scratch() takes BSD mktemp, so a check
+# calling it runs on macOS only; e2e.sh also takes BSD stat.
 # Nothing here touches the usual tmux, ~/.local or the TMPDIR a live sidebar
 # keeps its cache in.
 
