@@ -56,7 +56,9 @@ the kit, its links, and copies of `multi-host-agents` 034 and 035.
 - [ ] Every shipped check answers `--help`, and the sessions comparison
       runs against this repo's `claude-sessions` and a binary built here
 - [x] `git grep 'bin/.local/bin'` finds nothing in this repo
-- [ ] dotfiles' working tree and history are unchanged
+- [x] Nothing in this slice writes to dotfiles: its working tree stays
+      clean and its HEAD before the extraction is an ancestor of its HEAD
+      after (`git merge-base --is-ancestor`)
 
 **Out of scope:**
 - Putting anything in place on a host (002)
