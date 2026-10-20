@@ -35,7 +35,7 @@ Claude settings. The Mac and remote-1 get both by stowing dotfiles.
 **Acceptance criteria:**
 - [x] The Maintainer creates agent-sidebar's remote, and dotfiles' Readme
       names it
-- [ ] dotfiles' tree holds none of the moved files; what `git grep
+- [x] dotfiles' tree holds none of the moved files; what `git grep
       claude-sidebar` finds there is configuration calling an installed
       program, or the Readme's prerequisite entry
 - [ ] On the Mac, a fresh clone of each repo, dotfiles stowed and
