@@ -22,7 +22,8 @@ and the other checks that use `lib.sh`'s `scratch()` take BSD `mktemp` and
 binary (`--help` says what each does): `attach.sh` drives `attach`,
 `respawn.sh` and `e2e.sh` drive a sidebar, `compare-sessions.sh` and
 `compare-rows.py` compare the binary with `claude-sessions` and with an earlier
-revision, and `profile.sh` measures CPU. Each runs in a directory of its own,
+revision, `profile.sh` measures CPU, and `install.sh` runs the repo's installer
+for each role under a scratch HOME. Each runs in a directory of its own,
 and in tmux servers of its own where it needs one, so none touches the usual
 tmux or a running sidebar's cache. `SIDEBAR` and `BINARY` choose the script
 and binary a check runs, by default this repo's `bin/claude-sidebar` and the
@@ -39,25 +40,27 @@ usual tmux on the right, bar and windows as always. The frame binds no
 prefix, so every tmux key reaches the right pane, and `prefix f` there
 switches only that pane. Detaching the right pane closes the frame.
 
-## Where things go on a host
+## Install on a host
 
-The scripts call each other, and the frame reads its config, at fixed paths:
+From a clone of this repo, on the host:
 
-| from this repo | installed as |
-|---|---|
-| `bin/*` | `~/.local/bin/*` |
-| `claude-sidebar-loop`, built with `cargo install --locked --path claude-sidebar-loop --root ~/.local` | `~/.local/bin/claude-sidebar-loop` |
-| `tmux/tmux-frame.conf` | `~/.tmux-frame.conf` |
+    ./install.sh workstation   # the workstation, which runs the frame
+    ./install.sh host          # a remote the workstation's sidebar lists
 
-A remote host that only answers the workstation's sidebar needs
-`claude-session-state`, `claude-statusline`, `claude-tmux-status` and
-`claude-sessions`, and the Claude Code hooks below. To open its background
-sessions from the sidebar it also needs `claude-sidebar` and the binary, which
-the workstation runs there as `claude-sidebar attach`.
+Each script lands in `~/.local/bin` as a symlink into the clone, and on the
+workstation the frame's config as `~/.tmux-frame.conf`, so a pull updates
+them. The binary is built from the clone and copied to
+`~/.local/bin/claude-sidebar-loop`; run `install.sh` again after a pull to
+rebuild it. `host` installs what the workstation runs there:
+`claude-sessions`, the three scripts the hooks call (`claude-session-state`,
+`claude-statusline`, `claude-tmux-status`), and `claude-sidebar` with the
+binary, which open a background session as `claude-sidebar attach`.
 
-Every host needs `jq`, and `cargo` 1.92 or later wherever the binary is
-built. The workstation also needs `fzf` 0.74 or later, `curl`, `perl` and
-bash 5.
+Both roles need `jq`, bash 5, tmux and `cargo` 1.92 or later, and the
+workstation also `fzf` 0.74 or later, `curl` and `perl`. `install.sh` names any
+that is missing, or a target already holding a file or a link elsewhere, and
+then changes nothing. A second run prints `nothing to change`. `--help` lists
+the rest.
 
 ## What a host's configuration wires in
 
