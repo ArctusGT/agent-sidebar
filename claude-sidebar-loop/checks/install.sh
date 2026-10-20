@@ -70,7 +70,7 @@ check "workstation: a second run reports no change and changes nothing" second_r
 
 # whether workstation under HOME=$run/$1, with claude-statusline already taken
 # by what $2 makes there, names it, exits non-zero and creates nothing else
-refuses_taken_target() { # $1 case, $2 command making $3 the taken target
+refuses_taken_target() { # $1 case, $2 command that makes the taken target at its argument
   local home=$run/$1 taken=$run/$1/.local/bin/claude-statusline
   mkdir -p "$home/.local/bin"
   "$2" "$taken"

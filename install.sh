@@ -13,6 +13,7 @@
 # and perl for the workstation. Changes nothing while one is missing, or while
 # a target holds anything but its link into this checkout.
 # HOME chooses where things land.
+# Written for bash 3.2, macOS's own, so that it can name bash 5 as missing.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
 repo=$(cd "$(dirname "$0")" && pwd -P)
@@ -22,17 +23,18 @@ bin=$HOME/.local/bin
 targets=() sources=()
 link() { targets+=("$1"); sources+=("$2"); }
 case $1 in
-  host)
-    for name in claude-sessions claude-session-state claude-statusline claude-tmux-status claude-sidebar; do
-      link "$bin/$name" "$repo/bin/$name"
-    done
-    needs=(jq bash:5.0 tmux cargo:1.92) ;;
-  workstation)
-    for script in "$repo"/bin/*; do link "$bin/${script##*/}" "$script"; done
-    link "$HOME/.tmux-frame.conf" "$repo/tmux/tmux-frame.conf"
-    needs=(jq bash:5.0 tmux cargo:1.92 fzf:0.74 curl perl) ;;
+  host | workstation) ;;
   *) usage >&2; exit 2 ;;
 esac
+# a host's part, then what the workstation adds for the frame
+scripts=(claude-sessions claude-session-state claude-statusline claude-tmux-status claude-sidebar)
+needs=(jq bash:5.0 tmux cargo:1.92)
+if [[ $1 == workstation ]]; then
+  scripts+=(ssh-tmux tmux-frame tmux-mirror)
+  needs+=(fzf:0.74 curl perl)
+  link "$HOME/.tmux-frame.conf" "$repo/tmux/tmux-frame.conf"
+fi
+for name in "${scripts[@]}"; do link "$bin/$name" "$repo/bin/$name"; done
 
 # each of needs, CMD or CMD:LEAST, that is not on PATH or whose --version
 # reports a major.minor below LEAST
@@ -57,8 +59,9 @@ fi
 
 shown() { echo "~${1#"$HOME"}"; } # $1 a path under HOME, as ~/...
 
-# a target holding anything but the link this would make is the host's own
-taken=0
+# a target holding anything but the link this would make is the host's own;
+# todo holds the targets still absent
+taken=0 todo=()
 for i in "${!targets[@]}"; do
   if [[ -L ${targets[i]} ]]; then
     [[ $(readlink "${targets[i]}") == "${sources[i]}" ]] && continue
@@ -66,6 +69,7 @@ for i in "${!targets[@]}"; do
   elif [[ -e ${targets[i]} ]]; then
     echo "install.sh: $(shown "${targets[i]}") is a file of its own" >&2
   else
+    todo+=("$i")
     continue
   fi
   taken=1
@@ -81,14 +85,13 @@ built=$crate/target/release/claude-sidebar-loop
 # only when the build differs leaves a second run changing nothing. A new file
 # renamed into place, so a running loop keeps its own
 if ! cmp -s "$built" "$bin/claude-sidebar-loop"; then
-  cp "$built" "$bin/.claude-sidebar-loop.new"
-  mv -f "$bin/.claude-sidebar-loop.new" "$bin/claude-sidebar-loop"
+  cp "$built" "$bin/.claude-sidebar-loop.new" &&
+    mv -f "$bin/.claude-sidebar-loop.new" "$bin/claude-sidebar-loop" || exit 1
   echo "installed ~/.local/bin/claude-sidebar-loop"
   changed=1
 fi
 
-for i in "${!targets[@]}"; do
-  [[ -L ${targets[i]} ]] && continue
+for i in "${todo[@]}"; do
   ln -s "${sources[i]}" "${targets[i]}"
   echo "linked $(shown "${targets[i]}")"
   changed=1

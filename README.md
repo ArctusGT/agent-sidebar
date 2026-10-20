@@ -56,11 +56,9 @@ rebuild it. `host` installs what the workstation runs there:
 `claude-statusline`, `claude-tmux-status`), and `claude-sidebar` with the
 binary, which open a background session as `claude-sidebar attach`.
 
-Both roles need `jq`, bash 5, tmux and `cargo` 1.92 or later, and the
-workstation also `fzf` 0.74 or later, `curl` and `perl`. `install.sh` names any
-that is missing, or a target already holding a file or a link elsewhere, and
-then changes nothing. A second run prints `nothing to change`. `--help` lists
-the rest.
+`install.sh` names any prerequisite that is missing (`--help` lists them per
+role), or a target already holding a file or a link elsewhere, and then
+changes nothing. A second run prints `nothing to change`.
 
 ## What a host's configuration wires in
 
