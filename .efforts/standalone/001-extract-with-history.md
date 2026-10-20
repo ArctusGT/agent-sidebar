@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** This repo takes the sidebar's code and docs from dotfiles together with the commit history that built them, laid out as this repo's own, while dotfiles keeps running its copy unchanged until it switches over
-**Status:** ready-for-agent
+**Status:** ready-for-closure
 **blocked-by:**
 
 **Current behavior:**
@@ -55,7 +55,8 @@ the kit, its links, and copies of `multi-host-agents` 034 and 035.
 - [x] `cargo test` passes for the crate from a clean clone of this repo
 - [x] Every shipped check answers `--help`, and the sessions comparison
       runs against this repo's `claude-sessions` and a binary built here
-- [x] `git grep 'bin/.local/bin'` finds nothing in this repo
+- [x] `git grep 'bin/.local/bin'` finds nothing in this repo outside
+      this slice
 - [x] Nothing in this slice writes to dotfiles: its working tree stays
       clean and its HEAD before the extraction is an ancestor of its HEAD
       after (`git merge-base --is-ancestor`)
@@ -67,3 +68,26 @@ the kit, its links, and copies of `multi-host-agents` 034 and 035.
 - Removing anything from dotfiles (003)
 - Renaming commands or changing what any script does
 - Creating this repo's remote
+
+## Comments
+
+Left for the Maintainer after review:
+
+- 039 holds only while the local branch `worktree-036-sidebar-mouse`
+  exists, since main's history reaches 035 and `new-slice` reads
+  `git log --all`. Push it with the remote, or `new-slice` will hand out
+  036 again in a clone of main
+- `checks/lib.sh`'s `scratch()` still uses BSD `mktemp -d -t x`, so the
+  checks except `compare-sessions.sh` and `compare-rows.py` stay Mac-only,
+  with `e2e.sh`'s BSD `stat`; for 004
+- The checks sit inside the crate but drive `bin/` too, finding the repo
+  as the crate's parent. Moving `checks/` to the root is possible, and
+  low value
+- The README's install-path table becomes a second copy of the install
+  script once 002 exists; replace it with the install command then
+- The README's hook table and tmux wiring list mirror config held in
+  dotfiles, with nothing here to falsify them
+- `README.md`'s history is dotfiles' whole Readme history, so old
+  revisions still mention stow, `espidf-index` and TokyoNight
+- 19519a6's message says `lib.sh` is Mac-only through BSD `stat`; it is
+  through `mktemp`, and 25899d8 says so
