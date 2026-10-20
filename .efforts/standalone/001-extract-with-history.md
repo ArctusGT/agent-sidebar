@@ -55,7 +55,7 @@ the kit, its links, and copies of `multi-host-agents` 034 and 035.
 - [ ] `cargo test` passes for the crate from a clean clone of this repo
 - [ ] Every shipped check answers `--help`, and the sessions comparison
       runs against this repo's `claude-sessions` and a binary built here
-- [ ] `git grep 'bin/.local/bin'` finds nothing in this repo
+- [x] `git grep 'bin/.local/bin'` finds nothing in this repo
 - [ ] dotfiles' working tree and history are unchanged
 
 **Out of scope:**
