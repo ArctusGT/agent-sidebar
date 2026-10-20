@@ -51,7 +51,7 @@ workstation `cargo` was missing, measured with `command -v`.
 - [x] A real file at one target is named, the exit status is non-zero, and
       no other target was created
 - [x] With `PATH` lacking `jq`, the installer names `jq` and links nothing
-- [ ] On the Omarchy workstation, after `workstation`,
+- [x] On the Omarchy workstation, after `workstation`,
       `claude-sidebar-loop --help` runs and `tmux-frame` opens the frame
 
 **Out of scope:**
@@ -62,11 +62,6 @@ workstation `cargo` was missing, measured with `command -v`.
 - Installing prerequisites through a package manager
 
 ## Comments
-
-Waiting on the Maintainer: criterion 5's frame. `./install.sh workstation`
-ran on the Omarchy workstation and a second run prints `nothing to
-change`; `claude-sidebar-loop --help` runs, and `~/.tmux-frame.conf` loads
-in a throwaway server. `tmux-frame` opening the frame needs a terminal.
 
 Left for the Maintainer after review:
 
