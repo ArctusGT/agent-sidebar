@@ -52,7 +52,7 @@ the kit, its links, and copies of `multi-host-agents` 034 and 035.
       each reaches that file's first commit in dotfiles
 - [x] `.agents/bin/new-slice multi-host-agents probe` prints 039; the
       probe file is deleted afterwards
-- [ ] `cargo test` passes for the crate from a clean clone of this repo
+- [x] `cargo test` passes for the crate from a clean clone of this repo
 - [ ] Every shipped check answers `--help`, and the sessions comparison
       runs against this repo's `claude-sessions` and a binary built here
 - [x] `git grep 'bin/.local/bin'` finds nothing in this repo
