@@ -33,7 +33,7 @@ Claude settings. The Mac and remote-1 get both by stowing dotfiles.
   clone agent-sidebar and install
 
 **Acceptance criteria:**
-- [ ] The Maintainer creates agent-sidebar's remote, and dotfiles' Readme
+- [x] The Maintainer creates agent-sidebar's remote, and dotfiles' Readme
       names it
 - [ ] dotfiles' tree holds none of the moved files; what `git grep
       claude-sidebar` finds there is configuration calling an installed
