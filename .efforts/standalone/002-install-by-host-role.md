@@ -17,7 +17,10 @@ workstation `cargo` was missing, measured with `command -v`.
 - One installer, given a role:
   - `host` installs what a remote needs for a workstation's sidebar to list
     its sessions: `claude-sessions`, `claude-session-state`,
-    `claude-statusline` and `claude-tmux-status`
+    `claude-statusline` and `claude-tmux-status`; and to open its background
+    sessions, which the workstation does by running `claude-sidebar attach`
+    there: `claude-sidebar` and the loop built and installed from this
+    checkout
   - `workstation` installs everything: those four, the frame, the sidebar,
     the mirror, `ssh-tmux`, the frame's config, and the loop built and
     installed from this checkout
@@ -35,14 +38,15 @@ workstation `cargo` was missing, measured with `command -v`.
 - The installer's command line: one role argument, `--help`
 - The installed paths the scripts call each other by, and the path the
   frame reads its config from
-- The prerequisites `Readme` lists today for each part: `jq`, bash 5 and
-  tmux for both roles; `fzf` 0.74 or later, `curl`, `perl` and `cargo`
-  1.92 or later for the workstation
+- The prerequisites `Readme` lists today for each part: `jq`, bash 5, tmux
+  and `cargo` 1.92 or later for both roles; `fzf` 0.74 or later, `curl` and
+  `perl` for the workstation
 
 **Acceptance criteria:**
-- [ ] With `HOME` set to a scratch directory, `host` links exactly the four
-      hook-side scripts, and `workstation` links all eight and the frame's
-      config and installs the loop under that `HOME`
+- [x] With `HOME` set to a scratch directory, `host` links exactly the four
+      hook-side scripts and `claude-sidebar` and installs the loop, and
+      `workstation` links all eight and the frame's config and installs the
+      loop under that `HOME`
 - [ ] A second run of either reports no change and changes nothing
 - [ ] A real file at one target is named, the exit status is non-zero, and
       no other target was created
