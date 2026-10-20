@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** One installer puts the sidebar in place for a host's role, `host` for a remote that only needs to be listed and `workstation` for one that runs the frame, so the sidebar is a prerequisite installed from its own clone, as tmux and Claude Code are, and dotfiles holds only the configuration that wires it in
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** [standalone/001-extract-with-history]
 
 **Current behavior:**
