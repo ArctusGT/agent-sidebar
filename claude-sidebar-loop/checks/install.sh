@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Check the repo's install.sh for each role, with HOME a directory of its own
-# per case: what each role puts in place, prints one ok or FAIL line per case.
+# Check the repo's install.sh, each case under a HOME of its own: what each role
+# puts in place, a second run, a taken target and a missing prerequisite.
+# Prints one ok or FAIL line per case.
 #   install.sh   (no arguments)
 # Builds the loop into the crate's target/, as the installer does. Changes
 # nothing outside its temporary directory; keeps the real CARGO_HOME and
@@ -12,8 +13,8 @@ run=$(mktemp -d "${TMPDIR:-/tmp}/chkinstall.XXXXXX")
 trap 'rm -rf "$run"' EXIT
 export CARGO_HOME=${CARGO_HOME:-$HOME/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}
 
-hook_side="claude-session-state claude-sessions claude-sidebar claude-statusline claude-tmux-status"
-all_scripts="claude-session-state claude-sessions claude-sidebar claude-statusline claude-tmux-status ssh-tmux tmux-frame tmux-mirror"
+host_scripts="claude-session-state claude-sessions claude-sidebar claude-statusline claude-tmux-status"
+workstation_scripts="claude-session-state claude-sessions claude-sidebar claude-statusline claude-tmux-status ssh-tmux tmux-frame tmux-mirror"
 
 # install.sh $2.. under HOME=$run/$1, its output in $run/$1.out
 install_in() { # $1 case
@@ -44,13 +45,13 @@ frame_config_linked() { # $1 case
 
 install_in host host
 check "host: exits 0" test $? -eq 0
-check "host: links the four hook-side scripts and claude-sidebar, nothing else" links_exactly host "$hook_side"
+check "host: links the four hook-side scripts and claude-sidebar, nothing else" links_exactly host "$host_scripts"
 check "host: installs the loop" loop_installed host
 check "host: leaves the frame's config out" test ! -e "$run/host/.tmux-frame.conf" -a ! -L "$run/host/.tmux-frame.conf"
 
 install_in ws workstation
 check "workstation: exits 0" test $? -eq 0
-check "workstation: links all eight scripts" links_exactly ws "$all_scripts"
+check "workstation: links all eight scripts" links_exactly ws "$workstation_scripts"
 check "workstation: installs the loop" loop_installed ws
 check "workstation: links the frame's config" frame_config_linked ws
 

@@ -7,8 +7,9 @@
 #                            lists and opens: claude-sessions,
 #                            claude-session-state, claude-statusline,
 #                            claude-tmux-status, claude-sidebar and the loop
-#   install.sh workstation   everything: every script in bin/, the loop, and
-#                            tmux/tmux-frame.conf as ~/.tmux-frame.conf
+#   install.sh workstation   the host's part, plus ssh-tmux, tmux-frame,
+#                            tmux-mirror and tmux/tmux-frame.conf as
+#                            ~/.tmux-frame.conf
 # Needs jq, bash 5, tmux and cargo 1.92 for both roles, and fzf 0.74, curl
 # and perl for the workstation. Changes nothing while one is missing, or while
 # a target holds anything but its link into this checkout.
@@ -67,7 +68,7 @@ fi
 shown() { echo "~${1#"$HOME"}"; } # $1 a path under HOME, as ~/...
 
 # a target holding anything but the link this would make is the host's own;
-# todo holds the targets still absent
+# todo holds the indices of the targets still absent
 taken=0 todo=()
 for i in "${!targets[@]}"; do
   target=${targets[i]}
@@ -89,8 +90,8 @@ changed=0
 mkdir -p "$bin"
 built=$crate/target/release/claude-sidebar-loop
 # cargo install would replace the loop on every run, built or not; a copy made
-# only when the build differs leaves a second run changing nothing. A new file
-# renamed into place, so a running loop keeps its own
+# only when the build differs leaves a second run changing nothing. The copy is
+# renamed into place, so a running loop keeps the file it started from
 if ! cmp -s "$built" "$bin/claude-sidebar-loop"; then
   cp "$built" "$bin/.claude-sidebar-loop.new" &&
     mv -f "$bin/.claude-sidebar-loop.new" "$bin/claude-sidebar-loop" || exit 1

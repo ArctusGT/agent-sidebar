@@ -54,7 +54,8 @@ them. The binary is built from the clone and copied to
 rebuild it. `host` installs what the workstation runs there:
 `claude-sessions`, the three scripts the hooks call (`claude-session-state`,
 `claude-statusline`, `claude-tmux-status`), and `claude-sidebar` with the
-binary, which open a background session as `claude-sidebar attach`.
+binary, which the workstation runs there as `claude-sidebar attach` to open a
+background session.
 
 `install.sh` names any prerequisite that is missing (`--help` lists them per
 role), or a target already holding a file or a link elsewhere, and then
