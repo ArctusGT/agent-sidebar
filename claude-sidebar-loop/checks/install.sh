@@ -68,4 +68,19 @@ second_run_changes_nothing() { # $1 case, $2 role
 check "host: a second run reports no change and changes nothing" second_run_changes_nothing host host
 check "workstation: a second run reports no change and changes nothing" second_run_changes_nothing ws workstation
 
+# whether workstation under HOME=$run/$1, with claude-statusline already taken
+# by what $2 makes there, names it, exits non-zero and creates nothing else
+refuses_taken_target() { # $1 case, $2 command making $3 the taken target
+  local home=$run/$1 taken=$run/$1/.local/bin/claude-statusline
+  mkdir -p "$home/.local/bin"
+  "$2" "$taken"
+  ! install_in "$1" workstation &&
+    grep -qF '~/.local/bin/claude-statusline' "$home.out" &&
+    [[ $(cd "$home" && find . | sort | tr '\n' ' ') == ". ./.local ./.local/bin ./.local/bin/claude-statusline " ]]
+}
+real_file() { echo mine >"$1"; }
+foreign_link() { ln -s /usr/bin/true "$1"; }
+check "a real file at one target is named, exit non-zero, nothing else created" refuses_taken_target real real_file
+check "a symlink elsewhere at one target is named, exit non-zero, nothing else created" refuses_taken_target foreign foreign_link
+
 exit $fail
