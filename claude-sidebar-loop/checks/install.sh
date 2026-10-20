@@ -85,7 +85,7 @@ check "a symlink elsewhere at one target is named, exit non-zero, nothing else c
 
 # PATH with each directory holding jq swapped for a copy of it without jq
 no_jq_path() {
-  local dir mirror path=
+  local dir dirs cmd mirror path=
   IFS=: read -r -a dirs <<<"$PATH"
   for dir in "${dirs[@]}"; do
     if [[ -e $dir/jq ]]; then
@@ -97,13 +97,14 @@ no_jq_path() {
   done
   echo "$path"
 }
-lacks_jq() ( PATH=$(no_jq_path); ! command -v jq >/dev/null )
+no_jq=$(no_jq_path)
+lacks_jq() ( PATH=$no_jq; ! command -v jq >/dev/null )
 
 # whether $2 under HOME=$run/$1, with PATH lacking jq, names jq, exits
 # non-zero and leaves HOME empty
 names_missing_jq() { # $1 case, $2 role
   local home=$run/$1
-  ( PATH=$(no_jq_path); ! install_in "$1" "$2" ) &&
+  ( PATH=$no_jq; ! install_in "$1" "$2" ) &&
     grep -qw jq "$home.out" && [[ -z $(ls -A "$home") ]]
 }
 check "the PATH made for the next cases lacks jq" lacks_jq

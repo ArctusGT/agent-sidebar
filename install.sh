@@ -15,44 +15,51 @@
 # HOME chooses where things land.
 # Written for bash 3.2, macOS's own, so that it can name bash 5 as missing.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
-[[ $1 == --help ]] && { usage; exit 0; }
 repo=$(cd "$(dirname "$0")" && pwd -P)
 bin=$HOME/.local/bin
 
 # each target and the file in this checkout it links to, side by side
 targets=() sources=()
 link() { targets+=("$1"); sources+=("$2"); }
-case $1 in
-  host | workstation) ;;
-  *) usage >&2; exit 2 ;;
-esac
 # a host's part, then what the workstation adds for the frame
 scripts=(claude-sessions claude-session-state claude-statusline claude-tmux-status claude-sidebar)
 needs=(jq bash:5.0 tmux cargo:1.92)
-if [[ $1 == workstation ]]; then
-  scripts+=(ssh-tmux tmux-frame tmux-mirror)
-  needs+=(fzf:0.74 curl perl)
-  link "$HOME/.tmux-frame.conf" "$repo/tmux/tmux-frame.conf"
-fi
+case $1 in
+  --help) usage; exit 0 ;;
+  host) ;;
+  workstation)
+    scripts+=(ssh-tmux tmux-frame tmux-mirror)
+    needs+=(fzf:0.74 curl perl)
+    link "$HOME/.tmux-frame.conf" "$repo/tmux/tmux-frame.conf" ;;
+  *) usage >&2; exit 2 ;;
+esac
+role=$1
 for name in "${scripts[@]}"; do link "$bin/$name" "$repo/bin/$name"; done
+
+version_of() { # $1 a command; the first major.minor its --version prints
+  "$1" --version 2>/dev/null | awk 'match($0, /[0-9]+\.[0-9]+/) {print substr($0, RSTART, RLENGTH); exit}'
+}
+at_least() { # $1 have, $2 least, each major.minor
+  local have_major have_minor least_major least_minor
+  IFS=. read -r have_major have_minor <<<"$1"
+  IFS=. read -r least_major least_minor <<<"$2"
+  (( have_major > least_major || (have_major == least_major && have_minor >= least_minor) ))
+}
 
 # each of needs, CMD or CMD:LEAST, that is not on PATH or whose --version
 # reports a major.minor below LEAST
 missing=()
 for need in "${needs[@]}"; do
-  cmd=${need%%:*} least=${need#"$cmd"}; least=${least#:}
+  IFS=: read -r cmd least <<<"$need"
   if ! command -v "$cmd" >/dev/null; then
     missing+=("$cmd")
   elif [[ $least ]]; then
-    have=$("$cmd" --version 2>/dev/null | awk 'match($0, /[0-9]+\.[0-9]+/) {print substr($0, RSTART, RLENGTH); exit}')
-    IFS=. read -r have_major have_minor <<<"${have:-0.0}"
-    IFS=. read -r least_major least_minor <<<"$least"
-    (( have_major > least_major || (have_major == least_major && have_minor >= least_minor) )) ||
-      missing+=("$cmd $least or later (found ${have:-no version})")
+    have=$(version_of "$cmd")
+    at_least "${have:-0.0}" "$least" || missing+=("$cmd $least or later (found ${have:-no version})")
   fi
 done
 if (( ${#missing[@]} )); then
-  for need in "${missing[@]}"; do echo "install.sh: $1 needs $need" >&2; done
+  for need in "${missing[@]}"; do echo "install.sh: $role needs $need" >&2; done
   echo "install.sh: changed nothing" >&2
   exit 1
 fi
@@ -63,16 +70,16 @@ shown() { echo "~${1#"$HOME"}"; } # $1 a path under HOME, as ~/...
 # todo holds the targets still absent
 taken=0 todo=()
 for i in "${!targets[@]}"; do
-  if [[ -L ${targets[i]} ]]; then
-    [[ $(readlink "${targets[i]}") == "${sources[i]}" ]] && continue
-    echo "install.sh: $(shown "${targets[i]}") links to $(readlink "${targets[i]}"), not this checkout" >&2
-  elif [[ -e ${targets[i]} ]]; then
-    echo "install.sh: $(shown "${targets[i]}") is a file of its own" >&2
+  target=${targets[i]}
+  if [[ -L $target ]]; then
+    now=$(readlink "$target")
+    [[ $now == "${sources[i]}" ]] ||
+      { echo "install.sh: $(shown "$target") links to $now, not this checkout" >&2; taken=1; }
+  elif [[ -e $target ]]; then
+    echo "install.sh: $(shown "$target") is a file of its own" >&2; taken=1
   else
     todo+=("$i")
-    continue
   fi
-  taken=1
 done
 (( taken )) && { echo "install.sh: changed nothing; move those aside and run it again" >&2; exit 1; }
 
