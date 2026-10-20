@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** One installer puts the sidebar in place for a host's role, `host` for a remote that only needs to be listed and `workstation` for one that runs the frame, so the sidebar is a prerequisite installed from its own clone, as tmux and Claude Code are, and dotfiles holds only the configuration that wires it in
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [standalone/001-extract-with-history]
 
 **Current behavior:**
@@ -38,7 +38,7 @@ workstation `cargo` was missing, measured with `command -v`.
 - The installer's command line: one role argument, `--help`
 - The installed paths the scripts call each other by, and the path the
   frame reads its config from
-- The prerequisites `Readme` lists today for each part: `jq`, bash 5, tmux
+- The prerequisites `install.sh --help` lists for each role: `jq`, bash 5, tmux
   and `cargo` 1.92 or later for both roles; `fzf` 0.74 or later, `curl` and
   `perl` for the workstation
 
@@ -60,3 +60,26 @@ workstation `cargo` was missing, measured with `command -v`.
   sidebar's and is installed
 - Uninstalling
 - Installing prerequisites through a package manager
+
+## Comments
+
+Waiting on the Maintainer: criterion 5's frame. `./install.sh workstation`
+ran on the Omarchy workstation and a second run prints `nothing to
+change`; `claude-sidebar-loop --help` runs, and `~/.tmux-frame.conf` loads
+in a throwaway server. `tmux-frame` opening the frame needs a terminal.
+
+Left for the Maintainer after review:
+
+- The loop goes in through `cargo build` and a copy, not `cargo install`,
+  which rewrites the binary and its records on every run. A host set up
+  the old way keeps cargo's records claiming the loop, and a later
+  `cargo uninstall --root ~/.local` there would delete it
+- Not yet run on macOS. Read for portability only: nothing past bash 3.2
+  and nothing GNU- or BSD-only
+- The Mac and remote-1 hold stow links into dotfiles at these targets, so
+  `install.sh` refuses there until they are unstowed (003)
+- A link into this checkout by a relative path, or through a symlinked
+  directory such as macOS `/tmp`, is refused as a link elsewhere; it
+  fails safe
+- `bash 5` is a host prerequisite because `claude-sidebar` uses
+  `EPOCHREALTIME`; the four hook-side scripts alone run on bash 3.2
