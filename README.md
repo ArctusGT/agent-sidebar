@@ -14,8 +14,9 @@ On the workstation, from the repo root:
 `cargo test` should end in `test result: ok`, `compare-sessions.sh` prints
 `identical` or `DIFFER` for each output it compares, and `e2e.sh` one `ok` or
 `FAIL` line per case. The checks build the binary into
-`claude-sidebar-loop/target/` when it is missing. On Linux, run only the first
-two: the other checks take BSD `mktemp` and `stat` (`checks/lib.sh` says which).
+`claude-sidebar-loop/target/` when it is missing. On Linux, skip `e2e.sh`: it
+and the other checks that use `lib.sh`'s `scratch()` take BSD `mktemp` and
+`stat` (`checks/lib.sh` says which).
 
 `claude-sidebar-loop/checks/` holds the scripts that check the sidebar and the
 binary (`--help` says what each does): `attach.sh` drives `attach`,
@@ -54,8 +55,9 @@ A remote host that only answers the workstation's sidebar needs
 sessions from the sidebar it also needs `claude-sidebar` and the binary, which
 the workstation runs there as `claude-sidebar attach`.
 
-The workstation needs `jq`, `fzf` 0.74 or later, `curl`, `perl`, bash 5, and
-`cargo` 1.92 or later to build the binary; a remote host needs `jq`.
+Every host needs `jq`, and `cargo` 1.92 or later wherever the binary is
+built. The workstation also needs `fzf` 0.74 or later, `curl`, `perl` and
+bash 5.
 
 ## What a host's configuration wires in
 
@@ -157,7 +159,7 @@ the repo, then background sessions. Selecting one makes it the first, and the
 cursor follows it there. A repo pinned with `M-Shift-N` or `M-p` keeps its
 number, held for it while it has no session; the others take the numbers no
 pin holds, in list order. The pins live in
-`~/.local/state/claude-sidebar/pins`, one `number, ssh host (empty for the
+`${XDG_STATE_HOME:-~/.local/state}/claude-sidebar/pins`, one `number, ssh host (empty for the
 workstation), repo` line apiece, tab-separated.
 
 A background session, one a `claude daemon` runs (`--bg`, or sent to the
