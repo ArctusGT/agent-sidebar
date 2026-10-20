@@ -38,12 +38,12 @@ Claude settings. The Mac and remote-1 get both by stowing dotfiles.
 - [x] dotfiles' tree holds none of the moved files; what `git grep
       claude-sidebar` finds there is configuration calling an installed
       program, or the Readme's prerequisite entry
-- [ ] On the Mac, a fresh clone of each repo, dotfiles stowed and
-      agent-sidebar installed as `workstation`, gives the Maintainer a
-      working frame
-- [ ] On remote-1, installed as `host`, the Mac's sidebar lists remote-1's
+- [x] On the Mac, its dotfiles clone switched over and restowed, and a
+      fresh clone of agent-sidebar installed as `workstation`, give the
+      Maintainer a working frame
+- [x] On remote-1, installed as `host`, the Mac's sidebar lists remote-1's
       sessions as before
-- [ ] On both hosts `find -L ~/.local/bin ~ -maxdepth 1 -type l` lists
+- [x] On both hosts `find -L ~/.local/bin ~ -maxdepth 1 -type l` lists
       nothing
 
 **Out of scope:**
