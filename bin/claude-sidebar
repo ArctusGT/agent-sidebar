@@ -168,7 +168,7 @@ jump() { # $1 ssh host, $2 pane, $3 relay session, $4 session id
     work switch-client "${client[@]}" -t "$pane" \; select-window -t "$pane" \; select-pane -t "$pane"
     moved
   else
-    # the Mac window holding this host's relay, tagged by ssh-tmux
+    # the workstation's window holding this host's relay, tagged by ssh-tmux
     local window
     window=$(work list-windows -a -F '#{window_id} #{@ssh_tmux}' | awk -v h="$host" '$2 == h {print $1; exit}')
     [[ -n $window ]] || window=$(open_relay "$host" "$relay") || return

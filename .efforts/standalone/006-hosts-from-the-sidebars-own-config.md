@@ -42,3 +42,15 @@ breaking when opening new chats in git repos on other systems.
 **Out of scope:**
 - Starting new sessions on a host (start-anywhere)
 - Removing `sesh-pick` or sesh from dotfiles
+
+## Comments
+
+- `Host.relay` is now always the host's heading (`label`), so the rows
+  carry it twice (field 3). Dropping it reshapes the rows fzf reads and
+  `jump`'s arguments, beyond this slice; left for the Maintainer.
+- A `[[host]]` table missing `ssh` shows as an unreachable host, and one
+  missing `name` has no heading and opens its relay in a session named
+  `""`. Left unguarded: the file is the Maintainer's own and short, and
+  a broken table shows on screen at once.
+- A heading holding `.` or `:` is renamed by tmux, so a jump would open a
+  new relay every time. The README states the rule; nothing checks it.

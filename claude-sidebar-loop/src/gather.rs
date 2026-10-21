@@ -174,11 +174,11 @@ fn remotes() -> Vec<Remote> {
         .unwrap_or_default()
 }
 
-/// each `[[host]]` table's `name` and `ssh`, read line by line as the file
-/// writes them, a quoted string per key
+/// each `[[host]]` table's `name` and `ssh`, read line by line, indented or
+/// not, a quoted string per key
 fn parse_remotes(hosts: &str) -> Vec<Remote> {
     let mut remotes: Vec<Remote> = Vec::new();
-    for line in hosts.lines() {
+    for line in hosts.lines().map(str::trim_start) {
         if line.starts_with("[[host]]") {
             remotes.push(Remote::default());
         }
@@ -293,7 +293,7 @@ mod tests {
     fn reads_each_host_table_of_the_hosts_file_in_order() {
         let remotes = parse_remotes(
             "# the hosts\n[[host]]\nname = \"remote-1\"\nssh = \"ops@remote-1\"\n\n\
-             [[host]]\nssh=\"lab-2\"  # the lab\nname=\"lab\"\n",
+             [[host]]\n  ssh=\"lab-2\"  # the lab\n  name=\"lab\"\n",
         );
         let found: Vec<(&str, &str)> = remotes
             .iter()
@@ -344,14 +344,8 @@ mod tests {
             .concat(),
         )
         .unwrap();
-        let ids: Vec<String> = listed(sessions, Some("%3"))
-            .into_iter()
-            .map(|s| s.id)
-            .collect();
-        assert_eq!(
-            ids,
-            ["home", "dot-b", "dot-a", "dot-bg", "work", "opt", "none"]
-        );
+        let ids: Vec<String> = listed(sessions, Some("%3")).into_iter().map(|s| s.id).collect();
+        assert_eq!(ids, ["home", "dot-b", "dot-a", "dot-bg", "work", "opt", "none"]);
     }
 
     #[test]
