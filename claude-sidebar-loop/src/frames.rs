@@ -3,8 +3,8 @@
 //! every frame but for Clawd's pose.
 //!
 //! A session's item is its tab fields: ssh host, pane, relay session,
-//! session id (empty only on a header, which is how `jump` tells one), entry
-//! number, 1 if the frame's right pane shows it, its repo if it leads one
+//! session id (empty only on a header, which `jump` tells by having neither
+//! pane nor id), entry number, 1 if the frame's right pane shows it, its repo if it leads one
 //! (what `claude-sidebar pin` pins), then its display lines. A header's
 //! fields are empty but for its host's ssh host and relay session, which
 //! `claude-sidebar new` starts a session with.

@@ -190,7 +190,7 @@ moved() {
 
 jump() { # $1 ssh host, $2 pane, $3 relay session, $4 session id
   local host=$1 pane=$2 relay=$3 id=$4
-  [[ -n $pane || -n $id ]] || return 0 # a header
+  [[ -n $pane || -n $id ]] || return 0 # nothing to show: a header
   # inside the frame, move the client in its right pane and focus that pane
   local main client=()
   main=$(frame_main)
