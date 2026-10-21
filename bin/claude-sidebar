@@ -487,7 +487,7 @@ case $1 in
       --listen "$cache/fzf.sock" \
       --layout reverse --highlight-line --no-scrollbar --info hidden --prompt '' \
       --bind "esc,ctrl-c,ctrl-g,ctrl-q:clear-query" \
-      --bind "result:transform:[ -s '$cache/cursor' ] && echo \"pos(\$(cat '$cache/cursor'))\" && rm -f '$cache/cursor'" \
+      --bind "load:transform:[ -s '$cache/cursor' ] && echo \"pos(\$(cat '$cache/cursor'))\" && rm -f '$cache/cursor'" \
       --bind "enter,left-click:execute-silent($self jump {1} {2} {3} {4})+clear-query" \
       --bind "alt-p:execute($self pin {1} {7})" \
       --bind "alt-n:execute-silent($self new {1} {3})" \

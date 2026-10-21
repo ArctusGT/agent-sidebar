@@ -97,6 +97,19 @@ check "the right pane's entry on show" grep -q "^\[|$pane_a||1|1\]" <<<"$items"
 check "the cursor follows it to item 2" test "$(cursor)" = 2
 check "no tagged file in the cache" test ! -e "$cache/tagged"
 
+# a cursor left for the next reload is taken when rows load, not by a result
+# of a keystroke before them: a position is left, results come from a query
+# typed and cleared, and only then do rows load
+fzf_post() { curl -sf --unix-socket "$cache/fzf.sock" -X POST http://localhost -d "$1"; }
+fzf_post 'pos(3)'; sleep 0.3
+echo 2 >"$cache/cursor"
+fzf_post 'change-query(x)'
+until [[ $(curl -sf --unix-socket "$cache/fzf.sock" http://localhost | jq .matchCount) != 6 ]]; do sleep 0.05; done
+fzf_post 'change-query()'; sleep 0.3
+check "a result of a typed query leaves the cursor left for a reload" test "$(cat "$cache/cursor" 2>/dev/null)" = 2
+fzf_post "reload-sync(cat '$cache/rows.0')"; sleep 0.3
+check "the rows loading take it" test "$(cursor)" = 2 -a ! -e "$cache/cursor"
+
 # @claude_wait on pane b's window shows the mark on b's entry only, and unset
 # clears it, each within a gather (a second) or two
 item_of() { # $1 session id: that session's item
