@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** The sidebar reads the remote hosts it lists from a hosts file of its own in the user's config, which dotfiles provides, and opens a host's relay session itself, so sesh is no longer needed
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** [standalone/001-extract-with-history]
 
 **Current behavior:**
@@ -30,11 +30,11 @@ breaking when opening new chats in git repos on other systems.
 - `ssh-tmux`
 
 **Acceptance criteria:**
-- [ ] With a hosts file naming remote-1, the Mac's sidebar lists remote-1's
+- [x] With a hosts file naming remote-1, the Mac's sidebar lists remote-1's
       sessions under its heading, with sesh's config moved aside
 - [x] With no hosts file, the sidebar lists local sessions only and logs
       nothing
-- [ ] With no relay session open, selecting a remote-1 session opens one and
+- [x] With no relay session open, selecting a remote-1 session opens one and
       shows the session's pane in the right pane
 - [x] The loop's test reading hosts from the sesh config is replaced by
       one reading the hosts file
