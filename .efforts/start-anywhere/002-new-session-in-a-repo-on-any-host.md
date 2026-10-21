@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** From the sidebar, the Maintainer picks a git repo on this host or on any listed host and starts a new Claude session there, joining that repo's tmux session and its group in the sidebar
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [start-anywhere/001-new-session-in-home-on-any-host]
 
 **Current behavior:**
@@ -55,3 +55,11 @@ host's home directory (001).
   remote-1 timing (criterion 4) misses 2s.
 - standalone/005's "Current behavior" lists `alt-p` but not 001's `alt-n`
   or this slice's `alt-o`.
+- On the Mac, `repos` walks `~/Library`, which is not hidden, to its
+  depth bound, and may prompt for access to Desktop, Documents or Photos.
+  Left until the Mac's own listing is timed.
+- `sesh-pick` lists repos under hidden directories (`fd -H`), which this
+  slice skips; criterion 1 holds while no repo sits under one.
+- `start` also takes an absolute path, which nothing passes yet.
+- `alt-n` now runs `claude-sidebar start` on a remote, so a host's checkout
+  older than this slice loses `alt-n` as well as `alt-o` until pulled.

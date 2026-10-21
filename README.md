@@ -151,7 +151,7 @@ client changes session or window, over one shared ssh connection per host.
 | `M-Shift-1` … `M-Shift-9` | pin the repo in the right pane to that number, so `M-N` comes back to it |
 | `M-p` in the sidebar, on a repo's first entry | pin that repo to the number pressed next, 1 to 9; `0` unpins it |
 | `M-n` in the sidebar, on a host's heading or entry | start a new session in that host's home directory and show it in the right pane; a host that does not answer says so in tmux's message line and opens nothing |
-| `M-o` in the sidebar, on a host's heading or entry | pick one of that host's git repos, or `~`, and start a new session there as `M-n` does, in the repo's tmux session; `Esc` picks none |
+| `M-o` in the sidebar, on a host's heading or entry | pick one of that host's git repos, or `~`, and start a new session there as `M-n` does, in the tmux session named for it; `Esc` picks none, and a host that does not answer says so in tmux's message line and opens nothing |
 | `M-s` | move into the sidebar, and back out |
 | `Cmd+Left` in a window's leftmost pane | move into the sidebar |
 | `Cmd+Up`, `Cmd+Down` in the sidebar | move its cursor |

@@ -4,7 +4,7 @@
 # no argument, runs the list in fzf; Enter or a click jumps, alt-p pins
 # the repo whose first entry the cursor is on, alt-n starts a session in
 # the home directory of the host whose heading or entry the cursor is on, and
-# alt-o picks one of that host's git repos to start a session in.
+# alt-o picks one of that host's git repos, or `~`, to start a session in.
 # A background loop, `claude-sidebar-loop`, built from the repo's crate of
 # that name, keeps the list in a cache: it gathers it every second, or at once
 # on a kick, so fzf never waits on a host, renders its frames and shows them
