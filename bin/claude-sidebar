@@ -136,6 +136,16 @@ home() {
   open_in "$(tmux_session_for "$HOME")" -P -F '#{pane_id}' -c "$HOME" claude
 }
 
+# the pane of a new window running `claude` in the home directory of ssh host
+# $1 (empty for this one); fails where the host did not open one
+home_on() { # $1 ssh host
+  if [[ -z $1 ]]; then
+    home
+  else
+    ssh "${ssh_opts[@]}" "$1" claude-sidebar home </dev/null
+  fi
+}
+
 # start a session in the home directory of ssh host $1 (empty for this one)
 # and show it. The host makes the window first, so one that does not answer
 # leaves no relay window behind. In the background, as jump's remote part is,
@@ -144,12 +154,7 @@ new() { # $1 ssh host, $2 relay session
   local host=$1 relay=$2
   {
     local pane
-    if [[ -z $host ]]; then
-      pane=$(home)
-    else
-      pane=$(ssh "${ssh_opts[@]}" "$host" claude-sidebar home </dev/null)
-    fi
-    if [[ $pane == %* ]]; then
+    if pane=$(home_on "$host"); then
       jump "$host" "$pane" "$relay"
     else
       tmux display-message "no new session: ${host:-this host} did not start one"

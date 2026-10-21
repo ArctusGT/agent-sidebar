@@ -3,11 +3,11 @@
 //! every frame but for Clawd's pose.
 //!
 //! A session's item is its tab fields: ssh host, pane, relay session,
-//! session id (empty only on a header, which `jump` tells by having neither
-//! pane nor id), entry number, 1 if the frame's right pane shows it, its repo if it leads one
-//! (what `claude-sidebar pin` pins), then its display lines. A header's
-//! fields are empty but for its host's ssh host and relay session, which
-//! `claude-sidebar new` starts a session with.
+//! session id, entry number, 1 if the frame's right pane shows it, its repo
+//! if it leads one (what `claude-sidebar pin` pins), then its display lines.
+//! A header's fields are empty but for its host's ssh host and relay
+//! session, which `claude-sidebar new` starts a session with; `jump` tells
+//! one by its having neither pane nor session id.
 //! A host's sessions come grouped by repo (`gather`'s `listed`). The first
 //! of each group leads it, and is numbered if it has a pane: by its repo's
 //! pin, else the next number, in order across hosts, that no pin holds;
@@ -138,10 +138,10 @@ fn render_session(
 /// heading stands apart from the entries
 fn header(host: &Host) -> String {
     // paint closes only the colour, so the reset ends the bold
+    let fields = [&*host.ssh_host, "", &host.relay, "", "", "", "", ""];
     let mut item = format!(
-        "{}\t\t{}\t\t\t\t\t{}{RESET}",
-        host.ssh_host,
-        host.relay,
+        "{}{}{RESET}",
+        fields.join("\t"),
         paint(&host.label, &format!("1;{BLUE}"))
     );
     if host.down {
