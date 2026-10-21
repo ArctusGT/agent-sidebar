@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** The sidebar reads the remote hosts it lists from a hosts file of its own in the user's config, which dotfiles provides, and opens a host's relay session itself, so sesh is no longer needed
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [standalone/001-extract-with-history]
 
 **Current behavior:**
@@ -54,3 +54,17 @@ breaking when opening new chats in git repos on other systems.
   a broken table shows on screen at once.
 - A heading holding `.` or `:` is renamed by tmux, so a jump would open a
   new relay every time. The README states the rule; nothing checks it.
+- "a sesh entry ... still works as a relay as long as its session name is
+  the host's heading" holds only in part. A relay is found by ssh-tmux's
+  `@ssh_tmux` tag, its ssh destination, so a sesh entry is shared when its
+  `ssh-tmux` argument is the host's `ssh`; its name only decides that a
+  relay the sidebar opens lands in sesh's session. The README and dotfiles
+  say both. Amending the line to "its name is the host's `name` and its
+  `ssh-tmux` argument the host's `ssh`" is the Maintainer's call.
+- A jump that opens a relay waits up to 10s on the host for a relay client,
+  and takes the first. A stale client from a relay that died uncleanly
+  could be moved instead, as with any relay before this slice; an ssh
+  still at its passphrase past 10s leaves the host's client where it is,
+  with the relay window on screen.
+- `ssh-tmux` is run by name from the usual tmux server. Measured on the
+  Omarchy workstation: the server's PATH holds `~/.local/bin`.
