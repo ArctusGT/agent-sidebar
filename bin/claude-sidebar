@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# claude-sidebar [rows|pick N|pin HOST REPO|pin-shown N|kick|edge|jump|attach]: list every Claude session on this host and
+# claude-sidebar [rows|pick N|pin HOST REPO|pin-shown N|kick|edge|jump|attach|new|home]: list every Claude session on this host and
 # on each host the hosts file lists, grouped by host, and jump to one. With
-# no argument, runs the list in fzf; Enter or a click jumps, and alt-p pins
-# the repo whose first entry the cursor is on.
+# no argument, runs the list in fzf; Enter or a click jumps, alt-p pins
+# the repo whose first entry the cursor is on, and alt-n starts a session in
+# the home directory of the host whose heading or entry the cursor is on.
 # A background loop, `claude-sidebar-loop`, built from the repo's crate of
 # that name, keeps the list in a cache: it gathers it every second, or at once
 # on a kick, so fzf never waits on a host, renders its frames and shows them
@@ -44,6 +45,13 @@
 #                     is shown through an ssh-tmux relay window, opened in
 #                     tmux session SESSION if none is. With no PANE, opens
 #                     background Claude session ID first
+#   new HOST SESSION  start `claude` in the home directory of HOST (empty =
+#                     this one), through `home` there, then show it as `jump`
+#                     does. A host that does not answer is reported in tmux's
+#                     message line, and nothing is opened
+#   home              print the pane of a new window running `claude` in the
+#                     home directory, in the tmux session named for it as
+#                     `attach` names a repo's, created if absent
 #   attach ID         print the pane showing background Claude session ID on
 #                     this host, opening it with `claude attach`, tagged
 #                     @claude_attach, if none does: in a new window of the tmux
@@ -123,6 +131,32 @@ attach() { # $1 session id
   echo "$pane"
 }
 
+# the pane of a new window running `claude` in the home directory on this host
+home() {
+  open_in "$(tmux_session_for "$HOME")" -P -F '#{pane_id}' -c "$HOME" claude
+}
+
+# start a session in the home directory of ssh host $1 (empty for this one)
+# and show it. The host makes the window first, so one that does not answer
+# leaves no relay window behind. In the background, as jump's remote part is,
+# so a host gone quiet does not hold up fzf
+new() { # $1 ssh host, $2 relay session
+  local host=$1 relay=$2
+  {
+    local pane
+    if [[ -z $host ]]; then
+      pane=$(home)
+    else
+      pane=$(ssh "${ssh_opts[@]}" "$host" claude-sidebar home </dev/null)
+    fi
+    if [[ $pane == %* ]]; then
+      jump "$host" "$pane" "$relay"
+    else
+      tmux display-message "no new session: ${host:-this host} did not start one"
+    fi
+  } </dev/null >/dev/null 2>&1 &
+}
+
 # a new window of tmux session $1, which is created detached if absent, the
 # rest of the arguments going to new-window or new-session
 open_in() { # $1 tmux session, then new-window's arguments
@@ -156,7 +190,7 @@ moved() {
 
 jump() { # $1 ssh host, $2 pane, $3 relay session, $4 session id
   local host=$1 pane=$2 relay=$3 id=$4
-  [[ -n $id ]] || return 0 # a header
+  [[ -n $pane || -n $id ]] || return 0 # a header
   # inside the frame, move the client in its right pane and focus that pane
   local main client=()
   main=$(frame_main)
@@ -368,6 +402,8 @@ case $1 in
   edge) edge "$2" "$3" "$4" "$5" ;;
   jump) jump "$2" "$3" "$4" "$5" ;;
   attach) attach "$2" ;;
+  new) new "$2" "$3" ;;
+  home) home ;;
   "")
     link=$cache
     cache=$link.$$
@@ -389,7 +425,8 @@ case $1 in
       --layout reverse --highlight-line --no-scrollbar --info hidden --prompt '' \
       --bind "esc,ctrl-c,ctrl-g,ctrl-q:clear-query" \
       --bind "enter,left-click:execute-silent($self jump {1} {2} {3} {4})+clear-query" \
-      --bind "alt-p:execute($self pin {1} {7})"
+      --bind "alt-p:execute($self pin {1} {7})" \
+      --bind "alt-n:execute-silent($self new {1} {3})"
     ;;
   *) "$self" --help >&2; exit 2 ;;
 esac

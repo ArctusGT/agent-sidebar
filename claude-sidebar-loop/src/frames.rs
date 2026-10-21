@@ -5,7 +5,9 @@
 //! A session's item is its tab fields: ssh host, pane, relay session,
 //! session id (empty only on a header, which is how `jump` tells one), entry
 //! number, 1 if the frame's right pane shows it, its repo if it leads one
-//! (what `claude-sidebar pin` pins), then its display lines.
+//! (what `claude-sidebar pin` pins), then its display lines. A header's
+//! fields are empty but for its host's ssh host and relay session, which
+//! `claude-sidebar new` starts a session with.
 //! A host's sessions come grouped by repo (`gather`'s `listed`). The first
 //! of each group leads it, and is numbered if it has a pane: by its repo's
 //! pin, else the next number, in order across hosts, that no pin holds;
@@ -131,12 +133,15 @@ fn render_session(
     }
 }
 
-/// a host's heading: its label, `unreachable` if it did not answer, then a
-/// blank second line, so the heading stands apart from the entries
+/// a host's heading: its ssh host and relay session, then its label,
+/// `unreachable` if it did not answer, then a blank second line, so the
+/// heading stands apart from the entries
 fn header(host: &Host) -> String {
     // paint closes only the colour, so the reset ends the bold
     let mut item = format!(
-        "\t\t\t\t\t\t\t{}{RESET}",
+        "{}\t\t{}\t\t\t\t\t{}{RESET}",
+        host.ssh_host,
+        host.relay,
         paint(&host.label, &format!("1;{BLUE}"))
     );
     if host.down {
@@ -814,6 +819,20 @@ mod tests {
             fields,
             expected.map(|(n, r)| (n.to_string(), r.to_string()))
         );
+    }
+
+    #[test]
+    fn a_heading_carries_its_hosts_ssh_host_and_relay_session() {
+        let host = Host {
+            label: "remote-1".into(),
+            ssh_host: "ops@remote-1".into(),
+            relay: "remote-1".into(),
+            down: false,
+            on_show: None,
+            sessions: vec![],
+        };
+        let f: Vec<String> = header(&host).split('\t').map(String::from).collect();
+        assert_eq!(f[..7], ["ops@remote-1", "", "remote-1", "", "", "", ""]);
     }
 
     #[test]

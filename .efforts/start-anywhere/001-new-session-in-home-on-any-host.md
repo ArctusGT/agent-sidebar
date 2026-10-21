@@ -26,8 +26,8 @@ sesh this breaks for other hosts, as the Maintainer reports.
   opens nothing
 
 **Key interfaces:**
-- The key's action name in the keybindings file, with a default beside
-  `alt-p`'s pin
+- The key, `alt-n`, bound in `bin/claude-sidebar` beside `alt-p`'s pin
+  until standalone/005's keybindings file moves it
 - The rule naming a directory's tmux session, shared with `attach`
 - The relay session per host (standalone/006)
 
