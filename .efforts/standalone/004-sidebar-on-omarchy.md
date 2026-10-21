@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** The sidebar's programs install and run on the Omarchy workstation, so the frame works there once dotfiles supplies an Omarchy-shaped configuration for it
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [standalone/002-install-by-host-role]
 
 **Current behavior:**
@@ -28,7 +28,7 @@ bindings receive.
 
 **Acceptance criteria:**
 - [x] `workstation` installs from a fresh clone on the Omarchy workstation
-- [ ] The end-to-end and respawn checks pass on this workstation's tmux,
+- [x] The end-to-end and respawn checks pass on this workstation's tmux,
       or the README states the lowest tmux they pass on
 - [ ] With dotfiles' configuration for this host in place, the Maintainer
       opens `tmux-frame`, starts Claude sessions in two repos, sees both,
