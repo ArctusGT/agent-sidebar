@@ -102,7 +102,7 @@ wait_for() {
 rewritten() { local now; now=$(mtime); [[ -n $now && $now != "$m" ]]; }
 match_count() { curl -sf --unix-socket "$cache/fzf.sock" http://localhost | jq .matchCount; }
 
-wait_rows 'remote two' 10 >/dev/null
+wait_rows 'remote two' 10 >/dev/null || { echo "FAIL  timed out waiting for the first rows"; fail=1; }
 sleep 1.5
 items=$(perl -0ne 'chomp; @f = split /\t/, $_, -1; $f[6] =~ s/\e\[[0-9;]*m//g; ($t) = $f[6] =~ /(\S.*)/; print "[$f[0]|$f[1]|$f[2]|$f[4]|$f[5]] $t\n"' "$cache/rows.0")
 echo "rows.0:"; echo "$items" | sed 's/^/  /'
