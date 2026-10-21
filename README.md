@@ -199,9 +199,10 @@ The frame's mouse bindings (`M-MouseDrag1Pane`, `M-MouseDragEnd1Pane`,
 the mirror floats, and are not in the file, nor is fzf's `load` event.
 
 A line that names an unknown action, has no key or more than one, names an
-action a second time, names a key tmux or fzf rejects, or takes a key an
+action a second time, gives a frame action several keys, names a key tmux or fzf rejects, or takes a key an
 earlier line has, is left out and logged naming the line, in
-`${TMPDIR:-/tmp}/claude-sidebar.log`, and the action keeps its default; the
+`${TMPDIR:-/tmp}/claude-sidebar.log` (`default` in place of a line number, for a
+default that would not bind), and the action keeps its default; the
 other lines apply. A default key another line takes goes to that line, and
 the log says so.
 
@@ -214,8 +215,8 @@ for the frame's keys, and the sidebar's follow its restart:
 
     tmux -L frame respawn-pane -k -t '{left}'
 
-Adding an action is a line of `key_actions` and a case in `frame_bind` or
-`fzf_action`, in `bin/claude-sidebar`.
+Adding an action is a row of `key_actions` in `bin/claude-sidebar`: its
+consumer, default key and command, tab-separated.
 
 In an `ssh-tmux` window such as `remote-1` the edges are those of the host's
 pane: the workstation asks the host over the sidebar's ssh connection, so in

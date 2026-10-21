@@ -72,14 +72,22 @@ settled() {
   done
   return 1
 }
-bound() { tmux_on chkkeys list-keys -T root | grep -E ' (M-s|M-[1-9a-z]|C-M-(Left|Up|Down|Right)) '; }
+# every M- or C-M- key of the root table but the mouse's
+bound() { tmux_on chkkeys list-keys -T root | grep -E ' (C-M|M)-[^ ]+ ' | grep -v Mouse; }
 is() { [[ $1 == "$2" ]]; }
+fzf_binds() { in_scratch "$SIDEBAR" keys fzf; }
 has() { grep -q -- "$2" <<<"$1"; }
 logged() { cat "$log" 2>/dev/null; }
 
 start_frame ""
 check "no file: the frame binds today's keys" is "$(bound)" "$today"
 check "no file: nothing is logged" is "$(logged)" ""
+# the table's rows, from the script itself: what each consumer binds by default
+table() { awk '/^key_actions=/ {f = 1; next} f && /^TABLE/ {exit} f && !/^key_actions/' "$SIDEBAR" | awk -F'\t' -v c="$1" '$2 == c {print $3}' | tr '\n' ' '; }
+check "no file: the frame binds each key of the table, and no other" \
+  is "$(tmux_on chkkeys show -gqv @frame_keys | tr ' ' '\n' | sort | tr '\n' ' ')" "$(table frame | tr ' ' '\n' | sort | tr '\n' ' ')"
+check "no file: the sidebar binds each key of the table" \
+  is "$(fzf_binds | cut -d: -f1 | tr -s ', ' '\n' | sort | tr '\n' ' ')" "$(table fzf | tr -s ', ' '\n' | sort | tr '\n' ' ')"
 
 start_frame "# the entry jumps, one key row up
 jump-1 M-q
@@ -105,7 +113,8 @@ jump-3 M-q
 jump-2
 sidebar-toggle M-zz
 jump-4 M-4 extra
-cursor-up C-M-Up"
+cursor-up C-M-Up
+cursor-down C-M-Down,M-x"
 b=$(bound)
 check "bad lines: the good one applies" has "$b" 'M-q .*pick 1"$'
 check "bad lines: the rest keep their defaults" has "$b" 'M-3 .*pick 3"$'
@@ -114,6 +123,8 @@ check "bad lines: a key given twice is logged by line" has "$(logged)" 'keybindi
 check "bad lines: a missing key is logged by line" has "$(logged)" 'keybindings:5: '
 check "bad lines: an invalid key is logged by line" has "$(logged)" 'keybindings:6: .*M-zz'
 check "bad lines: an extra word is logged by line" has "$(logged)" 'keybindings:7: '
+check "bad lines: several keys for a frame action are logged by line" has "$(logged)" 'keybindings:9: .*fzf'
+check "bad lines: and leave none of them taken" has "$(bound)" 'C-M-Down '
 check "bad lines: the good lines are not logged" is "$(grep -cE 'keybindings:(2|8):' <<<"$(logged)")" 0
 check "bad lines: the invalid key leaves its action on its default" has "$b" 'M-s .*select-pane'
 
@@ -147,7 +158,6 @@ sleep 0.5
 check "reload with the file gone: today's keys again" is "$(bound)" "$today"
 
 # the sidebar's fzf binds
-fzf_binds() { in_scratch "$SIDEBAR" keys fzf; }
 rm -f "$keys_file"
 check "no file: the sidebar's fzf binds are today's" is "$(fzf_binds)" "${today_fzf//SELF/$SIDEBAR}"
 printf 'pin alt-x\nnew-session alt-n\nclear-query esc\npick-repo nope-key\njump\nbogus alt-z\n' >"$keys_file"
