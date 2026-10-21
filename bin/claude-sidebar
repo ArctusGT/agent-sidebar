@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# claude-sidebar [rows|pick N|pin HOST REPO|pin-shown N|kick|edge|jump|attach|new|pick-repo|start|repos]: list every Claude session on this host and
+# claude-sidebar [rows|pick N|pin HOST REPO|pin-shown N|kick|edge|jump|attach|new|pick-repo|start|repos|keys]: list every Claude session on this host and
 # on each host the hosts file lists, grouped by host, and jump to one. With
 # no argument, runs the list in fzf; Enter or a click jumps, alt-p pins
 # the repo whose first entry the cursor is on, alt-n starts a session in
@@ -18,8 +18,8 @@
 # sidebar starting or exiting beside another never removes the other's
 # files. The link names the last to start, so a `jump` from the fzf of an
 # earlier one acts on the cache of the one the link names. The background
-# loop's errors go to ${TMPDIR:-/tmp}/claude-sidebar.log rather than over the
-# list.
+# loop's errors, and the keybindings file's, go to
+# ${TMPDIR:-/tmp}/claude-sidebar.log rather than over the list.
 #   rows              print the list once, as fzf reads it
 #   pick N            jump to the entry numbered N (the frame's M-1..9), as
 #                     the running sidebar shows it
@@ -64,6 +64,19 @@
 #   repos             print the git repos under the home directory, one path
 #                     from `~` per line, `~` itself first: to four directories
 #                     down, hidden directories skipped
+#   keys frame|fzf    apply the keybindings file: `frame` binds the frame's keys
+#                     in the tmux it runs under (the frame's conf calls it, and
+#                     a reload of that conf calls it again); `fzf` prints the
+#                     sidebar's fzf binds, one `keys:action` per line, which
+#                     the sidebar starts fzf with. The file is
+#                     claude-sidebar/keybindings in ${XDG_CONFIG_HOME:-~/.config},
+#                     one `action key` per line, `#` to the end of a line a
+#                     comment; an action it leaves out keeps its default. Keys
+#                     are spelt as the consumer spells them: tmux's for the
+#                     frame, fzf's for the sidebar (a list of them, comma
+#                     separated, for an action with several). The actions and
+#                     their defaults are `key_actions`, below. A bad line is
+#                     logged, naming it, and the rest applies
 #   attach ID         print the pane showing background Claude session ID on
 #                     this host, opening it with `claude attach`, tagged
 #                     @claude_attach, if none does: in a new window of the tmux
@@ -229,6 +242,158 @@ open_in() { # $1 tmux session, then new-window's arguments
   else
     work new-session -d -s "$session" "$@"
   fi
+}
+
+# every action the keybindings file can name, with the consumer that binds it
+# (`frame` for the frame's tmux, `fzf` for the sidebar's) and its default key.
+# A new action is a line here and a case in `frame_bind` or `fzf_action`
+key_actions='
+sidebar-toggle frame M-s
+jump-1 frame M-1
+jump-2 frame M-2
+jump-3 frame M-3
+jump-4 frame M-4
+jump-5 frame M-5
+jump-6 frame M-6
+jump-7 frame M-7
+jump-8 frame M-8
+jump-9 frame M-9
+cursor-up frame C-M-Up
+cursor-down frame C-M-Down
+cursor-enter frame C-M-Right
+cursor-left frame C-M-Left
+jump fzf enter,left-click
+pin fzf alt-p
+new-session fzf alt-n
+pick-repo fzf alt-o
+clear-query fzf esc,ctrl-c,ctrl-g,ctrl-q
+'
+keys_file=${XDG_CONFIG_HOME:-$HOME/.config}/claude-sidebar/keybindings
+
+# the keybindings file's complaints, with the line they are about
+keys_log() { # $1 line number, $2 complaint
+  echo "claude-sidebar: $keys_file:$1: $2" >>"${TMPDIR:-/tmp}/claude-sidebar.log"
+}
+
+# whether $2 is a key of consumer $1's: `list-keys` of the frame's tmux, `--bind`
+# of fzf, each of which names a bad key
+key_valid() { # $1 consumer, $2 key
+  if [[ $1 == frame ]]; then
+    tmux list-keys -T root "$2" >/dev/null 2>&1
+  else
+    fzf --bind "$2:ignore" --version >/dev/null 2>&1
+  fi
+}
+
+# the keys of consumer $1's actions as the file leaves them, one per line, as
+# `action<TAB>key<TAB>line` (line 0 for a default): each action's line in the
+# file, else its default. Bad lines are logged and left out, the action then
+# keeping its default: an unknown action, one without a key or with more than
+# one, one named twice, a key the consumer rejects, a key an earlier line
+# took. A default another line took is dropped, so the two actions never share
+# a key
+keys_resolve() { # $1 frame|fzf
+  local consumer=$1 order=() action cons key extra n=0 raw sub bad keep
+  local -A default_key default_consumer want_line want_key taken
+  while read -r action cons key; do
+    [[ -n $action ]] || continue
+    default_key[$action]=$key default_consumer[$action]=$cons order+=("$action")
+  done <<<"$key_actions"
+  if [[ -f $keys_file ]]; then
+    while IFS= read -r raw || [[ -n $raw ]]; do
+      n=$((n + 1))
+      read -r action key extra <<<"${raw%%#*}"
+      [[ -n $action ]] || continue
+      if [[ -z ${default_key[$action]} ]]; then
+        keys_log $n "unknown action \"$action\""
+        continue
+      fi
+      [[ ${default_consumer[$action]} == "$consumer" ]] || continue
+      if [[ -z $key || -n $extra ]]; then
+        keys_log $n "want \"action key\", got \"${raw%%#*}\""
+        continue
+      fi
+      if [[ -n ${want_key[$action]} ]]; then
+        keys_log $n "$action is given twice, first on line ${want_line[$action]}"
+        continue
+      fi
+      bad=
+      for sub in ${key//,/ }; do
+        if ! key_valid "$consumer" "$sub"; then
+          keys_log $n "\"$sub\" is not a key"
+          bad=1
+        elif [[ -n ${taken[$sub]} ]]; then
+          keys_log $n "\"$sub\" is already ${taken[$sub]%:*}'s, on line ${taken[$sub]#*:}"
+          bad=1
+        fi
+      done
+      [[ -z $bad ]] || continue
+      want_key[$action]=$key want_line[$action]=$n
+      for sub in ${key//,/ }; do taken[$sub]=$action:$n; done
+    done <"$keys_file"
+  fi
+  for action in "${order[@]}"; do
+    [[ ${default_consumer[$action]} == "$consumer" ]] || continue
+    if [[ -n ${want_key[$action]} ]]; then
+      printf '%s\t%s\t%s\n' "$action" "${want_key[$action]}" "${want_line[$action]}"
+      continue
+    fi
+    keep=()
+    for sub in ${default_key[$action]//,/ }; do
+      if [[ -n ${taken[$sub]} ]]; then
+        keys_log "${taken[$sub]#*:}" "\"$sub\" is $action's default, which this line takes"
+      else
+        keep+=("$sub")
+      fi
+    done
+    [[ ${#keep[@]} -eq 0 ]] || printf '%s\t%s\t0\n' "$action" "$(IFS=,; echo "${keep[*]}")"
+  done
+}
+
+# bind key $2 in the frame's tmux to action $1, in the root table
+frame_bind() { # $1 action, $2 key
+  case $1 in
+    sidebar-toggle) tmux bind -n "$2" if -F '#{@claude_sidebar}' 'select-pane -t "{right}"' 'select-pane -t "{left}"' ;;
+    jump-[1-9]) tmux bind -n "$2" run-shell -b "~/.local/bin/claude-sidebar pick ${1#jump-}" ;;
+    cursor-up) tmux bind -n "$2" if -F '#{@claude_sidebar}' 'send-keys Up' "send-keys $2" ;;
+    cursor-down) tmux bind -n "$2" if -F '#{@claude_sidebar}' 'send-keys Down' "send-keys $2" ;;
+    cursor-enter) tmux bind -n "$2" if -F '#{@claude_sidebar}' 'send-keys Enter' "send-keys $2" ;;
+    cursor-left) tmux bind -n "$2" if -F '#{!:#{@claude_sidebar}}' "send-keys $2" ;;
+  esac
+}
+
+# bind the frame's keys in the tmux this runs under, after unbinding those a
+# previous run bound, which the server's @frame_keys lists; sets it last
+keys_frame() {
+  local action key line bound=() old
+  for old in $(tmux show -gqv @frame_keys); do tmux unbind -n "$old"; done
+  while IFS=$'\t' read -r action key line; do
+    if frame_bind "$action" "$key" 2>/dev/null; then
+      bound+=("$key")
+    else
+      keys_log "$line" "$action did not bind to \"$key\""
+    fi
+  done < <(keys_resolve frame)
+  tmux set -g @frame_keys "${bound[*]}"
+}
+
+# the fzf action of a sidebar action, from fzf's fields
+fzf_action() { # $1 action
+  case $1 in
+    jump) echo "execute-silent($self jump {1} {2} {3} {4})+clear-query" ;;
+    pin) echo "execute($self pin {1} {7})" ;;
+    new-session) echo "execute-silent($self new {1} {3})" ;;
+    pick-repo) echo "execute($self pick-repo {1} {3})" ;;
+    clear-query) echo clear-query ;;
+  esac
+}
+
+# the sidebar's fzf binds, as `keys:action` lines
+keys_fzf() {
+  local action key line
+  while IFS=$'\t' read -r action key line; do
+    echo "$key:$(fzf_action "$action")"
+  done < <(keys_resolve fzf)
 }
 
 # the workstation's window holding ssh host $1's relay, tagged by ssh-tmux
@@ -467,6 +632,7 @@ case $1 in
   pick-repo) pick_repo "$2" "$3" ;;
   start) start "$2" ;;
   repos) repos ;;
+  keys) case $2 in frame) keys_frame ;; fzf) keys_fzf ;; *) "$self" --help >&2; exit 2 ;; esac ;;
   "")
     link=$cache
     cache=$link.$$
@@ -486,15 +652,14 @@ case $1 in
     # a reload's rows are in, not for a keystroke in the filter, and takes the
     # position the loop left in `cursor` (see Sidebar::reload in serve.rs);
     # the move to `cursor.taken` keeps a position left meanwhile for the next load
+    mapfile -t binds < <(keys_fzf)
+    bind_args=()
+    for b in "${binds[@]}"; do bind_args+=(--bind "$b"); done
     fzf --read0 --ansi --delimiter '\t' --with-nth 8.. <"$cache/rows.0" \
       --listen "$cache/fzf.sock" \
       --layout reverse --highlight-line --no-scrollbar --info hidden --prompt '' \
-      --bind "esc,ctrl-c,ctrl-g,ctrl-q:clear-query" \
       --bind "load:transform:mv -f '$cache/cursor' '$cache/cursor.taken' 2>/dev/null && echo \"pos(\$(cat '$cache/cursor.taken'))\"; rm -f '$cache/cursor.taken'" \
-      --bind "enter,left-click:execute-silent($self jump {1} {2} {3} {4})+clear-query" \
-      --bind "alt-p:execute($self pin {1} {7})" \
-      --bind "alt-n:execute-silent($self new {1} {3})" \
-      --bind "alt-o:execute($self pick-repo {1} {3})"
+      "${bind_args[@]}"
     ;;
   *) "$self" --help >&2; exit 2 ;;
 esac

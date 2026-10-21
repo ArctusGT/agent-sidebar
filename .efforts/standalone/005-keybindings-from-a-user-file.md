@@ -33,12 +33,12 @@ bindings take first while the frame runs.
 - Where the file is looked for, and how a running frame picks up a change
 
 **Acceptance criteria:**
-- [ ] With no file, the frame's `list-keys` and the sidebar's fzf bindings
+- [x] With no file, the frame's `list-keys` and the sidebar's fzf bindings
       are as today
-- [ ] A file moving the entry jumps from `M-1`…`M-9` to other keys leaves
+- [x] A file moving the entry jumps from `M-1`…`M-9` to other keys leaves
       `M-1`…`M-9` unbound in the frame, so the right pane's tmux receives
       them, and the new keys jump
-- [ ] A file with one bad line logs that line and applies its others
+- [x] A file with one bad line logs that line and applies its others
 - [ ] The README lists every action, its default key, and the file's path
 
 **Out of scope:**

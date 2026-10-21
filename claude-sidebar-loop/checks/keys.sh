@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+# Check the keybindings file: with none, the frame's root bindings and the
+# sidebar's fzf binds are today's; a file moving the entry jumps leaves
+# M-1..M-9 unbound and binds the new keys; a bad line is logged by its number
+# and the rest applies; a reload of the frame's config follows the file; a
+# running sidebar's fzf takes the file's keys, and survives a bad one.
+#   keys.sh       (SIDEBAR and BINARY choose what runs, as in lib.sh)
+# A throwaway tmux server, -L chkkeys, loads the repo's tmux/tmux-frame.conf
+# under a HOME of its own, whose ~/.local/bin/claude-sidebar is SIDEBAR, and
+# whose ~/.config/claude-sidebar/keybindings the check writes. "Bound" is
+# `list-keys -T root` of that server; the log is the one in its own TMPDIR.
+# Changes nothing outside its temporary directory; kills only its own server.
+usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
+[[ $1 == --help ]] && { usage; exit 0; }
+(( $# == 0 )) || { usage >&2; exit 2; }
+source "$(dirname "$0")/lib.sh"
+claim_server chkkeys
+scratch chkkeys
+cleanup() { tmux_on chkkeys kill-server 2>/dev/null; kill $live 2>/dev/null; rm -rf "$run"; }
+trap cleanup EXIT
+conf=$repo/tmux/tmux-frame.conf
+keys_file=$run/home/.config/claude-sidebar/keybindings
+log=$run/claude-sidebar.log
+mkdir -p "$run/home/.local/bin" "${keys_file%/*}"
+ln -s "$SIDEBAR" "$run/home/.local/bin/claude-sidebar"
+
+# today's bindings the file covers, as the frame's conf bound them
+read -r -d '' today <<'TODAY'
+bind-key  -T root M-1                       run-shell -b "\~/.local/bin/claude-sidebar pick 1"
+bind-key  -T root M-2                       run-shell -b "\~/.local/bin/claude-sidebar pick 2"
+bind-key  -T root M-3                       run-shell -b "\~/.local/bin/claude-sidebar pick 3"
+bind-key  -T root M-4                       run-shell -b "\~/.local/bin/claude-sidebar pick 4"
+bind-key  -T root M-5                       run-shell -b "\~/.local/bin/claude-sidebar pick 5"
+bind-key  -T root M-6                       run-shell -b "\~/.local/bin/claude-sidebar pick 6"
+bind-key  -T root M-7                       run-shell -b "\~/.local/bin/claude-sidebar pick 7"
+bind-key  -T root M-8                       run-shell -b "\~/.local/bin/claude-sidebar pick 8"
+bind-key  -T root M-9                       run-shell -b "\~/.local/bin/claude-sidebar pick 9"
+bind-key  -T root M-s                       if-shell -F "#{@claude_sidebar}" "select-pane -t \"{right}\"" "select-pane -t \"{left}\""
+bind-key  -T root C-M-Up                    if-shell -F "#{@claude_sidebar}" "send-keys Up" "send-keys C-M-Up"
+bind-key  -T root C-M-Down                  if-shell -F "#{@claude_sidebar}" "send-keys Down" "send-keys C-M-Down"
+bind-key  -T root C-M-Left                  if-shell -F "#{!:#{@claude_sidebar}}" "send-keys C-M-Left"
+bind-key  -T root C-M-Right                 if-shell -F "#{@claude_sidebar}" "send-keys Enter" "send-keys C-M-Right"
+TODAY
+
+# the sidebar's fzf binds as the script spelt them, each key list, then its action, in the order of `key_actions`
+read -r -d '' today_fzf <<'TODAY'
+enter,left-click:execute-silent(SELF jump {1} {2} {3} {4})+clear-query
+alt-p:execute(SELF pin {1} {7})
+alt-n:execute-silent(SELF new {1} {3})
+alt-o:execute(SELF pick-repo {1} {3})
+esc,ctrl-c,ctrl-g,ctrl-q:clear-query
+TODAY
+
+# the frame's server, as the sidebar's environment has it
+frame_tmux() {
+  env -u TMUX -u TMUX_PANE -u XDG_CONFIG_HOME PATH="$run/bin:$PATH" TMPDIR="$run/" HOME="$run/home" XDG_STATE_HOME="$run/state" \
+    "$real_tmux" -L chkkeys "$@"
+}
+# a new frame server loading the conf, once the file holds $1 (none if empty)
+start_frame() {
+  tmux_on chkkeys kill-server 2>/dev/null
+  rm -f "$log" "$keys_file"
+  [[ -z $1 ]] || printf '%s\n' "$1" >"$keys_file"
+  frame_tmux -f "$conf" new-session -d -s frame -x 100 -y 30 'sleep 3600'
+  settled
+}
+# the keys applied: @frame_keys set, which the apply does last
+settled() {
+  for _ in $(seq 100); do
+    [[ -n $(tmux_on chkkeys show -gqv @frame_keys) ]] && return 0
+    sleep 0.05
+  done
+  return 1
+}
+bound() { tmux_on chkkeys list-keys -T root | grep -E ' (M-s|M-[1-9a-z]|C-M-(Left|Up|Down|Right)) '; }
+is() { [[ $1 == "$2" ]]; }
+has() { grep -q -- "$2" <<<"$1"; }
+logged() { cat "$log" 2>/dev/null; }
+
+start_frame ""
+check "no file: the frame binds today's keys" is "$(bound)" "$today"
+check "no file: nothing is logged" is "$(logged)" ""
+
+start_frame "# the entry jumps, one key row up
+jump-1 M-q
+jump-2 M-w
+jump-3 M-e
+jump-4 M-r
+jump-5 M-t
+jump-6 M-y
+jump-7 M-u
+jump-8 M-i
+jump-9 M-o"
+b=$(bound)
+check "moved jumps: M-1..M-9 are unbound" is "$(grep -cE ' M-[1-9] ' <<<"$b")" 0
+check "moved jumps: M-q jumps to 1 and M-o to 9" has "$b" 'M-q .*pick 1"$'
+check "moved jumps: M-o jumps to 9" has "$b" 'M-o .*pick 9"$'
+check "moved jumps: M-s is still bound" has "$b" ' M-s '
+check "moved jumps: nothing is logged" is "$(logged)" ""
+
+start_frame "# line 1
+jump-1 M-q
+bogus M-z
+jump-3 M-q
+jump-2
+sidebar-toggle M-zz
+jump-4 M-4 extra
+cursor-up C-M-Up"
+b=$(bound)
+check "bad lines: the good one applies" has "$b" 'M-q .*pick 1"$'
+check "bad lines: the rest keep their defaults" has "$b" 'M-3 .*pick 3"$'
+check "bad lines: an unknown action is logged by line" has "$(logged)" 'keybindings:3: .*bogus'
+check "bad lines: a key given twice is logged by line" has "$(logged)" 'keybindings:4: .*M-q'
+check "bad lines: a missing key is logged by line" has "$(logged)" 'keybindings:5: '
+check "bad lines: an invalid key is logged by line" has "$(logged)" 'keybindings:6: .*M-zz'
+check "bad lines: an extra word is logged by line" has "$(logged)" 'keybindings:7: '
+check "bad lines: the good lines are not logged" is "$(grep -cE 'keybindings:(2|8):' <<<"$(logged)")" 0
+check "bad lines: the invalid key leaves its action on its default" has "$b" 'M-s .*select-pane'
+
+# swapping two keys: a default another line takes is not bound twice
+start_frame "jump-1 M-2
+jump-2 M-1"
+b=$(bound)
+check "swapped jumps: M-1 jumps to 2" has "$b" 'M-1 .*pick 2"$'
+check "swapped jumps: M-2 jumps to 1" has "$b" 'M-2 .*pick 1"$'
+check "swapped jumps: nothing is logged" is "$(logged)" ""
+
+# a default another line takes goes to that line, and is logged
+start_frame "jump-1 M-2"
+b=$(bound)
+check "taken default: M-2 jumps to 1" has "$b" 'M-2 .*pick 1"$'
+check "taken default: jump-2 is unbound, and logged by the taking line" has "$(logged)" 'keybindings:1: .*jump-2'
+check "taken default: M-3 is still bound" has "$b" 'M-3 .*pick 3"$'
+
+# a reload of the config follows the file, and drops what it bound before
+start_frame "jump-1 M-q"
+printf 'jump-1 M-w\n' >"$keys_file"
+frame_tmux source-file "$conf"
+sleep 0.5
+b=$(bound)
+check "reload: the new key jumps" has "$b" 'M-w .*pick 1"$'
+check "reload: the old key is unbound" is "$(grep -c ' M-q ' <<<"$b")" 0
+check "reload: the default of the moved action is unbound" is "$(grep -cE ' M-1 .*pick 1' <<<"$b")" 0
+rm -f "$keys_file"
+frame_tmux source-file "$conf"
+sleep 0.5
+check "reload with the file gone: today's keys again" is "$(bound)" "$today"
+
+# the sidebar's fzf binds
+fzf_binds() { in_scratch "$SIDEBAR" keys fzf; }
+rm -f "$keys_file"
+check "no file: the sidebar's fzf binds are today's" is "$(fzf_binds)" "${today_fzf//SELF/$SIDEBAR}"
+printf 'pin alt-x\nnew-session alt-n\nclear-query esc\npick-repo nope-key\njump\nbogus alt-z\n' >"$keys_file"
+rm -f "$log"
+out=$(fzf_binds)
+check "a file: the pin moves" has "$out" '^alt-x:execute('
+check "a file: alt-p is unbound" is "$(grep -c '^alt-p' <<<"$out")" 0
+check "a file: clear-query takes Esc alone" has "$out" '^esc:clear-query$'
+check "a file: an invalid fzf key leaves its action on its default" has "$out" '^alt-o:execute('
+check "a file: an invalid fzf key is logged by line" has "$(logged)" 'keybindings:4: .*nope-key'
+check "a file: a missing fzf key is logged by line" has "$(logged)" 'keybindings:5: '
+
+# a running sidebar: the file's keys reach its fzf, and a bad line does not stop it
+start_frame ""
+printf 'pin alt-x\npick-repo nope-key\n' >"$keys_file"
+pane=$(tmux_on chkkeys new-session -d -P -F '#{pane_id}' -s side -x 44 -y 30 \
+  "env PATH='$run/bin:$PATH' TMPDIR='$run/' HOME='$run/home' XDG_STATE_HOME='$run/state' CLAUDE_SIDEBAR_HOSTS=/dev/null '$SIDEBAR'")
+sleep 2
+args=$(pgrep -f "fzf --read0" | while read -r p; do ps -o command= -p "$p"; done | grep "$run/")
+check "sidebar: fzf takes the moved key" has "$args" 'alt-x:execute'
+check "sidebar: fzf still lives with an invalid key in the file" has "$args" 'alt-o:execute'
+exit $fail
