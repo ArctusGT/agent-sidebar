@@ -171,8 +171,9 @@ start_on() { # $1 ssh host, $2 directory
 # with hidden directories skipped, so large trees there do not slow it
 repos() {
   echo '~'
+  # the home directory's own repo is `~`, printed above
   find "$HOME" -maxdepth 5 \( -name .git -print -prune \) -o \( -name '.*' -prune \) 2>/dev/null |
-    awk -v h="$HOME/" 'index($0, h) == 1 && length($0) > length(h) + 4 { print "~/" substr($0, length(h) + 1, length($0) - length(h) - 5) }' |
+    awk -v h="$HOME" '{ sub(/\/\.git$/, "") } $0 != h { print "~" substr($0, length(h) + 1) }' |
     sort
 }
 
@@ -190,13 +191,13 @@ repos_on() { # $1 ssh host
 # none and opens nothing; a host that does not answer is reported in tmux's
 # message line
 pick_repo() { # $1 ssh host, $2 relay session
-  local host=$1 relay=$2 list dir
-  printf '\nrepos on %s...' "${host:-this host}"
+  local host=$1 relay=$2 name=${1:-this host} list dir
+  printf '\nrepos on %s...' "$name"
   if ! list=$(repos_on "$host"); then
-    tmux display-message "no repos: ${host:-this host} did not list them"
+    tmux display-message "no repos: $name did not list them"
     return 0
   fi
-  dir=$(fzf --layout reverse --no-sort --prompt "${host:-this host}> " <<<"$list") || return 0
+  dir=$(fzf --layout reverse --no-sort --prompt "$name> " <<<"$list") || return 0
   new "$host" "$relay" "$dir"
 }
 
