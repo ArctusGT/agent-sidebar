@@ -40,3 +40,15 @@ bindings receive.
   criterion waits on
 - Remote hosts in this workstation's sidebar (006)
 - Which keys the frame binds on this host: dotfiles' keybindings file (005)
+
+## Comments
+
+Named by the reviews for the Maintainer, beyond this slice:
+- The cursor moves two ways: through `cursor` and fzf's `load` bind after a
+  reload, and by a direct `pos` post without one. Writing the target per
+  gather beside `rows.N` would leave one way
+- `$cache` is spliced into fzf bind strings in single quotes, so a `'` in
+  TMPDIR breaks them; the `reload-sync` bind had this before
+- e2e.sh passes state through the globals `m` and `fail`
+- e2e.sh's portable `mktemp`, `stat` and the `load` bind are unrun on the
+  Mac
