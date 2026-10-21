@@ -14,9 +14,7 @@ On the workstation, from the repo root:
 `cargo test` should end in `test result: ok`, `compare-sessions.sh` prints
 `identical` or `DIFFER` for each output it compares, and `e2e.sh` one `ok` or
 `FAIL` line per case. The checks build the binary into
-`claude-sidebar-loop/target/` when it is missing. On Linux, skip `e2e.sh`: it
-and the other checks that use `lib.sh`'s `scratch()` take BSD `mktemp` and
-`stat` (`checks/lib.sh` says which).
+`claude-sidebar-loop/target/` when it is missing.
 
 `claude-sidebar-loop/checks/` holds the scripts that check the sidebar and the
 binary (`--help` says what each does): `attach.sh` drives `attach`,

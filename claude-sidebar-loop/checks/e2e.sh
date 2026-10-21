@@ -47,7 +47,7 @@ esac
 EOF
 chmod +x "$run/bin/ssh"
 now=$(date +%s)
-printf '{"session_id":"00000000-0000-4000-8000-0000000000f1","pid":1,"cwd":"/r/remote1","tmux_pane":"%%71","entrypoint":"cli","state":"idle","since":%d,"name":"remote one","subagents":0,"context":null}\n{"session_id":"00000000-0000-4000-8000-0000000000f2","pid":1,"cwd":"/r/remote2","tmux_pane":"%%72","entrypoint":"cli","state":"idle","since":%d,"name":"remote two","subagents":0,"context":null}\n\036%%71\n' "$now" "$now" >"$run/fake.out"
+printf '{"session_id":"00000000-0000-4000-8000-0000000000f1","pid":1,"cwd":"/r/remote1","repo":"/r/remote1","tmux_pane":"%%71","entrypoint":"cli","state":"idle","since":%d,"name":"remote one","subagents":0,"context":null}\n{"session_id":"00000000-0000-4000-8000-0000000000f2","pid":1,"cwd":"/r/remote2","repo":"/r/remote2","tmux_pane":"%%72","entrypoint":"cli","state":"idle","since":%d,"name":"remote two","subagents":0,"context":null}\n\036%%71\n' "$now" "$now" >"$run/fake.out"
 CLAUDE_SIDEBAR_HOSTS=$run/hosts.toml
 hosts() { # the hosts, by name, each name also its ssh destination
   : >"$run/hosts.toml"
@@ -77,7 +77,8 @@ cmd() { in_scratch env TMUX="$frame_socket,0,0" "$SIDEBAR" "$@"; }
 cursor() { # fzf's current item, from 1
   curl -sf --unix-socket "$cache/fzf.sock" http://localhost | jq '.current.index + 1' 2>/dev/null
 }
-mtime() { stat -f %Fm "$cache/rows.0" 2>/dev/null; }
+# the cache file's modification time to the fraction; GNU stat first, BSD after
+mtime() { stat -c %.9Y "$cache/rows.0" 2>/dev/null || stat -f %Fm "$cache/rows.0" 2>/dev/null; }
 wait_rows() { # $1 perl regex rows.0 must match, $2 seconds; prints the time it took
   local t0=$EPOCHREALTIME
   while ! perl -0777 -ne "exit !(/$1/)" "$cache/rows.0" 2>/dev/null; do
@@ -170,7 +171,7 @@ state bbbbbbbb-0000-4000-8000-000000000002 "$pane_b" waiting
 took=$(wait_rows 'waiting' 9)
 echo "      local change shown: $took"
 check "this host still updates, within two gathers of 3 s and a second" test "${took% ms}" -lt 8000 2>/dev/null
-sed -i '' 's/remote two/remote 2b/' "$run/fake.out"
+sed 's/remote two/remote 2b/' "$run/fake.out" >"$run/fake.out.new" && mv "$run/fake.out.new" "$run/fake.out"
 took=$(wait_rows 'remote 2b' 9)
 echo "      fake's change shown: $took"
 check "the other host still updates" test "${took% ms}" -lt 8000 2>/dev/null

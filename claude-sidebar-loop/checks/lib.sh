@@ -4,8 +4,7 @@
 #   SIDEBAR  the claude-sidebar script (default: the repo's)
 #   BINARY   the claude-sidebar-loop binary (default: this crate, built
 #            into its target/ if absent)
-# bash 5 (EPOCHREALTIME, mapfile). scratch() takes BSD mktemp, so a check
-# calling it runs on macOS only; e2e.sh also takes BSD stat.
+# bash 5 (EPOCHREALTIME, mapfile).
 # Nothing here touches the usual tmux, ~/.local or the TMPDIR a live sidebar
 # keeps its cache in.
 
@@ -33,7 +32,7 @@ claim_server() { # $1 name
 # usual tmux does for claude-sessions. HOME and the state directory are
 # its own
 scratch() { # $1 server the stub tmux reaches when TMUX is unset
-  run=$(mktemp -d -t x)
+  run=$(mktemp -d "${TMPDIR:-/tmp}/x.XXXXXX")
   mkdir -p "$run/bin" "$run/home" "$run/state/claude-sessions"
   ln -s "$BINARY" "$run/bin/claude-sidebar-loop"
   cat >"$run/bin/tmux" <<STUB
