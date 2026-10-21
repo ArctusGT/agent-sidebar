@@ -36,7 +36,7 @@ cat >"$run/bin/ssh" <<EOF
 #!/bin/sh
 for a; do host=\$prev; prev=\$a; done
 case "\$prev" in
-  claude-sessions*) ;;
+  *claude-sessions*) ;;
   *) echo "\$host \$prev" >>"$run/ssh-jumps"; exit 0 ;;
 esac
 case "\$host" in

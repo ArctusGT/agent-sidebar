@@ -28,8 +28,9 @@ const SSH_OPTS: [&str; 10] = [
 
 /// run on each remote host: its sessions, then \036 and the pane its one
 /// client from the Mac (which runs inside the Mac's tmux, a tmux* term) is on,
-/// found as `claude-sidebar`'s `relay_client` finds it
-const REMOTE_COMMAND: &str = "claude-sessions; printf '\\036'; \
+/// found as `claude-sidebar`'s `relay_client` finds it; with ~/.local/bin first
+/// on its PATH, as `claude-sidebar`'s `host_ssh` runs its commands
+const REMOTE_COMMAND: &str = "PATH=$HOME/.local/bin:$PATH; claude-sessions; printf '\\036'; \
     tmux list-clients -f '#{m:tmux*,#{client_termname}}' -F '#{pane_id}' | head -1";
 
 /// A host's part of a gather, as the sidebar lists it.

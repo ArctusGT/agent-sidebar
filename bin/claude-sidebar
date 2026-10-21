@@ -97,6 +97,15 @@ self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 # as claude-sidebar-loop's SSH_OPTS, so a jump rides the master its polls keep
 ssh_opts=(-o BatchMode=yes -o ConnectTimeout=3 -o ServerAliveInterval=2
   -o ServerAliveCountMax=2 -o ControlPath=/tmp/claude-sidebar-%C)
+# run the command line $2… on ssh host $1, as one line for its shell, with
+# ~/.local/bin first on its PATH: a shell ssh starts need not read the file
+# that puts it there (Tailscale SSH's does not), and a host's system tmux may
+# be another version
+host_ssh() { # $1 ssh host, then the command line
+  local host=$1
+  shift
+  ssh "${ssh_opts[@]}" "$host" "PATH=\$HOME/.local/bin:\$PATH; $*"
+}
 cache=${TMPDIR:-/tmp}/claude-sidebar
 # a host's one client from the Mac, which runs inside the Mac's tmux (tmux*
 # term), as a command run on the host; add -F
@@ -174,7 +183,7 @@ start_on() { # $1 ssh host, $2 directory
   if [[ -z $1 ]]; then
     start "$2"
   else
-    ssh "${ssh_opts[@]}" "$1" claude-sidebar start "$(printf %q "$2")" </dev/null
+    host_ssh "$1" claude-sidebar start "$(printf %q "$2")" </dev/null
   fi
 }
 
@@ -196,7 +205,7 @@ repos_on() { # $1 ssh host
   if [[ -z $1 ]]; then
     repos
   else
-    ssh "${ssh_opts[@]}" "$1" claude-sidebar repos </dev/null
+    host_ssh "$1" claude-sidebar repos </dev/null
   fi
 }
 
@@ -472,7 +481,7 @@ jump() { # $1 ssh host, $2 pane, $3 relay session, $4 session id
     # on show and take the cursor back. A relay just opened has no client
     # there until its ssh logs in, so it is waited for, up to 10s
     {
-      ssh "${ssh_opts[@]}" "$host" "
+      host_ssh "$host" "
       for _ in \$(seq 20); do
         client=\$($relay_client -F '#{client_name}' | head -1)
         [ -n \"\$client\" ] && break
@@ -536,7 +545,7 @@ edge() { # $1 left|up|down, $2 client tty, $3 pane, $4 ssh host
   local panes
   if [[ -n $host ]]; then
     local at_edge
-    read -r at_edge panes < <(ssh "${ssh_opts[@]}" "$host" "$relay_client -F '#{$pane_at} #{pane_id} #{window_id}' | head -1 |
+    read -r at_edge panes < <(host_ssh "$host" "$relay_client -F '#{$pane_at} #{pane_id} #{window_id}' | head -1 |
       while read -r at p w; do echo \$at \$p \$(tmux list-panes -t \$w -F '#{pane_id}'); done" 2>/dev/null)
     # the host's pane can still move that way, or the host did not answer
     [[ $at_edge == 1 ]] || { work send-keys -t "$pane" "$key"; return 0; }
