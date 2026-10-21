@@ -88,6 +88,20 @@ wait_rows() { # $1 perl regex rows.0 must match, $2 seconds; prints the time it 
   echo "$(( (${EPOCHREALTIME/./} - ${t0/./}) / 1000 )) ms"
 }
 
+# wait_for WHAT SECONDS COMMAND...: until COMMAND succeeds; past the time, the
+# case fails
+wait_for() {
+  local what=$1 secs=$2 t0=$EPOCHREALTIME
+  shift 2
+  until "$@"; do
+    (( ${EPOCHREALTIME/./} - ${t0/./} > secs * 1000000 )) && { echo "FAIL  timed out waiting for $what"; fail=1; return 1; }
+    sleep 0.02
+  done
+}
+# rows.0 written since $m was read
+rewritten() { local now; now=$(mtime); [[ -n $now && $now != "$m" ]]; }
+match_count() { curl -sf --unix-socket "$cache/fzf.sock" http://localhost | jq .matchCount; }
+
 wait_rows 'remote two' 10 >/dev/null
 sleep 1.5
 items=$(perl -0ne 'chomp; @f = split /\t/, $_, -1; $f[6] =~ s/\e\[[0-9;]*m//g; ($t) = $f[6] =~ /(\S.*)/; print "[$f[0]|$f[1]|$f[2]|$f[4]|$f[5]] $t\n"' "$cache/rows.0")
@@ -101,14 +115,22 @@ check "no tagged file in the cache" test ! -e "$cache/tagged"
 # of a keystroke before them: a position is left, results come from a query
 # typed and cleared, and only then do rows load
 fzf_post() { curl -sf --unix-socket "$cache/fzf.sock" -X POST http://localhost -d "$1"; }
-fzf_post 'pos(3)'; sleep 0.3
+count_is() { [[ $(match_count) == "$1" ]]; }
+count_not() { [[ $(match_count) != "$1" ]]; }
+cursor_is() { [[ $(cursor) == "$1" ]]; }
+cursor_taken() { [[ $(cursor) == 2 && ! -e $cache/cursor ]]; }
+fzf_post 'pos(3)'
+wait_for "the cursor on 3" 3 cursor_is 3
 echo 2 >"$cache/cursor"
+total=$(match_count)
 fzf_post 'change-query(x)'
-until [[ $(curl -sf --unix-socket "$cache/fzf.sock" http://localhost | jq .matchCount) != 6 ]]; do sleep 0.05; done
-fzf_post 'change-query()'; sleep 0.3
+wait_for "the query to narrow the list" 3 count_not "$total"
+fzf_post 'change-query()'
+wait_for "the list whole again" 3 count_is "$total"
 check "a result of a typed query leaves the cursor left for a reload" test "$(cat "$cache/cursor" 2>/dev/null)" = 2
-fzf_post "reload-sync(cat '$cache/rows.0')"; sleep 0.3
-check "the rows loading take it" test "$(cursor)" = 2 -a ! -e "$cache/cursor"
+fzf_post "reload-sync(cat '$cache/rows.0')"
+wait_for "the rows to load" 3 cursor_taken
+check "the rows loading take it" cursor_taken
 
 # @claude_wait on pane b's window shows the mark on b's entry only, and unset
 # clears it, each within a gather (a second) or two
@@ -130,7 +152,7 @@ check "unsetting it clears the mark within two gathers" test "${took% ms}" -lt 2
 check "b's entry is byte-identical to before" test "$(item_of bbbbbbbb-0000-4000-8000-000000000002)" = "$b_before"
 
 # a kick, just after a gather: the change shows at once, not at the next second
-m=$(mtime); while [[ $(mtime) == "$m" ]]; do sleep 0.01; done
+m=$(mtime); wait_for "a gather" 8 rewritten
 state aaaaaaaa-0000-4000-8000-000000000001 "$pane_a" working
 cmd kick
 took=$(wait_rows 'working' 2)
@@ -158,13 +180,13 @@ check "pick 1 with no sidebar moves the client to pane a" test "$(client | cut -
 # a jump during a slow gather: the gather began with pane a on show and
 # ends after the jump to pane b; the cursor stays on b's item
 hosts fake slow
-m=$(mtime); while [[ $(mtime) == "$m" ]]; do sleep 0.01; done  # a gather done
+m=$(mtime); wait_for "a gather" 8 rewritten  # a gather done
 sleep 1.5                                                     # the next one under way, held by slow
 w switch-client -t "$pane_a"; w select-pane -t "$pane_a"
 cmd kick
 sleep 3                                                       # rows show pane a, cursor on 2
 before=$(cursor)
-m=$(mtime); while [[ $(mtime) == "$m" ]]; do sleep 0.01; done
+m=$(mtime); wait_for "a gather" 8 rewritten
 sleep 2                                                       # mid-gather again
 cmd pick 2
 positions=""
@@ -175,7 +197,7 @@ check "a jump during a gather keeps the cursor on its entry" test -z "$(tr ' ' '
 # an unreachable host: shown within one ConnectTimeout (3 s) of its first
 # gather, while the other hosts and this one keep updating
 hosts fake down
-m=$(mtime); while [[ $(mtime) == "$m" ]]; do sleep 0.01; done
+m=$(mtime); wait_for "a gather" 8 rewritten
 cmd kick
 took=$(wait_rows 'unreachable' 6)
 echo "      kick to unreachable shown: $took"
