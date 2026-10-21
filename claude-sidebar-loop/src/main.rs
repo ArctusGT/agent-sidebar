@@ -318,11 +318,29 @@ impl Sidebar for Cache {
         })
     }
 
-    fn reload(&mut self, frame: usize) -> bool {
-        self.post(&format!(
+    /// a cursor to move to is left in `cursor` first, for the `result` bind
+    /// of `claude-sidebar`'s fzf to take once the new rows are in: a `pos`
+    /// posted with the reload, chained or after it, is overtaken by the
+    /// reload's own reset of the cursor
+    fn reload(&mut self, frame: usize, cursor: Option<usize>) -> bool {
+        let file = self.dir.join("cursor");
+        if let Some(position) = cursor {
+            let new = self.dir.join("cursor.new");
+            if fs::write(&new, position.to_string())
+                .and_then(|_| fs::rename(&new, &file))
+                .is_err()
+            {
+                return false;
+            }
+        }
+        let took = self.post(&format!(
             "reload-sync(cat '{}')",
             rows_path(&self.dir, frame).display()
-        ))
+        ));
+        if !took {
+            let _ = fs::remove_file(&file);
+        }
+        took
     }
 
     fn move_cursor(&mut self, position: usize) -> bool {
