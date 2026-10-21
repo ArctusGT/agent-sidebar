@@ -27,7 +27,7 @@ bindings receive.
 - The checks' throwaway tmux servers, on this tmux
 
 **Acceptance criteria:**
-- [ ] `workstation` installs from a fresh clone on the Omarchy workstation
+- [x] `workstation` installs from a fresh clone on the Omarchy workstation
 - [ ] The end-to-end and respawn checks pass on this workstation's tmux,
       or the README states the lowest tmux they pass on
 - [ ] With dotfiles' configuration for this host in place, the Maintainer
