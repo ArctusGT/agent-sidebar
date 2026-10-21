@@ -156,9 +156,10 @@ client changes session or window, over one shared ssh connection per host.
 | `Cmd+Right` in the sidebar | as `Enter` |
 | `Cmd+Down` in a window's lowest pane, `Cmd+Up` in its top one | show the next or previous numbered entry down the list, across hosts; nothing past either end, or from a window with no numbered entry |
 
-`M-` is Option. The `M-1` … `M-9`, `M-s` and in-sidebar keys are the frame's
-own (`tmux/tmux-frame.conf`); the rest are the usual tmux's, wired in as
-above.
+`M-` is Option. `M-p` and `M-n` are the sidebar's fzf's own
+(`bin/claude-sidebar`). The `M-1` … `M-9`, `M-s` and other in-sidebar keys
+are the frame's own (`tmux/tmux-frame.conf`); the rest are the usual tmux's,
+wired in as above.
 
 In an `ssh-tmux` window such as `remote-1` the edges are those of the host's
 pane: the workstation asks the host over the sidebar's ssh connection, so in

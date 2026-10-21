@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** From the sidebar, the Maintainer starts a new Claude session in the home directory of this host or of any host the sidebar lists, and it opens in the right pane as an entry of that host's `~` group
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [standalone/006-hosts-from-the-sidebars-own-config]
 
 **Current behavior:**
@@ -53,3 +53,12 @@ sesh this breaks for other hosts, as the Maintainer reports.
 - On a host with no tmux server running, `claude-sidebar home` over ssh
   starts the server with ssh's non-interactive environment, as remote
   `attach` already can. Left unless the remote-1 live check shows it.
+- The cursor lands on the new session once a gather lists it, which waits
+  on Claude's SessionStart hook writing its state: a gather or two after
+  the window shows.
+- A host that opens the window and then drops ssh before answering keeps
+  that window, with no relay opened for it.
+- Over ssh, `claude-sidebar home` reaches the host's tmux through the
+  non-interactive PATH, as remote `attach` does. On remote-1 that has to find
+  `~/.local/bin/tmux` before EL10's `/usr/bin/tmux`, or a first `home`
+  with no server running starts the wrong one.

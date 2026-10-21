@@ -138,7 +138,7 @@ fn render_session(
 /// heading stands apart from the entries
 fn header(host: &Host) -> String {
     // the seven fields, then an empty one so the join ends in the tab
-    // before the label, as `Entry::fields` does
+    // before the label, as `Entry::new` builds `fields`
     let fields = [&*host.ssh_host, "", &host.relay, "", "", "", "", ""];
     // paint closes only the colour, so the reset ends the bold
     let mut item = format!(
