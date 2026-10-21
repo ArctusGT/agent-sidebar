@@ -338,11 +338,11 @@ keys_ok() { # $1 line, $2 consumer, $3 keys, $4 name of the map of taken keys
 # an unknown action (logged on the frame's side only, so once per apply), one
 # without a key or with more than one, one named twice, keys `keys_ok` refuses
 keys_from_file() { # $1 frame|fzf
-  local consumer=$1 table action cons n=0 raw key extra sub
+  local consumer=$1 table action row_consumer n=0 raw key extra sub
   local -A consumer_of taken given
   [[ -f $keys_file ]] || return 0
   table=$(keys_table) || return 1
-  while IFS=$'\t' read -r action cons _; do consumer_of[$action]=$cons; done <<<"$table"
+  while IFS=$'\t' read -r action row_consumer _; do consumer_of[$action]=$row_consumer; done <<<"$table"
   while IFS= read -r raw || [[ -n $raw ]]; do
     n=$((n + 1))
     read -r action key extra <<<"${raw%%#*}"
@@ -369,36 +369,37 @@ keys_from_file() { # $1 frame|fzf
 # action they leave out on its default (line `default`). A default key a line
 # took is dropped and logged, so two actions never share a key
 keys_emit() { # $1 frame|fzf, $2 the file's lines
-  local action key line command cons sub keep
+  local consumer=$1 file_lines=$2
+  local action key line command row_consumer sub free_keys
   local -A want_key want_line taken_by
   while IFS=$'\t' read -r action key line; do
     [[ -n $action ]] || continue
     want_key[$action]=$key want_line[$action]=$line
     for sub in ${key//,/ }; do taken_by[$sub]=$line; done
-  done <<<"$2"
-  while IFS=$'\t' read -r action cons key command; do
-    [[ $cons == "$1" ]] || continue
+  done <<<"$file_lines"
+  while IFS=$'\t' read -r action row_consumer key command; do
+    [[ $row_consumer == "$consumer" ]] || continue
     if [[ -n ${want_key[$action]} ]]; then
       printf '%s\t%s\t%s\t%s\n' "$action" "${want_key[$action]}" "${want_line[$action]}" "$command"
       continue
     fi
-    keep=()
+    free_keys=()
     for sub in ${key//,/ }; do
       if [[ -n ${taken_by[$sub]} ]]; then
         keys_log "${taken_by[$sub]}" "\"$sub\" is $action's default, which this line takes"
       else
-        keep+=("$sub")
+        free_keys+=("$sub")
       fi
     done
-    [[ ${#keep[@]} -eq 0 ]] || printf '%s\t%s\tdefault\t%s\n' "$action" "$(IFS=,; echo "${keep[*]}")" "$command"
+    [[ ${#free_keys[@]} -eq 0 ]] || printf '%s\t%s\tdefault\t%s\n' "$action" "$(IFS=,; echo "${free_keys[*]}")" "$command"
   done < <(keys_table)
 }
 
 # the keys of consumer $1's actions as the file leaves them, as `keys_emit` prints
 keys_resolve() { # $1 frame|fzf
-  local from_file
-  from_file=$(keys_from_file "$1") || return 1
-  keys_emit "$1" "$from_file"
+  local file_lines
+  file_lines=$(keys_from_file "$1") || return 1
+  keys_emit "$1" "$file_lines"
 }
 
 # bind the frame's keys in the tmux this runs under, after unbinding those a
@@ -420,8 +421,8 @@ keys_frame() {
 
 # the sidebar's fzf binds, as `keys:action` lines
 keys_fzf() {
-  local action key line command
-  while IFS=$'\t' read -r action key line command; do
+  local action key command
+  while IFS=$'\t' read -r action key _ command; do
     echo "$key:${command//@SELF@/$self}"
   done < <(keys_resolve fzf)
 }
