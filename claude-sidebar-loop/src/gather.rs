@@ -157,27 +157,31 @@ pub fn output(command: &mut Command) -> String {
 /// the hosts the hosts file lists, in its order: CLAUDE_SIDEBAR_HOSTS, or
 /// claude-sidebar/hosts.toml in ${XDG_CONFIG_HOME:-~/.config}; none without one
 fn remotes() -> Vec<Remote> {
+    std::fs::read_to_string(hosts_file())
+        .map(|text| parse_remotes(&text))
+        .unwrap_or_default()
+}
+
+/// the hosts file's path, as `remotes` gives it
+fn hosts_file() -> PathBuf {
     let var = |name| {
         std::env::var_os(name)
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
     };
-    let file = var("CLAUDE_SIDEBAR_HOSTS").unwrap_or_else(|| {
+    var("CLAUDE_SIDEBAR_HOSTS").unwrap_or_else(|| {
         var("XDG_CONFIG_HOME")
             .unwrap_or_else(|| {
                 PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config")
             })
             .join("claude-sidebar/hosts.toml")
-    });
-    std::fs::read_to_string(file)
-        .map(|text| parse_remotes(&text))
-        .unwrap_or_default()
+    })
 }
 
 /// each `[[host]]` table's `name` and `ssh`, read line by line, indented or
 /// not, a quoted string per key
 fn parse_remotes(hosts: &str) -> Vec<Remote> {
-    let mut remotes: Vec<Remote> = Vec::new();
+    let mut remotes = Vec::new();
     for line in hosts.lines().map(str::trim_start) {
         if line.starts_with("[[host]]") {
             remotes.push(Remote::default());
@@ -198,7 +202,7 @@ fn parse_remotes(hosts: &str) -> Vec<Remote> {
 /// the string a value's quotes hold, ignoring what follows
 fn quoted(value: &str) -> String {
     let value = value.strip_prefix('"').unwrap_or(value);
-    value.split('"').next().unwrap_or_default().to_string()
+    value.split_once('"').map_or(value, |(inside, _)| inside).to_string()
 }
 
 /// the value of a `key = value` line, from just past the `=` and its spaces

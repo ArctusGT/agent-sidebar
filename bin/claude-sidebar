@@ -100,7 +100,7 @@ tmux_session_for() { # $1 directory
 # in a new window of the tmux session named for the session's repo, creating
 # that tmux session detached if absent
 attach() { # $1 session id
-  local row pane cwd job tmux_session open
+  local row pane cwd job
   # the sessions now, not the cached rows, so a second select before the
   # next refresh finds the first window by its tag, and a tagged pane since
   # switched to another session is not reused. Read through the binary, the
@@ -113,33 +113,32 @@ attach() { # $1 session id
     # `claude attach` takes the daemon's job id, which need not be the session's
     job=$(claude agents --json | jq -r --arg s "$1" '.[] | select(.sessionId == $s) | .id // empty')
     [[ -n $job ]] || return 1
-    tmux_session=$(tmux_session_for "$cwd")
     # tagged in the same call, so a select racing this one finds the window.
     # The new window, or session, becomes current, which `set` without -t
     # relies on. The pane, not the window, so a split beside it does not share
     # the tag
-    # `=` matches the name exactly, where a bare target also takes a prefix
-    if work has-session -t "=$tmux_session" 2>/dev/null; then
-      open=(new-window -t "=$tmux_session:")
-    else
-      open=(new-session -d -s "$tmux_session")
-    fi
-    pane=$(work "${open[@]}" -P -F '#{pane_id}' -c "$cwd" "claude attach $job" \; \
-      set -p @claude_attach "$1") || return 1
+    pane=$(open_in "$(tmux_session_for "$cwd")" -P -F '#{pane_id}' -c "$cwd" \
+      "claude attach $job" \; set -p @claude_attach "$1") || return 1
   fi
   echo "$pane"
 }
 
-# a new window of tmux session $2 relaying ssh host $1 through ssh-tmux, the
-# session created detached if absent; prints the window
-open_relay() { # $1 ssh host, $2 tmux session
-  local open
-  if work has-session -t "=$2" 2>/dev/null; then
-    open=(new-window -t "=$2:")
+# a new window of tmux session $1, which is created detached if absent, the
+# rest of the arguments going to new-window or new-session
+open_in() { # $1 tmux session, then new-window's arguments
+  local session=$1
+  shift
+  # `=` matches the name exactly, where a bare target also takes a prefix
+  if work has-session -t "=$session" 2>/dev/null; then
+    work new-window -t "=$session:" "$@"
   else
-    open=(new-session -d -s "$2")
+    work new-session -d -s "$session" "$@"
   fi
-  work "${open[@]}" -P -F '#{window_id}' ssh-tmux "$1"
+}
+
+# the workstation's window holding ssh host $1's relay, tagged by ssh-tmux
+relay_window() { # $1 ssh host
+  work list-windows -a -F '#{window_id} #{@ssh_tmux}' | awk -v h="$1" '$2 == h {print $1; exit}'
 }
 
 # a jump moving the right pane's client: $cache/moving.<pid> before it moves;
@@ -168,10 +167,10 @@ jump() { # $1 ssh host, $2 pane, $3 relay session, $4 session id
     work switch-client "${client[@]}" -t "$pane" \; select-window -t "$pane" \; select-pane -t "$pane"
     moved
   else
-    # the workstation's window holding this host's relay, tagged by ssh-tmux
+    # the host's relay, opened in its relay session if none is
     local window
-    window=$(work list-windows -a -F '#{window_id} #{@ssh_tmux}' | awk -v h="$host" '$2 == h {print $1; exit}')
-    [[ -n $window ]] || window=$(open_relay "$host" "$relay") || return
+    window=$(relay_window "$host")
+    [[ -n $window ]] || window=$(open_in "$relay" -P -F '#{window_id}' ssh-tmux "$host") || return
     moving
     work switch-client "${client[@]}" -t "$window" \; select-window -t "$window"
     # the host's client from the Mac moves, in the background, so a slow link
@@ -181,9 +180,10 @@ jump() { # $1 ssh host, $2 pane, $3 relay session, $4 session id
     # there until its ssh logs in, so it is waited for, up to 10s
     {
       ssh "${ssh_opts[@]}" "$host" "
-      i=0
-      until client=\$($relay_client -F '#{client_name}' | head -1); [ -n \"\$client\" ] || [ \$i -ge 20 ]; do
-        sleep 0.5; i=\$((i + 1))
+      for _ in \$(seq 20); do
+        client=\$($relay_client -F '#{client_name}' | head -1)
+        [ -n \"\$client\" ] && break
+        sleep 0.5
       done
       [ -n \"\$client\" ] || exit
       pane='$pane'
