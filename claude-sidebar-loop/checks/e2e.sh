@@ -49,7 +49,7 @@ chmod +x "$run/bin/ssh"
 now=$(date +%s)
 printf '{"session_id":"00000000-0000-4000-8000-0000000000f1","pid":1,"cwd":"/r/remote1","tmux_pane":"%%71","entrypoint":"cli","state":"idle","since":%d,"name":"remote one","subagents":0,"context":null}\n{"session_id":"00000000-0000-4000-8000-0000000000f2","pid":1,"cwd":"/r/remote2","tmux_pane":"%%72","entrypoint":"cli","state":"idle","since":%d,"name":"remote two","subagents":0,"context":null}\n\036%%71\n' "$now" "$now" >"$run/fake.out"
 CLAUDE_SIDEBAR_HOSTS=$run/hosts.toml
-hosts() { # the hosts, by name
+hosts() { # the hosts, by name, each name also its ssh destination
   : >"$run/hosts.toml"
   for h; do printf '[[host]]\nname = "%s"\nssh = "%s"\n\n' "$h" "$h" >>"$run/hosts.toml"; done
 }

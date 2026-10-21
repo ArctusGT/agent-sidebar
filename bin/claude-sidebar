@@ -173,7 +173,7 @@ jump() { # $1 ssh host, $2 pane, $3 relay session, $4 session id
     [[ -n $window ]] || window=$(open_in "$relay" -P -F '#{window_id}' ssh-tmux "$host") || return
     moving
     work switch-client "${client[@]}" -t "$window" \; select-window -t "$window"
-    # the host's client from the Mac moves, in the background, so a slow link
+    # the host's client from the workstation moves, in the background, so a slow link
     # does not hold up the caller, which for a click is fzf itself. The kick
     # waits for it, or the gather it brings could see the host's old session
     # on show and take the cursor back. A relay just opened has no client

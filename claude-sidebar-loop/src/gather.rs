@@ -154,23 +154,23 @@ pub fn output(command: &mut Command) -> String {
         .unwrap_or_default()
 }
 
-/// the hosts the hosts file lists, in its order: CLAUDE_SIDEBAR_HOSTS, or
-/// claude-sidebar/hosts.toml in ${XDG_CONFIG_HOME:-~/.config}; none without one
+/// the hosts the hosts file lists, in its order; none without one
 fn remotes() -> Vec<Remote> {
     std::fs::read_to_string(hosts_file())
         .map(|text| parse_remotes(&text))
         .unwrap_or_default()
 }
 
-/// the hosts file's path, as `remotes` gives it
+/// the hosts file's path: CLAUDE_SIDEBAR_HOSTS, or claude-sidebar/hosts.toml
+/// in ${XDG_CONFIG_HOME:-~/.config}
 fn hosts_file() -> PathBuf {
-    let var = |name| {
+    let path_from_env = |name| {
         std::env::var_os(name)
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
     };
-    var("CLAUDE_SIDEBAR_HOSTS").unwrap_or_else(|| {
-        var("XDG_CONFIG_HOME")
+    path_from_env("CLAUDE_SIDEBAR_HOSTS").unwrap_or_else(|| {
+        path_from_env("XDG_CONFIG_HOME")
             .unwrap_or_else(|| {
                 PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config")
             })
