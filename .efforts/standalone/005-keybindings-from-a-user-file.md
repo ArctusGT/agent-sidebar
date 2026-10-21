@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** Every key the sidebar and its frame bind comes from a keybindings file in the user's config, which dotfiles provides and which can differ per installation; without one, the shipped defaults are today's keys
-**Status:** ready-for-agent
+**Status:** ready-for-closure
 **blocked-by:** [standalone/002-install-by-host-role]
 
 **Current behavior:**
@@ -45,3 +45,17 @@ bindings take first while the frame runs.
 - Deciding Omarchy's own choice of keys, which belongs in dotfiles
 - The main tmux's sidebar bindings
 - Changing what any action does
+
+## Comments
+
+Named by the reviews for the Maintainer:
+- The sidebar's fzf defaults stay `alt-p`, `alt-n`, `alt-o`, which are
+  Option keys (`M-` in tmux's spelling), so "today's keys" and the lean to
+  `M-` keys agree
+- An unknown action is logged by the frame's side only, once per apply; a
+  sidebar run outside a frame logs none
+- The frame's keys are bound by `run-shell -b` as its config loads, so a
+  key pressed in that moment reaches the pane, and with no
+  `~/.local/bin/claude-sidebar` none are bound
+- `key_valid`'s list of fzf events is copied from fzf 0.74.3's man page,
+  and an event a later fzf adds would pass as a key
