@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# claude-sidebar [rows|pick N|pin HOST REPO|pin-shown N|kick|edge|jump|attach|new|home]: list every Claude session on this host and
+# claude-sidebar [rows|pick N|pin HOST REPO|pin-shown N|kick|edge|jump|attach|new|pick-repo|start|repos]: list every Claude session on this host and
 # on each host the hosts file lists, grouped by host, and jump to one. With
 # no argument, runs the list in fzf; Enter or a click jumps, alt-p pins
-# the repo whose first entry the cursor is on, and alt-n starts a session in
-# the home directory of the host whose heading or entry the cursor is on.
+# the repo whose first entry the cursor is on, alt-n starts a session in
+# the home directory of the host whose heading or entry the cursor is on, and
+# alt-o picks one of that host's git repos to start a session in.
 # A background loop, `claude-sidebar-loop`, built from the repo's crate of
 # that name, keeps the list in a cache: it gathers it every second, or at once
 # on a kick, so fzf never waits on a host, renders its frames and shows them
@@ -45,13 +46,24 @@
 #                     is shown through an ssh-tmux relay window, opened in
 #                     tmux session SESSION if none is. With no PANE, opens
 #                     background Claude session ID first
-#   new HOST SESSION  start `claude` in the home directory of HOST (empty =
-#                     this one), through `home` there, then show it as `jump`
-#                     does. A host that does not answer is reported in tmux's
-#                     message line, and nothing is opened
-#   home              print the pane of a new window running `claude` in the
-#                     home directory, in the tmux session named for it as
+#   new HOST SESSION [DIR]
+#                     start `claude` in directory DIR (as `start` takes it,
+#                     default `~`) of HOST (empty = this one), through `start`
+#                     there, then show it as `jump` does. A host that does not
+#                     answer is reported in tmux's message line, and nothing is
+#                     opened
+#   pick-repo HOST SESSION
+#                     pick one of HOST's repos, as its `repos` lists them, in
+#                     fzf, and start a session there as `new` does; Esc opens
+#                     nothing, and a host that does not answer is reported in
+#                     tmux's message line
+#   start [DIR]       print the pane of a new window running `claude` in DIR:
+#                     `~` (the default), a path from `~` as `repos` prints it,
+#                     or an absolute one. In the tmux session named for DIR as
 #                     `attach` names a repo's, created if absent
+#   repos             print the git repos under the home directory, one path
+#                     from `~` per line, `~` itself first: to four directories
+#                     down, hidden directories skipped
 #   attach ID         print the pane showing background Claude session ID on
 #                     this host, opening it with `claude attach`, tagged
 #                     @claude_attach, if none does: in a new window of the tmux
@@ -131,30 +143,72 @@ attach() { # $1 session id
   echo "$pane"
 }
 
-# the pane of a new window running `claude` in the home directory on this host
-home() {
-  open_in "$(tmux_session_for "$HOME")" -P -F '#{pane_id}' -c "$HOME" claude
+# the pane of a new window running `claude` in directory $1 on this host: `~`
+# (the default), a path under it written from `~` as `repos` prints it, or an
+# absolute path. In the tmux session named for the directory as `attach` names
+# a repo's, created if absent; fails for a directory that is not there
+start() { # $1 directory
+  local dir=${1:-\~}
+  [[ $dir == \~* ]] && dir=$HOME${dir#\~}
+  [[ -d $dir ]] || return 1
+  open_in "$(tmux_session_for "$dir")" -P -F '#{pane_id}' -c "$dir" claude
 }
 
-# the pane of a new window running `claude` in the home directory of ssh host
-# $1 (empty for this one); fails where the host did not open one
-home_on() { # $1 ssh host
+# the pane of a new window running `claude` in directory $2 (as `start` takes
+# it) on ssh host $1 (empty for this one); fails where the host did not open
+# one. Quoted for the host's shell, which reads the command ssh hands it
+start_on() { # $1 ssh host, $2 directory
   if [[ -z $1 ]]; then
-    home
+    start "$2"
   else
-    ssh "${ssh_opts[@]}" "$1" claude-sidebar home </dev/null
+    ssh "${ssh_opts[@]}" "$1" claude-sidebar start "$(printf %q "${2:-\~}")" </dev/null
   fi
 }
 
-# start a session in the home directory of ssh host $1 (empty for this one)
-# and show it. The host makes the window first, so one that does not answer
-# leaves no relay window behind. In the background, as jump's remote part is,
-# so a host gone quiet does not hold up fzf
-new() { # $1 ssh host, $2 relay session
-  local host=$1 relay=$2
+# the git repos under the home directory, one per line written from `~`, with
+# `~` itself first. A repo is a directory holding a `.git`, a file in a
+# worktree or submodule; found to five levels down, so a repo four below `~`,
+# with hidden directories skipped, so large trees there do not slow it
+repos() {
+  echo '~'
+  find "$HOME" -maxdepth 5 \( -name .git -print -prune \) -o \( -name '.*' -prune \) 2>/dev/null |
+    awk -v h="$HOME/" 'index($0, h) == 1 && length($0) > length(h) + 4 { print "~/" substr($0, length(h) + 1, length($0) - length(h) - 5) }' |
+    sort
+}
+
+# the repos on ssh host $1 (empty for this one), as `repos` prints them
+repos_on() { # $1 ssh host
+  if [[ -z $1 ]]; then
+    repos
+  else
+    ssh "${ssh_opts[@]}" "$1" claude-sidebar repos </dev/null
+  fi
+}
+
+# pick one of ssh host $1's repos in fzf and start a session there, as `new`
+# does; run from the sidebar's fzf, which hands over its terminal. Esc picks
+# none and opens nothing; a host that does not answer is reported in tmux's
+# message line
+pick_repo() { # $1 ssh host, $2 relay session
+  local host=$1 relay=$2 list dir
+  printf '\nrepos on %s...' "${host:-this host}"
+  if ! list=$(repos_on "$host"); then
+    tmux display-message "no repos: ${host:-this host} did not list them"
+    return 0
+  fi
+  dir=$(fzf --layout reverse --no-sort --prompt "${host:-this host}> " <<<"$list") || return 0
+  new "$host" "$relay" "$dir"
+}
+
+# start a session in directory $3 (as `start` takes it; empty for `~`) on ssh
+# host $1 (empty for this one) and show it. The host makes the window first, so
+# one that does not answer leaves no relay window behind. In the background, as
+# jump's remote part is, so a host gone quiet does not hold up fzf
+new() { # $1 ssh host, $2 relay session, $3 directory
+  local host=$1 relay=$2 dir=$3
   {
     local pane
-    if pane=$(home_on "$host"); then
+    if pane=$(start_on "$host" "$dir"); then
       jump "$host" "$pane" "$relay"
     else
       tmux display-message "no new session: ${host:-this host} did not start one"
@@ -407,8 +461,10 @@ case $1 in
   edge) edge "$2" "$3" "$4" "$5" ;;
   jump) jump "$2" "$3" "$4" "$5" ;;
   attach) attach "$2" ;;
-  new) new "$2" "$3" ;;
-  home) home ;;
+  new) new "$2" "$3" "$4" ;;
+  pick-repo) pick_repo "$2" "$3" ;;
+  start) start "$2" ;;
+  repos) repos ;;
   "")
     link=$cache
     cache=$link.$$
@@ -431,7 +487,8 @@ case $1 in
       --bind "esc,ctrl-c,ctrl-g,ctrl-q:clear-query" \
       --bind "enter,left-click:execute-silent($self jump {1} {2} {3} {4})+clear-query" \
       --bind "alt-p:execute($self pin {1} {7})" \
-      --bind "alt-n:execute-silent($self new {1} {3})"
+      --bind "alt-n:execute-silent($self new {1} {3})" \
+      --bind "alt-o:execute($self pick-repo {1} {3})"
     ;;
   *) "$self" --help >&2; exit 2 ;;
 esac

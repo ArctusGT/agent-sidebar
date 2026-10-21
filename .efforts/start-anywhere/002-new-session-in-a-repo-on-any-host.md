@@ -25,7 +25,8 @@ host's home directory (001).
   home directory with large trees still lists promptly
 
 **Key interfaces:**
-- The picker's action name in the keybindings file
+- The picker's key, `alt-o`, bound in `bin/claude-sidebar` beside `alt-p`'s
+  pin until standalone/005's keybindings file moves it
 - The host-side listing installed by the `host` role, and its output shape
 - The tmux session naming rule shared with `attach` and 001
 
@@ -35,7 +36,7 @@ host's home directory (001).
       there that the sidebar groups under that repo
 - [ ] From the Mac, the picker lists remote-1's repos, and picking one opens
       a session on remote-1 shown in the right pane
-- [ ] Picking a repo whose tmux session exists adds a window to it rather
+- [x] Picking a repo whose tmux session exists adds a window to it rather
       than a second session
 - [ ] The picker shows a host's repos within two seconds over a warm
       connection, measured on remote-1

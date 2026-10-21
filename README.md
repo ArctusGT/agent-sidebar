@@ -56,7 +56,8 @@ rebuild it. `host` installs what the workstation runs there:
 `claude-sessions`, the three scripts the hooks call (`claude-session-state`,
 `claude-statusline`, `claude-tmux-status`), and `claude-sidebar` with the
 binary, which the workstation runs there as `claude-sidebar attach` to open a
-background session and `claude-sidebar home` to start a new one.
+background session, `claude-sidebar repos` to list the host's git repos and
+`claude-sidebar start` to start a new session in one of them or in `~`.
 
 `install.sh` names any prerequisite that is missing (`--help` lists them per
 role), or a target already holding a file or a link elsewhere, and then
@@ -150,13 +151,14 @@ client changes session or window, over one shared ssh connection per host.
 | `M-Shift-1` … `M-Shift-9` | pin the repo in the right pane to that number, so `M-N` comes back to it |
 | `M-p` in the sidebar, on a repo's first entry | pin that repo to the number pressed next, 1 to 9; `0` unpins it |
 | `M-n` in the sidebar, on a host's heading or entry | start a new session in that host's home directory and show it in the right pane; a host that does not answer says so in tmux's message line and opens nothing |
+| `M-o` in the sidebar, on a host's heading or entry | pick one of that host's git repos, or `~`, and start a new session there as `M-n` does, in the repo's tmux session; `Esc` picks none |
 | `M-s` | move into the sidebar, and back out |
 | `Cmd+Left` in a window's leftmost pane | move into the sidebar |
 | `Cmd+Up`, `Cmd+Down` in the sidebar | move its cursor |
 | `Cmd+Right` in the sidebar | as `Enter` |
 | `Cmd+Down` in a window's lowest pane, `Cmd+Up` in its top one | show the next or previous numbered entry down the list, across hosts; nothing past either end, or from a window with no numbered entry |
 
-`M-` is Option. `M-p` and `M-n` are the sidebar's fzf's own
+`M-` is Option. `M-p`, `M-n` and `M-o` are the sidebar's fzf's own
 (`bin/claude-sidebar`). The `M-1` … `M-9`, `M-s` and other in-sidebar keys
 are the frame's own (`tmux/tmux-frame.conf`); the rest are the usual tmux's,
 wired in as above.
