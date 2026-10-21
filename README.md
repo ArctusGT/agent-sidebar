@@ -106,14 +106,25 @@ configuration (dotfiles, for the Maintainer's hosts).
 **The terminal** sends Option as Alt (Ghostty: `macos-option-as-alt = true`)
 and `Cmd+arrow` as `Ctrl+Option+arrow`, since tmux has no `Cmd` modifier.
 
-**The hosts** come from sesh's config, one entry per remote host, each
-running `ssh-tmux HOST`. A second entry for the same host adds a second
-client to its tmux, and the sidebar's jumps can then move the wrong one.
+**The hosts** come from `~/.config/claude-sidebar/hosts.toml` (under
+`$XDG_CONFIG_HOME` where it is set), a table per remote host in the order the
+sidebar lists them. `name` is the host's heading and the name of the tmux
+session relaying it, so it holds no `.` or `:`; `ssh` is its ssh destination.
+With no file the sidebar lists the workstation alone.
+
+    [[host]]
+    name = "remote-1"
+    ssh = "ops@remote-1"
+
+A second relay to the same host adds a second client to its tmux, and the
+sidebar's jumps can then move the wrong one. A relay the sidebar did not
+open, such as a sesh entry running `ssh-tmux`, is used where its `ssh-tmux`
+destination is the host's `ssh`.
 
 ## The sidebar
 
-The sidebar lists every Claude session on the workstation and on each host a
-sesh entry reaches through `ssh-tmux`, under one heading per host. Each entry
+The sidebar lists every Claude session on the workstation and on each host
+its hosts file lists, under one heading per host. Each entry
 shows Clawd, Claude Code's mascot, beside its number, repo, name, then state,
 time in that state, a magenta `●` where its window carries `@claude_wait` (a
 turn ended or a question came while nobody looked, the dot the status bar
@@ -175,9 +186,10 @@ is named for its directory. While that window is open the entry counts as one
 in a pane. Selecting it again goes back to the same window. Closing the
 window, or `ctrl+z` in it, leaves the session running and the entry dimmed
 again. Claude desktop app sessions are left out; the app's own sidebar lists
-them. A remote session shows through the workstation's session for that host,
-which `prefix f` opens; the sidebar then moves that host's one client to the
-session's pane.
+them. A remote session shows through the workstation's `ssh-tmux` relay to that
+host, which the sidebar opens, in the tmux session named for the host's
+heading, if none is open; it then moves that host's one client to the
+session's pane, waiting up to 10s for a relay just opened to log in.
 
 A pane follows the session it shows. Switching a Claude window to another
 session from Claude Code's session list moves the pane's entry to that

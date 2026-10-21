@@ -41,8 +41,9 @@
 #                     that edge, the key goes on to HOST's tmux
 #   jump HOST PANE SESSION [ID]
 #                     focus PANE on HOST (empty HOST = this one); a remote pane
-#                     is shown through the Mac's SESSION, its ssh-tmux relay.
-#                     With no PANE, opens background Claude session ID first
+#                     is shown through an ssh-tmux relay window, opened in
+#                     tmux session SESSION if none is. With no PANE, opens
+#                     background Claude session ID first
 #   attach ID         print the pane showing background Claude session ID on
 #                     this host, opening it with `claude attach`, tagged
 #                     @claude_attach, if none does: in a new window of the tmux
@@ -129,6 +130,18 @@ attach() { # $1 session id
   echo "$pane"
 }
 
+# a new window of tmux session $2 relaying ssh host $1 through ssh-tmux, the
+# session created detached if absent; prints the window
+open_relay() { # $1 ssh host, $2 tmux session
+  local open
+  if work has-session -t "=$2" 2>/dev/null; then
+    open=(new-window -t "=$2:")
+  else
+    open=(new-session -d -s "$2")
+  fi
+  work "${open[@]}" -P -F '#{window_id}' ssh-tmux "$1"
+}
+
 # a jump moving the right pane's client: $cache/moving.<pid> before it moves;
 # once it has (on a host, once its ssh is back), a new value in
 # $cache/jumped, written whole, and only then the mark goes. A gather keeps
@@ -158,16 +171,20 @@ jump() { # $1 ssh host, $2 pane, $3 relay session, $4 session id
     # the Mac window holding this host's relay, tagged by ssh-tmux
     local window
     window=$(work list-windows -a -F '#{window_id} #{@ssh_tmux}' | awk -v h="$host" '$2 == h {print $1; exit}')
-    [[ -n $window ]] || { tmux display-message "open $relay first (prefix f)"; return; }
+    [[ -n $window ]] || window=$(open_relay "$host" "$relay") || return
     moving
     work switch-client "${client[@]}" -t "$window" \; select-window -t "$window"
     # the host's client from the Mac moves, in the background, so a slow link
     # does not hold up the caller, which for a click is fzf itself. The kick
     # waits for it, or the gather it brings could see the host's old session
-    # on show and take the cursor back
+    # on show and take the cursor back. A relay just opened has no client
+    # there until its ssh logs in, so it is waited for, up to 10s
     {
       ssh "${ssh_opts[@]}" "$host" "
-      client=\$($relay_client -F '#{client_name}' | head -1)
+      i=0
+      until client=\$($relay_client -F '#{client_name}' | head -1); [ -n \"\$client\" ] || [ \$i -ge 20 ]; do
+        sleep 0.5; i=\$((i + 1))
+      done
       [ -n \"\$client\" ] || exit
       pane='$pane'
       [ -n \"\$pane\" ] || pane=\$(claude-sidebar attach '$id') || exit
