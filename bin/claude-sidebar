@@ -294,13 +294,15 @@ keys_table() {
     END { exit bad }' <<<"$key_actions"
 }
 
-# whether $2 is a key of consumer $1's: `list-keys` of the frame's tmux, `--bind`
+# whether $2 is a key of consumer $1's: a bind in a table of its own on the
+# frame's tmux (`list-keys KEY` refuses an unbound key from tmux 3.8), `--bind`
 # of fzf, each of which names a bad key; no key of any other consumer. Not an
 # fzf event either, which `--bind` takes for a key: binding one would replace
 # the sidebar's own (`load`)
 key_valid() { # $1 consumer, $2 key
   case $1 in
-    frame) tmux list-keys -T root "$2" >/dev/null 2>&1 ;;
+    frame) tmux bind -T claude-sidebar-probe "$2" display '' >/dev/null 2>&1 &&
+      tmux unbind -T claude-sidebar-probe "$2" ;;
     fzf)
       case $2 in
         start | load | resize | result | result-final | change | focus | multi | one | zero | \
