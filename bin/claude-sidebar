@@ -482,7 +482,10 @@ case $1 in
     trap 'kill $loop $claimer 2>/dev/null; [[ $(readlink "$link") == "$cache" ]] && rm -f "$link"; rm -rf "$cache"' EXIT
     # no --track: it holds back cursor moves while it finds the item again
     # after each reload, and the list's order is stable without it. Esc and
-    # ctrl-c clear the query rather than closing the sidebar
+    # ctrl-c clear the query rather than closing the sidebar. `load` fires when
+    # a reload's rows are in, not for a keystroke in the filter, and takes the
+    # position the loop left in `cursor` (see Sidebar::reload in serve.rs);
+    # the move to `cursor.taken` keeps a position left meanwhile for the next load
     fzf --read0 --ansi --delimiter '\t' --with-nth 8.. <"$cache/rows.0" \
       --listen "$cache/fzf.sock" \
       --layout reverse --highlight-line --no-scrollbar --info hidden --prompt '' \

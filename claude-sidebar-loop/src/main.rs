@@ -284,7 +284,7 @@ fn read_logged(path: &Path) -> Vec<u8> {
 
 /// the sidebar's cache directory, where `claude-sidebar` leaves the kick
 /// fifo, `jumped`, the `moving.*` marks and fzf's socket, and this leaves
-/// the rows
+/// the rows and the `cursor` fzf's `load` bind takes
 #[derive(Clone)]
 struct Cache {
     dir: PathBuf,
@@ -297,7 +297,8 @@ impl Cache {
         fzf::post(&self.dir.join("fzf.sock"), action).is_ok()
     }
 
-    /// leaves `position` in `cursor`, replacing any there, whole
+    /// leaves `position` in `cursor` for fzf's `load` bind, replacing any there;
+    /// written aside and renamed in, so the bind never reads half of it
     fn leave_cursor(&self, position: usize) -> bool {
         let new = self.dir.join("cursor.new");
         fs::write(&new, position.to_string())

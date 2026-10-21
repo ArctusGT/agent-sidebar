@@ -143,11 +143,11 @@ impl<S: Sidebar> Serve<S> {
         .then_some(shown)
     }
 
-    /// reloads fzf with frame `reload`, if any, and moves its cursor to
+    /// reloads fzf with frame `reload_frame`, if any, and moves its cursor to
     /// `target`, if any, after the rows when both; succeeds if fzf took it
-    fn update(&mut self, reload: Option<usize>, target: Option<Shown>) -> bool {
+    fn update(&mut self, reload_frame: Option<usize>, target: Option<Shown>) -> bool {
         let cursor = target.as_ref().map(|t| t.position);
-        let took = match reload {
+        let took = match reload_frame {
             Some(frame) => self.sidebar.reload(frame, cursor),
             None => cursor.is_some_and(|position| self.sidebar.move_cursor(position)),
         };
