@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** From the sidebar, the Maintainer starts a new Claude session in the home directory of this host or of any host the sidebar lists, and it opens in the right pane as an entry of that host's `~` group
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** [standalone/006-hosts-from-the-sidebars-own-config]
 
 **Current behavior:**
@@ -32,13 +32,13 @@ sesh this breaks for other hosts, as the Maintainer reports.
 - The relay session per host (standalone/006)
 
 **Acceptance criteria:**
-- [ ] On the local host, the key opens a new window running `claude` in
+- [x] On the local host, the key opens a new window running `claude` in
       `~` and the sidebar lists the session under `~` within a gather
-- [ ] On remote-1, the same from the Mac's sidebar, shown in the right pane
+- [x] On remote-1, the same from the Mac's sidebar, shown in the right pane
       through remote-1's relay session
-- [ ] With remote-1 unreachable, the key reports it and creates no window
+- [x] With remote-1 unreachable, the key reports it and creates no window
       or tmux session anywhere
-- [ ] The Maintainer starts one session in each place and reaches both
+- [x] The Maintainer starts one session in each place and reaches both
       again with `M-N`
 
 **Out of scope:**

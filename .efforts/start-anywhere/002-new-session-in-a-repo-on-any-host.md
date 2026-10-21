@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** From the sidebar, the Maintainer picks a git repo on this host or on any listed host and starts a new Claude session there, joining that repo's tmux session and its group in the sidebar
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** [start-anywhere/001-new-session-in-home-on-any-host]
 
 **Current behavior:**
@@ -31,14 +31,14 @@ host's home directory (001).
 - The tmux session naming rule shared with `attach` and 001
 
 **Acceptance criteria:**
-- [ ] On the local host, the picker lists the repos `sesh-pick` lists
+- [x] On the local host, the picker lists the repos `sesh-pick` lists
       under its three roots, among others, and picking one opens a session
       there that the sidebar groups under that repo
-- [ ] From the Mac, the picker lists remote-1's repos, and picking one opens
+- [x] From the Mac, the picker lists remote-1's repos, and picking one opens
       a session on remote-1 shown in the right pane
 - [x] Picking a repo whose tmux session exists adds a window to it rather
       than a second session
-- [ ] The picker shows a host's repos within two seconds over a warm
+- [x] The picker shows a host's repos within two seconds over a warm
       connection, measured on remote-1
 
 **Out of scope:**
