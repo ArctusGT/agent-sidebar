@@ -12,7 +12,7 @@ wider than the rows, with a copy of the same fixture: local sessions in
 every state (state files with context and subagents, one a background job
 with no pane, one a desktop app session with none), a stub tmux (those panes,
 and a frame whose right pane shows one of two things) and a stub ssh
-answering for three sesh hosts: mgmt
+answering for three hosts in its hosts file: mgmt
 (sessions in every state, numbers written 1e2, 42.50 and 2.0, a desktop app
 session with and without a pane), lab (ssh fails: unreachable) and empty (no
 sessions). Compares all 48 rows.N the loop writes and the `rows` it prints,
@@ -97,7 +97,7 @@ PANES = [("%1", "", "claude", "", "one"), ("%2", "", "claude", "", "two"), ("%3"
 
 
 def fixture(shown):
-    """a fixture root for one side: state, stub bin, sesh config"""
+    """a fixture root for one side: state, stub bin, hosts file"""
     root = tempfile.mkdtemp(dir=tmp)
     state = os.path.join(root, "state/claude-sessions")
     os.makedirs(state)
@@ -143,15 +143,15 @@ esac
         p = os.path.join(root, "bin", name)
         open(p, "w").write(text)
         os.chmod(p, 0o755)
-    open(os.path.join(root, "sesh.toml"), "w").write(
-        '[[session]]\nname = "mgmt"\nstartup_command = "ssh-tmux ops@mgmt"\n\n'
-        '[[session]]\nname = "lab"\nstartup_command = "ssh-tmux lab-host"\n\n'
-        '[[session]]\nname = "empty"\nstartup_command = "ssh-tmux empty-host"\n')
+    open(os.path.join(root, "hosts.toml"), "w").write(
+        '[[host]]\nname = "mgmt"\nssh = "ops@mgmt"\n\n'
+        '[[host]]\nname = "lab"\nssh = "lab-host"\n\n'
+        '[[host]]\nname = "empty"\nssh = "empty-host"\n')
     cache = os.path.join(root, "cache")
     os.mkdir(cache)
     open(os.path.join(cache, "jumped"), "w").write("j\n")
     os.mkfifo(os.path.join(cache, "kick"))
-    env = "PATH=%s/bin:$PATH HOME=%s/home XDG_STATE_HOME=%s/state SESH_CONFIG=%s/sesh.toml TMPDIR=%s/" % (
+    env = "PATH=%s/bin:$PATH HOME=%s/home XDG_STATE_HOME=%s/state CLAUDE_SIDEBAR_HOSTS=%s/hosts.toml TMPDIR=%s/" % (
         root, root, root, root, root)
     return cache, env
 

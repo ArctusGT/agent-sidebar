@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # claude-sidebar [rows|pick N|pin HOST REPO|pin-shown N|kick|edge|jump|attach]: list every Claude session on this host and
-# on each host the sesh config reaches through `ssh-tmux`, grouped by host, and
-# jump to one. With no argument, runs the list in fzf; Enter or a click jumps,
-# and alt-p pins the repo whose first entry the cursor is on.
+# on each host the hosts file lists, grouped by host, and jump to one. With
+# no argument, runs the list in fzf; Enter or a click jumps, and alt-p pins
+# the repo whose first entry the cursor is on.
 # A background loop, `claude-sidebar-loop`, built from the repo's crate of
 # that name, keeps the list in a cache: it gathers it every second, or at once
 # on a kick, so fzf never waits on a host, renders its frames and shows them
@@ -51,8 +51,11 @@
 #                     installed
 # CLAUDE_CTX_WARN     context percentage an entry's context line turns red at
 #                     (default 50)
-# SESH_CONFIG         sesh config the hosts come from
-#                     (default ~/.config/sesh/sesh.toml)
+# CLAUDE_SIDEBAR_HOSTS
+#                     hosts file the remote hosts come from (default
+#                     claude-sidebar/hosts.toml in ${XDG_CONFIG_HOME:-~/.config}):
+#                     a [[host]] table per host, in the order listed, its
+#                     heading as `name` and its ssh destination as `ssh`
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 # ServerAlive drops a master connection to a host gone quiet within 4s, where

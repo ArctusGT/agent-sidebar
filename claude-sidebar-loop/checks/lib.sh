@@ -51,7 +51,7 @@ STUB
 # own TMPDIR (so its cache), HOME and state directory
 in_scratch() {
   env PATH="$run/bin:$PATH" TMPDIR="$run/" HOME="$run/home" XDG_STATE_HOME="$run/state" \
-    SESH_CONFIG="${SESH_CONFIG:-/dev/null}" "$@"
+    CLAUDE_SIDEBAR_HOSTS="${CLAUDE_SIDEBAR_HOSTS:-/dev/null}" "$@"
 }
 
 # the state file of a session whose process is $live

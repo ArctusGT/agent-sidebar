@@ -26,7 +26,7 @@ id=aaaaaaaa-0000-4000-8000-000000000001
 state $id "$pane" idle
 # the sidebar's command in a pane: the scratch environment, then the script
 sidebar_command() { # $1 directories, each then a colon, to put first on its PATH
-  echo "env PATH='$1$run/bin:$PATH' TMPDIR='$run/' HOME='$run/home' XDG_STATE_HOME='$run/state' SESH_CONFIG=/dev/null '$SIDEBAR'"
+  echo "env PATH='$1$run/bin:$PATH' TMPDIR='$run/' HOME='$run/home' XDG_STATE_HOME='$run/state' CLAUDE_SIDEBAR_HOSTS=/dev/null '$SIDEBAR'"
 }
 start=$(sidebar_command)
 sidebar() { # $1 the name of its own tmux session

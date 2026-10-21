@@ -9,7 +9,7 @@
 # to the usual tmux, and the sidebar), -L chke2eu the usual tmux, reached
 # through a tmux wrapper on PATH whenever TMUX is unset. Local sessions are
 # state files under its own XDG_STATE_HOME and HOME; hosts come from its own
-# sesh config and a stub ssh: `fake` answers two sessions at once, `slow`
+# hosts file and a stub ssh: `fake` answers two sessions at once, `slow`
 # answers after 2 s, `down` fails after 3 s, as a host past ConnectTimeout.
 # TMPDIR is its own, so the sidebar's cache is too. Takes about a minute.
 # Changes nothing outside its temporary directory; kills only its own two
@@ -48,12 +48,12 @@ EOF
 chmod +x "$run/bin/ssh"
 now=$(date +%s)
 printf '{"session_id":"00000000-0000-4000-8000-0000000000f1","pid":1,"cwd":"/r/remote1","tmux_pane":"%%71","entrypoint":"cli","state":"idle","since":%d,"name":"remote one","subagents":0,"context":null}\n{"session_id":"00000000-0000-4000-8000-0000000000f2","pid":1,"cwd":"/r/remote2","tmux_pane":"%%72","entrypoint":"cli","state":"idle","since":%d,"name":"remote two","subagents":0,"context":null}\n\036%%71\n' "$now" "$now" >"$run/fake.out"
-SESH_CONFIG=$run/sesh.toml
-sesh() { # the hosts, by name
-  : >"$run/sesh.toml"
-  for h; do printf '[[session]]\nname = "%s"\nstartup_command = "ssh-tmux %s"\n\n' "$h" "$h" >>"$run/sesh.toml"; done
+CLAUDE_SIDEBAR_HOSTS=$run/hosts.toml
+hosts() { # the hosts, by name
+  : >"$run/hosts.toml"
+  for h; do printf '[[host]]\nname = "%s"\nssh = "%s"\n\n' "$h" "$h" >>"$run/hosts.toml"; done
 }
-sesh fake
+hosts fake
 
 # the usual tmux: two local panes, and fake's relay window
 pane_a=$(w new-session -d -P -F '#{pane_id}' -s work -x 120 -y 40 'sleep 3600')
@@ -65,7 +65,7 @@ state aaaaaaaa-0000-4000-8000-000000000001 "$pane_a" idle
 state bbbbbbbb-0000-4000-8000-000000000002 "$pane_b" idle
 w select-pane -t "$pane_a"
 
-start="env PATH='$run/bin:$PATH' TMPDIR='$run/' HOME='$run/home' XDG_STATE_HOME='$run/state' SESH_CONFIG='$run/sesh.toml' '$SIDEBAR'"
+start="env PATH='$run/bin:$PATH' TMPDIR='$run/' HOME='$run/home' XDG_STATE_HOME='$run/state' CLAUDE_SIDEBAR_HOSTS='$run/hosts.toml' '$SIDEBAR'"
 # the frame: its right pane a client of the usual tmux, on pane a
 f new-session -d -s frame -x 160 -y 50 "env -u TMUX -u TMUX_PANE $real_tmux -L chke2eu attach -t work"
 f set -p @frame_main 1
@@ -137,13 +137,13 @@ check "still no tagged file" test ! -e "$cache/tagged"
 
 # with no sidebar running: pick gathers once for itself
 env TMUX="$frame_socket,0,0" PATH="$run/bin:$PATH" TMPDIR="$run/nosidebar/" HOME="$run/home" \
-  XDG_STATE_HOME="$run/state" SESH_CONFIG="$run/sesh.toml" "$SIDEBAR" pick 1
+  XDG_STATE_HOME="$run/state" CLAUDE_SIDEBAR_HOSTS="$run/hosts.toml" "$SIDEBAR" pick 1
 sleep 0.5
 check "pick 1 with no sidebar moves the client to pane a" test "$(client | cut -d' ' -f1)" = "$pane_a"
 
 # a jump during a slow gather: the gather began with pane a on show and
 # ends after the jump to pane b; the cursor stays on b's item
-sesh fake slow
+hosts fake slow
 m=$(mtime); while [[ $(mtime) == "$m" ]]; do sleep 0.01; done  # a gather done
 sleep 1.5                                                     # the next one under way, held by slow
 w switch-client -t "$pane_a"; w select-pane -t "$pane_a"
@@ -160,7 +160,7 @@ check "a jump during a gather keeps the cursor on its entry" test -z "$(tr ' ' '
 
 # an unreachable host: shown within one ConnectTimeout (3 s) of its first
 # gather, while the other hosts and this one keep updating
-sesh fake down
+hosts fake down
 m=$(mtime); while [[ $(mtime) == "$m" ]]; do sleep 0.01; done
 cmd kick
 took=$(wait_rows 'unreachable' 6)

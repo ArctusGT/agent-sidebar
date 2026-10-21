@@ -34,12 +34,12 @@ const REMOTE_COMMAND: &str = "claude-sessions; printf '\\036'; \
 
 /// A host's part of a gather, as the sidebar lists it.
 pub struct Host {
-    /// its heading: `local`, or its sesh session's name
+    /// its heading: `local`, or its name in the hosts file
     pub label: String,
     /// its ssh host; empty for this one
     pub ssh_host: String,
-    /// the Mac's tmux session showing it, its sesh session; empty for this
-    /// one
+    /// the workstation's tmux session relaying it, named for its heading;
+    /// empty for this one
     pub relay: String,
     /// whether it did not answer
     pub down: bool,
@@ -67,9 +67,10 @@ impl Host {
     }
 }
 
-/// A host a sesh entry reaches through `ssh-tmux`.
+/// A host the hosts file lists.
+#[derive(Default)]
 struct Remote {
-    /// the sesh session's name: the host's heading and its relay session
+    /// the host's heading and the name of its relay session
     name: String,
     ssh_host: String,
 }
@@ -153,44 +154,51 @@ pub fn output(command: &mut Command) -> String {
         .unwrap_or_default()
 }
 
-/// the hosts the sesh config's `ssh-tmux` entries reach, in its order
+/// the hosts the hosts file lists, in its order: CLAUDE_SIDEBAR_HOSTS, or
+/// claude-sidebar/hosts.toml in ${XDG_CONFIG_HOME:-~/.config}; none without one
 fn remotes() -> Vec<Remote> {
-    let config = std::env::var_os("SESH_CONFIG")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
-                .join(".config/sesh/sesh.toml")
-        });
-    std::fs::read_to_string(config)
+    let var = |name| {
+        std::env::var_os(name)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
+    let file = var("CLAUDE_SIDEBAR_HOSTS").unwrap_or_else(|| {
+        var("XDG_CONFIG_HOME")
+            .unwrap_or_else(|| {
+                PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config")
+            })
+            .join("claude-sidebar/hosts.toml")
+    });
+    std::fs::read_to_string(file)
         .map(|text| parse_remotes(&text))
         .unwrap_or_default()
 }
 
-/// each `[[session]]` whose `startup_command` runs `ssh-tmux HOST`: its name
-/// and HOST, read line by line as the config writes them
-fn parse_remotes(config: &str) -> Vec<Remote> {
-    let mut remotes = Vec::new();
-    let mut name = String::new();
-    for line in config.lines() {
-        if line.starts_with("[[session]]") {
-            name.clear();
+/// each `[[host]]` table's `name` and `ssh`, read line by line as the file
+/// writes them, a quoted string per key
+fn parse_remotes(hosts: &str) -> Vec<Remote> {
+    let mut remotes: Vec<Remote> = Vec::new();
+    for line in hosts.lines() {
+        if line.starts_with("[[host]]") {
+            remotes.push(Remote::default());
         }
+        let Some(remote) = remotes.last_mut() else {
+            continue;
+        };
         if let Some(value) = assignment(line, "name") {
-            let value = value.strip_prefix('"').unwrap_or(value);
-            name = value.split('"').next().unwrap_or_default().to_string();
+            remote.name = quoted(value);
         }
-        if let Some((_, host)) =
-            assignment(line, "startup_command").and_then(|value| value.rsplit_once("ssh-tmux "))
-        {
-            let host = host.trim_start_matches(' ').split([' ', '"']).next();
-            remotes.push(Remote {
-                name: name.clone(),
-                ssh_host: host.unwrap_or_default().to_string(),
-            });
+        if let Some(value) = assignment(line, "ssh") {
+            remote.ssh_host = quoted(value);
         }
     }
     remotes
+}
+
+/// the string a value's quotes hold, ignoring what follows
+fn quoted(value: &str) -> String {
+    let value = value.strip_prefix('"').unwrap_or(value);
+    value.split('"').next().unwrap_or_default().to_string()
 }
 
 /// the value of a `key = value` line, from just past the `=` and its spaces
@@ -282,12 +290,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_the_ssh_tmux_hosts_from_the_sesh_config() {
+    fn reads_each_host_table_of_the_hosts_file_in_order() {
         let remotes = parse_remotes(
-            "[[session]]\nname = \"remote-1\"\npath = \"~\"\n\
-             startup_command = \"ssh-tmux ops@remote-1\"\n\n\
-             [[session]]\nname = \"dotfiles\"\nstartup_command = \"nvim\"\n\
-             [[session]]\nname = \"lab\"\nstartup_command = \"ssh-tmux   lab-2 -t x\"\n",
+            "# the hosts\n[[host]]\nname = \"remote-1\"\nssh = \"ops@remote-1\"\n\n\
+             [[host]]\nssh=\"lab-2\"  # the lab\nname=\"lab\"\n",
         );
         let found: Vec<(&str, &str)> = remotes
             .iter()
@@ -338,8 +344,14 @@ mod tests {
             .concat(),
         )
         .unwrap();
-        let ids: Vec<String> = listed(sessions, Some("%3")).into_iter().map(|s| s.id).collect();
-        assert_eq!(ids, ["home", "dot-b", "dot-a", "dot-bg", "work", "opt", "none"]);
+        let ids: Vec<String> = listed(sessions, Some("%3"))
+            .into_iter()
+            .map(|s| s.id)
+            .collect();
+        assert_eq!(
+            ids,
+            ["home", "dot-b", "dot-a", "dot-bg", "work", "opt", "none"]
+        );
     }
 
     #[test]

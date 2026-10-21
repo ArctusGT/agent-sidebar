@@ -47,7 +47,7 @@ wait \$pid
 EOF
 chmod +x "$run/bin/claude-sidebar-loop"
 tmux_on chkprof new-session -d -s side -x 50 -y 60 \
-  "env PATH='$run/bin:$PATH' TMPDIR='$run/' HOME='$run/home' XDG_STATE_HOME='$run/state' SESH_CONFIG=/dev/null '$SIDEBAR'"
+  "env PATH='$run/bin:$PATH' TMPDIR='$run/' HOME='$run/home' XDG_STATE_HOME='$run/state' CLAUDE_SIDEBAR_HOSTS=/dev/null '$SIDEBAR'"
 
 cpu() { # cumulative CPU in seconds of process $1, from ps's [[dd-]hh:]mm:ss.cc
   ps -o time= -p "$1" 2>/dev/null |

@@ -32,8 +32,8 @@ A gather reads this host's sessions from the state files in
 ${XDG_STATE_HOME:-~/.local/state}/claude-sessions, Claude Code's records in
 ~/.claude/sessions and the default tmux server's panes, removing a dead
 session's files, as claude-sessions does, and runs claude-sessions over ssh
-on each host the sesh config SESH_CONFIG (default ~/.config/sesh/sesh.toml)
-reaches through ssh-tmux. The list is drawn the width of the terminal, a
+on each host the hosts file lists: CLAUDE_SIDEBAR_HOSTS, or
+claude-sidebar/hosts.toml in ${XDG_CONFIG_HOME:-~/.config}. The list is drawn the width of the terminal, a
 context line red at CLAUDE_CTX_WARN percent (default 50), each repo numbered
 by its pin in ${XDG_STATE_HOME:-~/.local/state}/claude-sidebar/pins, which
 `claude-sidebar pin` writes.";
