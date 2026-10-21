@@ -1,8 +1,8 @@
 ## Pick or start from anywhere
 
 **Category:** enhancement
-**Summary:** A frame key opens a picker from any pane listing every host's sessions and git repos; a pick jumps to the session or starts one, and a typed directory that does not exist yet is made on its host and started in
-**Status:** needs-info
+**Summary:** `M-Space` in the frame opens a picker in a float from any pane listing every host's sessions and git repos; a pick jumps to the session or starts one, a typed directory that does not exist yet is made on its host and started in, and `! COMMAND` runs a command in the float in the picked item's directory
+**Status:** ready-for-agent
 **blocked-by:** [start-anywhere/002-new-session-in-a-repo-on-any-host]
 
 **Current behavior:**
@@ -15,8 +15,9 @@ only this host's. Neither starts a session in a directory that does not
 exist yet.
 
 **Desired behavior:**
-- A key the frame binds opens a picker over the pane it is pressed in,
-  wherever focus is in the frame, with no host chosen first
+- `M-Space` in the frame opens the picker in a float over the pane it is
+  pressed in, as `sesh-pick` opens in a popup, wherever focus is in the
+  frame, with no host chosen first
 - The picker lists every host the sidebar lists: each host's sessions and
   its repos (`~` first), each item marked with its host's heading
 - Picking a session shows it in the right pane, as a jump does; picking a
@@ -27,14 +28,16 @@ exist yet.
 - A host that does not answer is marked unreachable in the picker and
   does not hold up the other hosts' items; picking anything on it reports
   in tmux's message line and opens nothing
+- Text typed as `! COMMAND` runs COMMAND in the float itself, in the
+  directory of the item under the cursor (a repo, a session's directory,
+  or `~`) on that item's host; the float closes when COMMAND exits
 - Esc opens nothing
 - `alt-n` and `alt-o` in the sidebar keep working
 
 **Key interfaces:**
-- The frame's key, bound beside `M-s` and `M-1`..`M-9` until
-  standalone/005's keybindings file moves it. `M-f` is readline's and
-  zsh's forward-word, which the frame would take from every shell, so the
-  key is the Maintainer's to pick
+- The frame's key, `M-Space` by default, an action in standalone/005's
+  keybindings file once that lands, and bound beside `M-s` and
+  `M-1`..`M-9` until then
 - A host's listing of its sessions and repos for the picker, from the
   rows the loop already gathers and the host's `repos`
 - The host-side start in a directory, which makes a missing one
@@ -50,6 +53,8 @@ exist yet.
       that repo in the sidebar
 - [ ] Typing a directory that does not exist, on remote-1 and on the Mac,
       makes it and starts a session in it, listed in the sidebar
+- [ ] Typing `! pwd` with the cursor on a repo, on the Mac and on remote-1,
+      shows that repo's directory in the float, which closes when it exits
 - [ ] With remote-1 unreachable, the picker opens with the Mac's items and
       remote-1 marked unreachable within ssh's ConnectTimeout, and picking
       or typing for remote-1 opens nothing anywhere
