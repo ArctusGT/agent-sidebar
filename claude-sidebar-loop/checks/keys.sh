@@ -124,7 +124,7 @@ check "bad lines: a missing key is logged by line" has "$(logged)" 'keybindings:
 check "bad lines: an invalid key is logged by line" has "$(logged)" 'keybindings:6: .*M-zz'
 check "bad lines: an extra word is logged by line" has "$(logged)" 'keybindings:7: '
 check "bad lines: several keys for a frame action are logged by line" has "$(logged)" 'keybindings:9: .*fzf'
-check "bad lines: and leave none of them taken" has "$(bound)" 'C-M-Down '
+check "bad lines: the key list of the frame action is not left bound" has "$(bound)" 'C-M-Down '
 check "bad lines: the good lines are not logged" is "$(grep -cE 'keybindings:(2|8):' <<<"$(logged)")" 0
 check "bad lines: the invalid key leaves its action on its default" has "$b" 'M-s .*select-pane'
 
@@ -143,24 +143,34 @@ check "taken default: M-2 jumps to 1" has "$b" 'M-2 .*pick 1"$'
 check "taken default: jump-2 is unbound, and logged by the taking line" has "$(logged)" 'keybindings:1: .*jump-2'
 check "taken default: M-3 is still bound" has "$b" 'M-3 .*pick 3"$'
 
+# source the conf again, and wait for the keys it applies: @frame_keys changing
+reload() {
+  local before
+  before=$(tmux_on chkkeys show -gqv @frame_keys)
+  frame_tmux source-file "$conf"
+  for _ in $(seq 100); do
+    [[ $(tmux_on chkkeys show -gqv @frame_keys) != "$before" ]] && return 0
+    sleep 0.05
+  done
+  return 1
+}
+
 # a reload of the config follows the file, and drops what it bound before
 start_frame "jump-1 M-q"
 printf 'jump-1 M-w\n' >"$keys_file"
-frame_tmux source-file "$conf"
-sleep 0.5
+reload
 b=$(bound)
 check "reload: the new key jumps" has "$b" 'M-w .*pick 1"$'
 check "reload: the old key is unbound" is "$(grep -c ' M-q ' <<<"$b")" 0
 check "reload: the default of the moved action is unbound" is "$(grep -cE ' M-1 .*pick 1' <<<"$b")" 0
 rm -f "$keys_file"
-frame_tmux source-file "$conf"
-sleep 0.5
+reload
 check "reload with the file gone: today's keys again" is "$(bound)" "$today"
 
 # the sidebar's fzf binds
 rm -f "$keys_file"
 check "no file: the sidebar's fzf binds are today's" is "$(fzf_binds)" "${today_fzf//SELF/$SIDEBAR}"
-printf 'pin alt-x\nnew-session alt-n\nclear-query esc\npick-repo nope-key\njump\nbogus alt-z\n' >"$keys_file"
+printf 'pin alt-x\nnew-session alt-n\nclear-query esc\npick-repo nope-key\njump\nbogus alt-z\npick-repo load\n' >"$keys_file"
 rm -f "$log"
 out=$(fzf_binds)
 check "a file: the pin moves" has "$out" '^alt-x:execute('
@@ -169,6 +179,9 @@ check "a file: clear-query takes Esc alone" has "$out" '^esc:clear-query$'
 check "a file: an invalid fzf key leaves its action on its default" has "$out" '^alt-o:execute('
 check "a file: an invalid fzf key is logged by line" has "$(logged)" 'keybindings:4: .*nope-key'
 check "a file: a missing fzf key is logged by line" has "$(logged)" 'keybindings:5: '
+check "a file: an fzf event is not a key, and is logged by line" has "$(logged)" 'keybindings:7: .*load'
+check "a file: an fzf event is not bound" is "$(grep -c '^load:' <<<"$out")" 0
+check "a file: an unknown action is left to the frame's log" is "$(grep -c bogus <<<"$(logged)")" 0
 
 # a running sidebar: the file's keys reach its fzf, and a bad line does not stop it
 start_frame ""

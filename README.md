@@ -199,9 +199,9 @@ The frame's mouse bindings (`M-MouseDrag1Pane`, `M-MouseDragEnd1Pane`,
 the mirror floats, and are not in the file, nor is fzf's `load` event.
 
 A line that names an unknown action, has no key or more than one, names an
-action a second time, gives a frame action several keys, names a key tmux or fzf rejects, or takes a key an
+action a second time, gives a frame action several keys, names a key tmux or fzf rejects (an fzf event such as `load` is not a key), or takes a key an
 earlier line has, is left out and logged naming the line, in
-`${TMPDIR:-/tmp}/claude-sidebar.log` (`default` in place of a line number, for a
+`${TMPDIR:-/tmp}/claude-sidebar.log` (`(default)` in place of a line number, for a
 default that would not bind), and the action keeps its default; the
 other lines apply. A default key another line takes goes to that line, and
 the log says so.

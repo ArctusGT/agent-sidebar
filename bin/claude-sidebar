@@ -75,8 +75,8 @@
 #                     are spelt as the consumer spells them: tmux's for the
 #                     frame, fzf's for the sidebar (a list of them, comma
 #                     separated, for an action with several). The actions and
-#                     their defaults and commands are `key_actions`, below. A bad line is
-#                     logged, naming it, and the rest applies
+#                     their defaults and commands are `key_actions`, below. A
+#                     bad line is logged, naming it, and the rest applies
 #   attach ID         print the pane showing background Claude session ID on
 #                     this host, opening it with `claude attach`, tagged
 #                     @claude_attach, if none does: in a new window of the tmux
@@ -277,90 +277,128 @@ keys_file=${XDG_CONFIG_HOME:-$HOME/.config}/claude-sidebar/keybindings
 # the keybindings file's complaints, with what they are about: a line number
 # of the file, or `default` for a default key
 keys_log() { # $1 line number or `default`, $2 complaint
-  echo "claude-sidebar: $keys_file:$1: $2" >>"${TMPDIR:-/tmp}/claude-sidebar.log"
+  local where=$keys_file:$1
+  [[ $1 == default ]] && where="$keys_file (default)"
+  echo "claude-sidebar: $where: $2" >>"${TMPDIR:-/tmp}/claude-sidebar.log"
+}
+
+# the rows of key_actions, one per line, `action<TAB>consumer<TAB>key<TAB>command`;
+# a row short of a field, or with an empty one, is refused: the table fails as a
+# whole, with a message, and no reader after this sees an empty field shifted
+# into the next
+keys_table() {
+  awk -F'\t' '
+    NF == 0 { next }
+    NF == 4 && $1 != "" && $2 != "" && $3 != "" && $4 != "" { print; next }
+    { print "claude-sidebar: key_actions: a row lacks a field: " $0 > "/dev/stderr"; bad = 1 }
+    END { exit bad }' <<<"$key_actions"
 }
 
 # whether $2 is a key of consumer $1's: `list-keys` of the frame's tmux, `--bind`
-# of fzf, each of which names a bad key; no key of any other consumer
+# of fzf, each of which names a bad key; no key of any other consumer. Not an
+# fzf event either, which `--bind` takes for a key: binding one would replace
+# the sidebar's own (`load`)
 key_valid() { # $1 consumer, $2 key
   case $1 in
     frame) tmux list-keys -T root "$2" >/dev/null 2>&1 ;;
-    fzf) fzf --bind "$2:ignore" --version >/dev/null 2>&1 ;;
+    fzf)
+      case $2 in
+        start | load | resize | result | result-final | change | focus | multi | one | zero | \
+          backward-eof | jump | jump-cancel | click-header | click-footer | every*) return 1 ;;
+      esac
+      fzf --bind "$2:ignore" --version >/dev/null 2>&1
+      ;;
     *) return 1 ;;
   esac
 }
 
-# the keys of consumer $1's actions as the file leaves them, one per line, as
-# `action<TAB>key<TAB>line<TAB>command` (line `default` for a default): each
-# action's line in the file, else its default. Bad lines are logged and left
-# out, the action then keeping its default: an unknown action, one without a
-# key or with more than one, one named twice, several keys for a frame action,
-# a key the consumer rejects, a key an earlier line took. A default another
-# line took is dropped, so the two actions never share a key
-keys_resolve() { # $1 frame|fzf
-  local consumer=$1 order=() action cons key command extra n=0 raw sub bad keep
-  local -A default_key default_consumer default_command want_line want_key taken
-  while IFS=$'\t' read -r action cons key command; do
-    if [[ -z $command ]]; then
-      echo "claude-sidebar: key_actions: the row for \"$action\" lacks a field" >&2
+# whether the keys $3 (comma separated) of the file's line $1 suit consumer $2
+# and none is in the map named $4, which holds each key a line has taken; logs
+# the first thing wrong with them under the line
+keys_ok() { # $1 line, $2 consumer, $3 keys, $4 name of the map of taken keys
+  local -n claimed=$4
+  local sub
+  if [[ $2 == frame && $3 == *,* ]]; then
+    keys_log "$1" "a frame action takes one key; several, comma separated, are fzf's"
+    return 1
+  fi
+  for sub in ${3//,/ }; do
+    if ! key_valid "$2" "$sub"; then
+      keys_log "$1" "\"$sub\" is not a key"
+      return 1
+    elif [[ -n ${claimed[$sub]} ]]; then
+      keys_log "$1" "\"$sub\" is already ${claimed[$sub]%:*}'s, on line ${claimed[$sub]#*:}"
       return 1
     fi
-    default_key[$action]=$key default_consumer[$action]=$cons default_command[$action]=$command
-    order+=("$action")
-  done <<<"$key_actions"
-  if [[ -f $keys_file ]]; then
-    while IFS= read -r raw || [[ -n $raw ]]; do
-      n=$((n + 1))
-      read -r action key extra <<<"${raw%%#*}"
-      [[ -n $action ]] || continue
-      if [[ -z ${default_key[$action]} ]]; then
-        keys_log $n "unknown action \"$action\""
-        continue
-      fi
-      [[ ${default_consumer[$action]} == "$consumer" ]] || continue
-      if [[ -z $key || -n $extra ]]; then
-        keys_log $n "want \"action key\", got \"${raw%%#*}\""
-        continue
-      fi
-      if [[ -n ${want_key[$action]} ]]; then
-        keys_log $n "$action is given twice, first on line ${want_line[$action]}"
-        continue
-      fi
-      if [[ $consumer == frame && $key == *,* ]]; then
-        keys_log $n "$action takes one key; several, comma separated, are fzf's"
-        continue
-      fi
-      bad=
-      for sub in ${key//,/ }; do
-        if ! key_valid "$consumer" "$sub"; then
-          keys_log $n "\"$sub\" is not a key"
-          bad=1
-        elif [[ -n ${taken[$sub]} ]]; then
-          keys_log $n "\"$sub\" is already ${taken[$sub]%:*}'s, on line ${taken[$sub]#*:}"
-          bad=1
-        fi
-      done
-      [[ -z $bad ]] || continue
-      want_key[$action]=$key want_line[$action]=$n
+  done
+}
+
+# the lines of the keybindings file that bind consumer $1's actions, as
+# `action<TAB>key<TAB>line`, in file order. A bad line is logged and left out:
+# an unknown action (logged on the frame's side only, so once per apply), one
+# without a key or with more than one, one named twice, keys `keys_ok` refuses
+keys_from_file() { # $1 frame|fzf
+  local consumer=$1 table action cons n=0 raw key extra sub
+  local -A consumer_of taken given
+  [[ -f $keys_file ]] || return 0
+  table=$(keys_table) || return 1
+  while IFS=$'\t' read -r action cons _; do consumer_of[$action]=$cons; done <<<"$table"
+  while IFS= read -r raw || [[ -n $raw ]]; do
+    n=$((n + 1))
+    read -r action key extra <<<"${raw%%#*}"
+    [[ -n $action ]] || continue
+    if [[ -z ${consumer_of[$action]} ]]; then
+      [[ $consumer == frame ]] && keys_log $n "unknown action \"$action\""
+      continue
+    fi
+    [[ ${consumer_of[$action]} == "$consumer" ]] || continue
+    if [[ -z $key || -n $extra ]]; then
+      keys_log $n "want \"action key\", got \"${raw%%#*}\""
+    elif [[ -n ${given[$action]} ]]; then
+      keys_log $n "$action is given twice, first on line ${given[$action]}"
+    elif keys_ok $n "$consumer" "$key" taken; then
+      given[$action]=$n
       for sub in ${key//,/ }; do taken[$sub]=$action:$n; done
-    done <"$keys_file"
-  fi
-  for action in "${order[@]}"; do
-    [[ ${default_consumer[$action]} == "$consumer" ]] || continue
+      printf '%s\t%s\t%s\n' "$action" "$key" "$n"
+    fi
+  done <"$keys_file"
+}
+
+# consumer $1's actions with their keys, as `action<TAB>key<TAB>line<TAB>command`
+# in the table's order: the file's lines $2 (from `keys_from_file`), and each
+# action they leave out on its default (line `default`). A default key a line
+# took is dropped and logged, so two actions never share a key
+keys_emit() { # $1 frame|fzf, $2 the file's lines
+  local action key line command cons sub keep
+  local -A want_key want_line taken_by
+  while IFS=$'\t' read -r action key line; do
+    [[ -n $action ]] || continue
+    want_key[$action]=$key want_line[$action]=$line
+    for sub in ${key//,/ }; do taken_by[$sub]=$line; done
+  done <<<"$2"
+  while IFS=$'\t' read -r action cons key command; do
+    [[ $cons == "$1" ]] || continue
     if [[ -n ${want_key[$action]} ]]; then
-      printf '%s\t%s\t%s\t%s\n' "$action" "${want_key[$action]}" "${want_line[$action]}" "${default_command[$action]}"
+      printf '%s\t%s\t%s\t%s\n' "$action" "${want_key[$action]}" "${want_line[$action]}" "$command"
       continue
     fi
     keep=()
-    for sub in ${default_key[$action]//,/ }; do
-      if [[ -n ${taken[$sub]} ]]; then
-        keys_log "${taken[$sub]#*:}" "\"$sub\" is $action's default, which this line takes"
+    for sub in ${key//,/ }; do
+      if [[ -n ${taken_by[$sub]} ]]; then
+        keys_log "${taken_by[$sub]}" "\"$sub\" is $action's default, which this line takes"
       else
         keep+=("$sub")
       fi
     done
-    [[ ${#keep[@]} -eq 0 ]] || printf '%s\t%s\tdefault\t%s\n' "$action" "$(IFS=,; echo "${keep[*]}")" "${default_command[$action]}"
-  done
+    [[ ${#keep[@]} -eq 0 ]] || printf '%s\t%s\tdefault\t%s\n' "$action" "$(IFS=,; echo "${keep[*]}")" "$command"
+  done < <(keys_table)
+}
+
+# the keys of consumer $1's actions as the file leaves them, as `keys_emit` prints
+keys_resolve() { # $1 frame|fzf
+  local from_file
+  from_file=$(keys_from_file "$1") || return 1
+  keys_emit "$1" "$from_file"
 }
 
 # bind the frame's keys in the tmux this runs under, after unbinding those a

@@ -47,7 +47,7 @@ STUB
 }
 
 # run a command as the sidebar runs: the scratch bin first on PATH, and its
-# own TMPDIR (so its cache), HOME and state directory
+# own TMPDIR (so its cache), HOME, state and config directory
 in_scratch() {
   env -u XDG_CONFIG_HOME PATH="$run/bin:$PATH" TMPDIR="$run/" HOME="$run/home" XDG_STATE_HOME="$run/state" \
     CLAUDE_SIDEBAR_HOSTS="${CLAUDE_SIDEBAR_HOSTS:-/dev/null}" "$@"
