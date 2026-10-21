@@ -166,9 +166,10 @@ start_on() { # $1 ssh host, $2 directory
 }
 
 # the git repos under the home directory, one per line written from `~`, with
-# `~` itself first. A repo is a directory holding a `.git`, a file in a
-# worktree or submodule; found to five levels down, so a repo four below `~`,
-# with hidden directories skipped, so large trees there do not slow it
+# `~` itself first. A repo is a directory holding a `.git`, which is a file
+# rather than a directory in a worktree or submodule. A `.git` is found to five
+# levels down, so a repo to four below `~`, and hidden directories are skipped,
+# so large trees there do not slow it
 repos() {
   echo '~'
   # the home directory's own repo is `~`, printed above
