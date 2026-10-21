@@ -215,9 +215,6 @@ for the frame's keys, and the sidebar's follow its restart:
 
     tmux -L frame respawn-pane -k -t '{left}'
 
-Adding an action is a row of `key_actions` in `bin/claude-sidebar`: its
-consumer, default key and command, tab-separated.
-
 In an `ssh-tmux` window such as `remote-1` the edges are those of the host's
 pane: the workstation asks the host over the sidebar's ssh connection, so in
 the frame `Cmd+Left`, `Cmd+Up` and `Cmd+Down` there each take a round trip to
