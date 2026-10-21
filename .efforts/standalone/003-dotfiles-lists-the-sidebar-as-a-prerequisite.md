@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** dotfiles stops holding the sidebar's programs and lists agent-sidebar as a prerequisite, cloned on its own and installed by role, while keeping the configuration that wires it in; the sidebar on the Mac and remote-1 behaves as it did
-**Status:** ready-for-agent
+**Status:** ready-for-closure
 **blocked-by:** [standalone/001-extract-with-history], [standalone/002-install-by-host-role]
 
 **Current behavior:**
@@ -50,3 +50,29 @@ Claude settings. The Mac and remote-1 get both by stowing dotfiles.
 - Changing the configuration itself, including moving the Mac's setup to
   Omarchy's conventions, which is dotfiles' work
 - dotfiles' other packages
+
+## Comments
+
+Left for the Maintainer after review:
+
+- The Mac criterion was reworded as it was ticked (ce9e4f5): the Mac
+  switched its dotfiles clone over rather than cloning it fresh. Staging
+  this slice accepts that wording
+- The Mac runs agent-sidebar's `worktree-036-sidebar-mouse` (main merged
+  in as ef011d8) to keep its mouse fix, so its frame depends on that
+  branch until multi-host-agents/036 is merged to main
+- remote-1 clones agent-sidebar with a read-only fine-grained token stored
+  for the repo's URL only. Once the repo is public, remove the
+  `credential.https://github.com/ArctusGT/agent-sidebar.git` section from
+  `ops`'s git config and its line in `~/.git-credentials`, and revoke
+  the token
+- The switch-over steps left dotfiles' Readme in 50fcf8a; a host still
+  holding stowed sidebar programs finds them in 83c5eaa
+- dotfiles' `omarchy/001` still asks whether `.tmux-frame.conf` belongs to
+  dotfiles or agent-sidebar; agent-sidebar now installs it, and that slice
+  is the one `git grep claude-sidebar` hit outside configuration
+- The EL10 tmux trap and the one-sesh-entry-per-host trap are written in
+  both READMEs; one owner would stop them drifting
+- `tmux-sidebar` holds the sidebar's own hooks beside the Maintainer's key
+  choices, which an Omarchy host on its own tmux config will need too
+  (004, 005); `ssh-tmux` now arrives only with the `workstation` role (006)
