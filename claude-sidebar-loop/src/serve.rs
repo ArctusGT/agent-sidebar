@@ -14,9 +14,12 @@ pub trait Sidebar {
     /// whether a jump is moving the right pane's client now
     fn moving(&self) -> bool;
     /// has fzf show the rows of frame `frame`, then, if `cursor` is given,
-    /// move its cursor to that item (from 1) once the rows are in: a cursor
-    /// moved by a post of its own lands before them, and is lost when they
-    /// arrive; succeeds if fzf took it
+    /// move its cursor to that item (from 1) once the rows are in; succeeds
+    /// if fzf took it. The move cannot be a `pos` posted after the reload,
+    /// nor chained to it: fzf resets the cursor when the reload's rows
+    /// arrive, after both, and the move is lost. It has to wait for the
+    /// rows, and for the rows only: not for any later event, such as a
+    /// result of a keystroke in fzf's filter
     fn reload(&mut self, frame: usize, cursor: Option<usize>) -> bool;
     /// moves fzf's cursor to item `position`, from 1; succeeds if fzf took it
     fn move_cursor(&mut self, position: usize) -> bool;
@@ -105,7 +108,8 @@ impl<S: Sidebar> Serve<S> {
         let target = self.follow_target();
         let rows = without_shown(&self.frames[self.frame]);
         let reload = self.fzf_has_rows && self.last_rows.as_ref() != Some(&rows);
-        if self.update(reload.then_some(self.frame), target) && reload {
+        let took = self.update(reload.then_some(self.frame), target);
+        if reload && took {
             self.last_rows = Some(rows);
         }
     }
@@ -128,7 +132,7 @@ impl<S: Sidebar> Serve<S> {
     /// before the post, so a pick has the least room to land between the
     /// check and the move
     fn follow_target(&mut self) -> Option<Shown> {
-        if !(self.follow_pending && self.fzf_has_rows) {
+        if !self.follow_pending || !self.fzf_has_rows {
             return None;
         }
         self.follow_pending = false;
@@ -147,10 +151,8 @@ impl<S: Sidebar> Serve<S> {
             Some(frame) => self.sidebar.reload(frame, cursor),
             None => cursor.is_some_and(|position| self.sidebar.move_cursor(position)),
         };
-        if took {
-            if target.is_some() {
-                self.last_shown = target;
-            }
+        if took && target.is_some() {
+            self.last_shown = target;
         }
         took
     }
@@ -201,9 +203,8 @@ mod tests {
     use super::*;
 
     /// a sidebar recording what fzf is sent. It records a reload with a
-    /// cursor as one entry, `reload N pos M`, but cannot tell whether fzf
-    /// would apply the move after the rows or lose it to the reload's own
-    /// reset: that ordering is guarded by e2e.sh, against a real fzf
+    /// cursor as one entry, `reload N pos M`, and does not model the order
+    /// fzf applies them in; e2e.sh checks that against a real fzf
     #[derive(Default)]
     struct Fake {
         jumped: String,

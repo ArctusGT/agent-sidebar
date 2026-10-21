@@ -296,6 +296,14 @@ impl Cache {
     fn post(&self, action: &str) -> bool {
         fzf::post(&self.dir.join("fzf.sock"), action).is_ok()
     }
+
+    /// leaves `position` in `cursor`, replacing any there, whole
+    fn leave_cursor(&self, position: usize) -> bool {
+        let new = self.dir.join("cursor.new");
+        fs::write(&new, position.to_string())
+            .and_then(|_| fs::rename(&new, self.dir.join("cursor")))
+            .is_ok()
+    }
 }
 
 impl Sidebar for Cache {
@@ -318,27 +326,20 @@ impl Sidebar for Cache {
         })
     }
 
-    /// a cursor to move to is left in `cursor` first, for the `load` bind
-    /// of `claude-sidebar`'s fzf to take once the new rows are in: a `pos`
-    /// posted with the reload, chained or after it, is overtaken by the
-    /// reload's own reset of the cursor
+    /// as `Sidebar::reload` says: the cursor, if any, is left for fzf's
+    /// `load` bind first, and taken back if the post fails. A position left
+    /// is always taken by the load its reload brings, which fzf runs for each
+    /// reload it accepts, so none outlives this call but by that load
     fn reload(&mut self, frame: usize, cursor: Option<usize>) -> bool {
-        let file = self.dir.join("cursor");
-        if let Some(position) = cursor {
-            let new = self.dir.join("cursor.new");
-            if fs::write(&new, position.to_string())
-                .and_then(|_| fs::rename(&new, &file))
-                .is_err()
-            {
-                return false;
-            }
+        if cursor.is_some_and(|position| !self.leave_cursor(position)) {
+            return false;
         }
         let took = self.post(&format!(
             "reload-sync(cat '{}')",
             rows_path(&self.dir, frame).display()
         ));
-        if !took {
-            let _ = fs::remove_file(&file);
+        if !took && cursor.is_some() {
+            let _ = fs::remove_file(self.dir.join("cursor"));
         }
         took
     }
