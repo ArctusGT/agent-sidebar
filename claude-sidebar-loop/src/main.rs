@@ -318,7 +318,7 @@ impl Sidebar for Cache {
         })
     }
 
-    /// a cursor to move to is left in `cursor` first, for the `result` bind
+    /// a cursor to move to is left in `cursor` first, for the `load` bind
     /// of `claude-sidebar`'s fzf to take once the new rows are in: a `pos`
     /// posted with the reload, chained or after it, is overtaken by the
     /// reload's own reset of the cursor

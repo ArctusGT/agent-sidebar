@@ -33,6 +33,14 @@ pub struct Gather {
     pub frames: Vec<Vec<u8>>,
 }
 
+/// the session on show in the frame's right pane: its item's position in
+/// fzf's list, from 1, and its session id
+#[derive(PartialEq)]
+struct Shown {
+    position: usize,
+    id: Vec<u8>,
+}
+
 /// the tab field (from 0) holding 1 on the item the frame's right pane shows
 const SHOWN_FIELD: usize = 5;
 
@@ -58,7 +66,7 @@ pub struct Serve<S> {
     /// the session on show the cursor was last moved to, and its position:
     /// a session taking the place of the one before it, as one selected
     /// from under its repo's first entry does, is a move all the same
-    last_shown: Option<(usize, Vec<u8>)>,
+    last_shown: Option<Shown>,
 }
 
 impl<S: Sidebar> Serve<S> {
@@ -119,7 +127,7 @@ impl<S: Sidebar> Serve<S> {
     /// where the jump put it. `jumped` and `moving` are read last, just
     /// before the post, so a pick has the least room to land between the
     /// check and the move
-    fn follow_target(&mut self) -> Option<(usize, Vec<u8>)> {
+    fn follow_target(&mut self) -> Option<Shown> {
         if !(self.follow_pending && self.fzf_has_rows) {
             return None;
         }
@@ -133,14 +141,16 @@ impl<S: Sidebar> Serve<S> {
 
     /// reloads fzf with frame `reload`, if any, and moves its cursor to
     /// `target`, if any, after the rows when both; succeeds if fzf took it
-    fn update(&mut self, reload: Option<usize>, target: Option<(usize, Vec<u8>)>) -> bool {
-        let cursor = target.as_ref().map(|t| t.0);
+    fn update(&mut self, reload: Option<usize>, target: Option<Shown>) -> bool {
+        let cursor = target.as_ref().map(|t| t.position);
         let took = match reload {
             Some(frame) => self.sidebar.reload(frame, cursor),
             None => cursor.is_some_and(|position| self.sidebar.move_cursor(position)),
         };
         if took {
-            self.last_shown = target.or(self.last_shown.take());
+            if target.is_some() {
+                self.last_shown = target;
+            }
         }
         took
     }
@@ -167,13 +177,15 @@ fn without_shown(rows: &[u8]) -> Vec<u8> {
     out
 }
 
-/// the position in fzf's list, from 1, of the item on show, and its session
-/// id
-fn shown(rows: &[u8]) -> Option<(usize, Vec<u8>)> {
+/// the session on show in `rows`, if one is
+fn shown(rows: &[u8]) -> Option<Shown> {
     let position = position(rows, SHOWN_FIELD, b"1")?;
     let item = rows.split(|&b| b == 0).nth(position - 1)?;
     let id = item.split(|&b| b == b'\t').nth(ID_FIELD)?;
-    Some((position, id.to_vec()))
+    Some(Shown {
+        position,
+        id: id.to_vec(),
+    })
 }
 
 /// the position in fzf's list, from 1, of the first item whose tab field
@@ -188,7 +200,10 @@ fn position(rows: &[u8], field: usize, value: &[u8]) -> Option<usize> {
 mod tests {
     use super::*;
 
-    /// a sidebar recording what fzf is sent
+    /// a sidebar recording what fzf is sent. It records a reload with a
+    /// cursor as one entry, `reload N pos M`, but cannot tell whether fzf
+    /// would apply the move after the rows or lose it to the reload's own
+    /// reset: that ordering is guarded by e2e.sh, against a real fzf
     #[derive(Default)]
     struct Fake {
         jumped: String,
