@@ -149,7 +149,7 @@ attach() { # $1 session id
 # a repo's, created if absent; fails for a directory that is not there
 start() { # $1 directory
   local dir=${1:-\~}
-  [[ $dir == \~* ]] && dir=$HOME${dir#\~}
+  [[ $dir == '~' || $dir == '~/'* ]] && dir=$HOME${dir#\~}
   [[ -d $dir ]] || return 1
   open_in "$(tmux_session_for "$dir")" -P -F '#{pane_id}' -c "$dir" claude
 }
@@ -161,7 +161,7 @@ start_on() { # $1 ssh host, $2 directory
   if [[ -z $1 ]]; then
     start "$2"
   else
-    ssh "${ssh_opts[@]}" "$1" claude-sidebar start "$(printf %q "${2:-\~}")" </dev/null
+    ssh "${ssh_opts[@]}" "$1" claude-sidebar start "$(printf %q "$2")" </dev/null
   fi
 }
 

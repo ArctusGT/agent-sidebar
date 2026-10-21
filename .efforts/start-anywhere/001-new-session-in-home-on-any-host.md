@@ -47,10 +47,9 @@ sesh this breaks for other hosts, as the Maintainer reports.
 
 ## Comments
 
-- `home` is `open_in "$(tmux_session_for D)" -c D claude` with D the home
-  directory; 002's repo start is the same with another D, so `home` is the
-  seam 002 generalises (a `start DIR` on the host), not this slice.
-- On a host with no tmux server running, `claude-sidebar home` over ssh
+- start-anywhere/002 generalised this slice's `home` to `start [DIR]`, a
+  bare `start` being `~`; the bullets below name it as `start`.
+- On a host with no tmux server running, `claude-sidebar start` over ssh
   starts the server with ssh's non-interactive environment, as remote
   `attach` already can. Left unless the remote-1 live check shows it.
 - The cursor lands on the new session once a gather lists it, which waits
@@ -58,7 +57,7 @@ sesh this breaks for other hosts, as the Maintainer reports.
   the window shows.
 - A host that opens the window and then drops ssh before answering keeps
   that window, with no relay opened for it.
-- Over ssh, `claude-sidebar home` reaches the host's tmux through the
+- Over ssh, `claude-sidebar start` reaches the host's tmux through the
   non-interactive PATH, as remote `attach` does. On remote-1 that has to find
-  `~/.local/bin/tmux` before EL10's `/usr/bin/tmux`, or a first `home`
+  `~/.local/bin/tmux` before EL10's `/usr/bin/tmux`, or a first `start`
   with no server running starts the wrong one.

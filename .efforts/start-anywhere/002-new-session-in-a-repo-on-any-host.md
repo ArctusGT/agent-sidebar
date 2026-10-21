@@ -45,3 +45,13 @@ host's home directory (001).
 - Cloning a repo that is not yet on the host
 - Directories that are not git repos, other than `~`
 - Removing `sesh-pick` from dotfiles
+
+## Comments
+
+- `start_on` and `repos_on` share one shape, run a subcommand here or over
+  ssh as `claude-sidebar X`; a helper for it waits for a third use.
+- `repos` stops at each `.git` but still walks each repo's working tree
+  (`node_modules`, `target`) to its depth bound. Left as it is unless the
+  remote-1 timing (criterion 4) misses 2s.
+- standalone/005's "Current behavior" lists `alt-p` but not 001's `alt-n`
+  or this slice's `alt-o`.
