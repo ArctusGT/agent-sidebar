@@ -5,8 +5,8 @@
 #   BINARY   the claude-sidebar-loop binary (default: this crate, built
 #            into its target/ if absent)
 # bash 5 (EPOCHREALTIME, mapfile).
-# Nothing here touches the usual tmux, ~/.local or the TMPDIR a live sidebar
-# keeps its cache in.
+# Nothing here touches the usual tmux, ~/.local or a live sidebar's cache;
+# each run's directory, and the TMPDIR its sidebar caches in, is its own.
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 crate=$(dirname "$here")

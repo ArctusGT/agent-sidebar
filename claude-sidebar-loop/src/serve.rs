@@ -19,7 +19,8 @@ pub trait Sidebar {
     /// nor chained to it: fzf resets the cursor when the reload's rows
     /// arrive, after both, and the move is lost. It has to wait for the
     /// rows, and for the rows only: not for any later event, such as a
-    /// result of a keystroke in fzf's filter
+    /// result of a keystroke in fzf's filter. e2e.sh's cursor cases check
+    /// this against a real fzf
     fn reload(&mut self, frame: usize, cursor: Option<usize>) -> bool;
     /// moves fzf's cursor to item `position`, from 1; succeeds if fzf took it
     fn move_cursor(&mut self, position: usize) -> bool;
