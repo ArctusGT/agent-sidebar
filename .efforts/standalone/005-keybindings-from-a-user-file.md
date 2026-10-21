@@ -39,7 +39,7 @@ bindings take first while the frame runs.
       `M-1`…`M-9` unbound in the frame, so the right pane's tmux receives
       them, and the new keys jump
 - [x] A file with one bad line logs that line and applies its others
-- [ ] The README lists every action, its default key, and the file's path
+- [x] The README lists every action, its default key, and the file's path
 
 **Out of scope:**
 - Deciding Omarchy's own choice of keys, which belongs in dotfiles

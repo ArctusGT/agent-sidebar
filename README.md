@@ -18,7 +18,7 @@ On the workstation, from the repo root:
 
 `claude-sidebar-loop/checks/` holds the scripts that check the sidebar and the
 binary (`--help` says what each does): `attach.sh` drives `attach`,
-`respawn.sh` and `e2e.sh` drive a sidebar, `compare-sessions.sh` and
+`respawn.sh`, `keys.sh` and `e2e.sh` drive a sidebar or its keys, `compare-sessions.sh` and
 `compare-rows.py` compare the binary with `claude-sessions` and with an earlier
 revision, `profile.sh` measures CPU, and `install.sh` runs the repo's installer
 for each role under a scratch HOME. Each runs in a directory of its own,
@@ -142,6 +142,8 @@ answer shows `unreachable` beside its heading. The list comes from
 in-process on the workstation, rebuilt every second, and at once when a tmux
 client changes session or window, over one shared ssh connection per host.
 
+These are the default keys, and the file below rebinds the ones it names.
+
 | key | does |
 |---|---|
 | click, or `Enter` in the sidebar | show that session in the right pane |
@@ -156,10 +158,64 @@ client changes session or window, over one shared ssh connection per host.
 | `Cmd+Right` in the sidebar | as `Enter` |
 | `Cmd+Down` in a window's lowest pane, `Cmd+Up` in its top one | show the next or previous numbered entry down the list, across hosts; nothing past either end, or from a window with no numbered entry |
 
-`M-` is Option. `M-p`, `M-n` and `M-o` are the sidebar's fzf's own
-(`bin/claude-sidebar`). The `M-1` … `M-9`, `M-s` and other in-sidebar keys
-are the frame's own (`tmux/tmux-frame.conf`); the rest are the usual tmux's,
-wired in as above.
+`M-` is Option. The keys the usual tmux holds (`M-Shift-N`, and the edge keys
+at a window's edge) are its own, wired in as above. The rest are the frame's
+and the sidebar's, and the keybindings file can change them.
+
+### The keybindings file
+
+`~/.config/claude-sidebar/keybindings` (under `$XDG_CONFIG_HOME` where it is
+set), beside the hosts file. One action and its key per line, `#` to the end
+of a line a comment:
+
+    # entry jumps one row of the keyboard up, clear of Omarchy's M-1..9
+    jump-1 M-q
+    jump-2 M-w
+    pin    alt-x
+
+An action the file leaves out keeps its default, so a file names only what it
+changes, and with no file every key is the default. A key moved off `M-1` is
+left unbound in the frame, so the usual tmux in the right pane receives it. A
+key is spelt as the program that binds it spells it: tmux's (`M-s`,
+`C-M-Up`) for the frame's actions, fzf's (`alt-p`, `ctrl-j`) for the
+sidebar's, where an action with several keys takes them comma separated.
+
+| action | default | does |
+|---|---|---|
+| `sidebar-toggle` | `M-s` | frame: move into the sidebar, and back out |
+| `jump-1` … `jump-9` | `M-1` … `M-9` | frame: show the entry numbered 1 to 9 |
+| `cursor-up` | `C-M-Up` | frame: in the sidebar, move its cursor up; elsewhere the key passes on |
+| `cursor-down` | `C-M-Down` | frame: in the sidebar, move its cursor down; elsewhere the key passes on |
+| `cursor-enter` | `C-M-Right` | frame: in the sidebar, as `jump`; elsewhere the key passes on |
+| `cursor-left` | `C-M-Left` | frame: in the sidebar, nothing; elsewhere the key passes on |
+| `jump` | `enter,left-click` | sidebar: show the entry under the cursor |
+| `pin` | `alt-p` | sidebar: pin the repo of the entry under the cursor |
+| `new-session` | `alt-n` | sidebar: start a session in the host's home directory |
+| `pick-repo` | `alt-o` | sidebar: pick one of the host's repos to start a session in |
+| `clear-query` | `esc,ctrl-c,ctrl-g,ctrl-q` | sidebar: clear the filter, rather than close |
+
+The frame's mouse bindings (`M-MouseDrag1Pane`, `M-MouseDragEnd1Pane`,
+`M-MouseDown3Pane` and the wheel) only pass events on to the usual tmux or
+the mirror floats, and are not in the file, nor is fzf's `load` event.
+
+A line that names an unknown action, has no key or more than one, names an
+action a second time, names a key tmux or fzf rejects, or takes a key an
+earlier line has, is left out and logged naming the line, in
+`${TMPDIR:-/tmp}/claude-sidebar.log`, and the action keeps its default; the
+other lines apply. A default key another line takes goes to that line, and
+the log says so.
+
+The file is read when the frame starts and when its config is reloaded, and
+when a sidebar starts. A running frame follows a change after
+
+    tmux -L frame source-file ~/.tmux-frame.conf
+
+for the frame's keys, and the sidebar's follow its restart:
+
+    tmux -L frame respawn-pane -k -t '{left}'
+
+Adding an action is a line of `key_actions` and a case in `frame_bind` or
+`fzf_action`, in `bin/claude-sidebar`.
 
 In an `ssh-tmux` window such as `remote-1` the edges are those of the host's
 pane: the workstation asks the host over the sidebar's ssh connection, so in
