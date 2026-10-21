@@ -137,8 +137,10 @@ fn render_session(
 /// `unreachable` if it did not answer, then a blank second line, so the
 /// heading stands apart from the entries
 fn header(host: &Host) -> String {
-    // paint closes only the colour, so the reset ends the bold
+    // the seven fields, then an empty one so the join ends in the tab
+    // before the label, as `Entry::fields` does
     let fields = [&*host.ssh_host, "", &host.relay, "", "", "", "", ""];
+    // paint closes only the colour, so the reset ends the bold
     let mut item = format!(
         "{}{}{RESET}",
         fields.join("\t"),
