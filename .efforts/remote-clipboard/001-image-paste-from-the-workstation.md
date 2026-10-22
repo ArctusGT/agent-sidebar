@@ -60,7 +60,7 @@ with no forwards.
       rule, and exits 1 for any call but the two image calls
 - [ ] nvim on remote-1 still reports no clipboard tool in `:checkhealth
       provider`
-- [ ] On the Mac, Ctrl+V in Claude Code on linux-ws inside `ssh-tmux`
+- [x] On the Mac, Ctrl+V in Claude Code on linux-ws inside `ssh-tmux`
       attaches the image, as on remote-1
 - [ ] On linux-ws with no relay from the Mac connected, Ctrl+V in a local
       Claude Code still pastes a `Print` screenshot through `wl-paste`
