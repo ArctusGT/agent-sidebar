@@ -12,8 +12,8 @@
 #   install.sh workstation   the host's part, plus ssh-tmux,
 #                            ssh-tmux-clipboard, tmux-frame, tmux-mirror and
 #                            tmux/tmux-frame.conf as ~/.tmux-frame.conf
-# Needs jq, bash 5, tmux and cargo 1.92 for both roles, and fzf 0.74, curl
-# and perl for the workstation. Changes nothing while one is missing, or while
+# Needs jq, bash 5, tmux, cargo 1.92 and curl (which the xclip stand-in runs)
+# for both roles, and fzf 0.74 and perl for the workstation. Changes nothing while one is missing, or while
 # a target holds anything but its link into this checkout.
 # HOME chooses where things land.
 # Written for bash 3.2, macOS's own, so that it can name bash 5 as missing.
@@ -26,14 +26,14 @@ targets=() sources=()
 link() { targets+=("$1"); sources+=("$2"); }
 # a host's part, then what the workstation adds for the frame
 scripts=(claude-sessions claude-session-state claude-statusline claude-tmux-status claude-sidebar)
-needs=(jq bash:5.0 tmux cargo:1.92)
+needs=(jq bash:5.0 tmux cargo:1.92 curl)
 (( $# == 1 )) || { usage >&2; exit 2; }
 case $1 in
   --help) usage; exit 0 ;;
   host) ;;
   workstation)
     scripts+=(ssh-tmux ssh-tmux-clipboard tmux-frame tmux-mirror)
-    needs+=(fzf:0.74 curl perl)
+    needs+=(fzf:0.74 perl)
     link "$HOME/.tmux-frame.conf" "$repo/tmux/tmux-frame.conf" ;;
   *) usage >&2; exit 2 ;;
 esac

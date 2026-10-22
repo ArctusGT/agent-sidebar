@@ -135,7 +135,9 @@ stand-in exits 1 as a missing `xclip` does, so Claude Code goes on to
 calls Claude Code makes; text paste never touches the host's clipboard.
 
 The listener reads the clipboard with `pngpaste -` where installed, else
-`osascript` (macOS). The host needs `curl`. sshd does not remove the socket of
+`osascript` (macOS). `install.sh` requires `curl` on every host, which the
+stand-in runs, and the stand-in shadows a real `xclip` in `~/.local/bin`: every
+call but the two above fails. sshd does not remove the socket of
 a dropped connection unless `StreamLocalBindUnlink yes` is set, so `ssh-tmux`
 removes it over ssh before each connection and the sshd line is not needed.
 
