@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A screenshot on the Mac's clipboard pastes with Ctrl+V into Claude Code on a remote host reached through `ssh-tmux`, by a stand-in for `xclip` that the `host` install provides and that fetches the image back over `ssh-tmux`'s connection; text paste is unchanged
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** [standalone/002-install-by-host-role]
 
 **Current behavior:**
