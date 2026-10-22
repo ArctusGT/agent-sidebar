@@ -52,13 +52,13 @@ with no forwards.
 **Acceptance criteria:**
 - [x] On the Mac, a screenshot to the clipboard (Cmd+Ctrl+Shift+4), then
       Ctrl+V in Claude Code on remote-1 inside `ssh-tmux`, attaches the image
-- [ ] With text on the Mac's clipboard, Ctrl+V there still reports no image,
+- [x] With text on the Mac's clipboard, Ctrl+V there still reports no image,
       and Cmd+V still pastes the text
-- [ ] After `ssh-tmux` reconnects (its ssh killed and left to loop), image
+- [x] After `ssh-tmux` reconnects (its ssh killed and left to loop), image
       paste works again with nothing done by hand
 - [x] The stand-in answers `--help` with its header, per the kit's scripts
       rule, and exits 1 for any call but the two image calls
-- [ ] nvim on remote-1 still reports no clipboard tool in `:checkhealth
+- [x] nvim on remote-1 still reports no clipboard tool in `:checkhealth
       provider`
 - [x] On the Mac, Ctrl+V in Claude Code on linux-ws inside `ssh-tmux`
       attaches the image, as on remote-1
