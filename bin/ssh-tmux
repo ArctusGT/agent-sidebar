@@ -41,7 +41,7 @@ clip_pid=$!
 cleanup() {
   kill "$clip_pid" 2>/dev/null
   rm -rf "$clip_dir"
-  declare -F untag >/dev/null && untag
+  [[ -n $TMUX_PANE ]] && untag
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
