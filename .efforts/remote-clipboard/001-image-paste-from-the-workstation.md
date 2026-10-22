@@ -50,7 +50,7 @@ with no forwards.
 - Whichever of `curl --unix-socket` or `nc -U` the host has
 
 **Acceptance criteria:**
-- [ ] On the Mac, a screenshot to the clipboard (Cmd+Ctrl+Shift+4), then
+- [x] On the Mac, a screenshot to the clipboard (Cmd+Ctrl+Shift+4), then
       Ctrl+V in Claude Code on remote-1 inside `ssh-tmux`, attaches the image
 - [ ] With text on the Mac's clipboard, Ctrl+V there still reports no image,
       and Cmd+V still pastes the text
