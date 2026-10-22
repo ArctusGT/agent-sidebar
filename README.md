@@ -106,12 +106,13 @@ and `Cmd+arrow` as `Ctrl+Option+arrow`, since tmux has no `Cmd` modifier.
 **The hosts** come from `~/.config/claude-sidebar/hosts.toml` (under
 `$XDG_CONFIG_HOME` where it is set), a table per remote host in the order the
 sidebar lists them. `name` is the host's heading and the name of the tmux
-session relaying it, so it holds no `.` or `:`; `ssh` is its ssh destination.
-With no file the sidebar lists the workstation alone.
+session relaying it, so it holds no `.` or `:`; `ssh` is a `Host` alias from
+`~/.ssh/config`, which keeps the user and the real hostname, so this file names
+neither. With no file the sidebar lists the workstation alone.
 
     [[host]]
     name = "remote-1"
-    ssh = "ops@remote-1"
+    ssh = "remote-1"
 
 A second relay to the same host adds a second client to its tmux, and the
 sidebar's jumps can then move the wrong one. A relay the sidebar did not

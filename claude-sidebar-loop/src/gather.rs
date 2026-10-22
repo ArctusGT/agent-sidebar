@@ -297,14 +297,14 @@ mod tests {
     #[test]
     fn reads_each_host_table_of_the_hosts_file_in_order() {
         let remotes = parse_remotes(
-            "# the hosts\n[[host]]\nname = \"remote-1\"\nssh = \"ops@remote-1\"\n\n\
+            "# the hosts\n[[host]]\nname = \"remote-1\"\nssh = \"remote-1\"\n\n\
              [[host]]\n  ssh=\"lab-2\"  # the lab\n  name=\"lab\"\n",
         );
         let found: Vec<(&str, &str)> = remotes
             .iter()
             .map(|r| (r.name.as_str(), r.ssh_host.as_str()))
             .collect();
-        assert_eq!(found, [("remote-1", "ops@remote-1"), ("lab", "lab-2")]);
+        assert_eq!(found, [("remote-1", "remote-1"), ("lab", "lab-2")]);
     }
 
     /// a session object of id `id`, pane `pane` (JSON) and entrypoint `entry`

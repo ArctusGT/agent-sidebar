@@ -134,7 +134,7 @@ esac
     stub_ssh = """#!/bin/sh
 for a; do host=$prev; prev=$a; done
 case "$host" in
-  ops@mgmt) cat '%(r)s/mgmt.out' ;;
+  mgmt) cat '%(r)s/mgmt.out' ;;
   empty-host) cat '%(r)s/empty.out' ;;
   *) exit 255 ;;
 esac
@@ -144,7 +144,7 @@ esac
         open(p, "w").write(text)
         os.chmod(p, 0o755)
     open(os.path.join(root, "hosts.toml"), "w").write(
-        '[[host]]\nname = "mgmt"\nssh = "ops@mgmt"\n\n'
+        '[[host]]\nname = "mgmt"\nssh = "mgmt"\n\n'
         '[[host]]\nname = "lab"\nssh = "lab-host"\n\n'
         '[[host]]\nname = "empty"\nssh = "empty-host"\n')
     cache = os.path.join(root, "cache")
@@ -183,7 +183,7 @@ def run(binary, shown, width, warn, name):
 failures = 0
 n = 0
 try:
-    for shown_name, shown in (("local %2", "%2 "), ("mgmt relay", "%5 ops@mgmt")):
+    for shown_name, shown in (("local %2", "%2 "), ("mgmt relay", "%5 mgmt")):
         for width in (48, 78):
             for warn in (None, 30):
                 for attempt in range(2):

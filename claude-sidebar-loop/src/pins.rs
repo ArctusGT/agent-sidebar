@@ -56,9 +56,9 @@ mod tests {
 
     #[test]
     fn reads_pins_and_passes_over_lines_it_cannot() {
-        let pins = Pins::parse("3\t\t~/dotfiles\n7\tops@remote-1\t~\n12\t\t~/x\nnope\n4\t\n");
+        let pins = Pins::parse("3\t\t~/dotfiles\n7\tremote-1\t~\n12\t\t~/x\nnope\n4\t\n");
         assert_eq!(pins.number("", "~/dotfiles"), Some(3));
-        assert_eq!(pins.number("ops@remote-1", "~"), Some(7));
+        assert_eq!(pins.number("remote-1", "~"), Some(7));
         assert_eq!(pins.number("", "~"), None);
         assert!(pins.holds(7) && !pins.holds(12) && !pins.holds(4));
     }

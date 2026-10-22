@@ -827,14 +827,14 @@ mod tests {
     fn a_heading_carries_its_hosts_ssh_host_and_relay_session() {
         let host = Host {
             label: "remote-1".into(),
-            ssh_host: "ops@remote-1".into(),
+            ssh_host: "remote-1".into(),
             relay: "remote-1".into(),
             down: false,
             on_show: None,
             sessions: vec![],
         };
         let f: Vec<String> = header(&host).split('\t').map(String::from).collect();
-        assert_eq!(f[..7], ["ops@remote-1", "", "remote-1", "", "", "", ""]);
+        assert_eq!(f[..7], ["remote-1", "", "remote-1", "", "", "", ""]);
     }
 
     #[test]
