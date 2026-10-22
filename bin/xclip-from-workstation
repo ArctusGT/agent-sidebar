@@ -13,7 +13,7 @@ fetch() { curl -sf --max-time 5 --unix-socket "$sock" http://clipboard/ 2>/dev/n
 case $* in
   "-selection clipboard -t TARGETS -o")
     # bytes 2 to 4 of a PNG spell PNG; the first is not text
-    [[ $(fetch | head -c 4 | tail -c 3) == PNG ]] && echo image/png || exit 1 ;;
+    if [[ $(fetch | head -c 4 | tail -c 3) == PNG ]]; then echo image/png; else exit 1; fi ;;
   "-selection clipboard -t image/png -o") fetch || exit 1 ;;
   *) exit 1 ;;
 esac

@@ -41,7 +41,7 @@ clip_pid=$!
 cleanup() {
   kill "$clip_pid" 2>/dev/null
   rm -rf "$clip_dir"
-  [[ -n $TMUX_PANE ]] && untag
+  if [[ -n $TMUX_PANE ]]; then untag; fi
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
@@ -67,7 +67,9 @@ while :; do
   if (( status != 255 )); then
     # a listener that died or a host that gave no path leaves the connection
     # without a forward, and Ctrl+V as it was
-    [[ -n $sock ]] && kill -0 "$clip_pid" 2>/dev/null && forward=(-R "$sock:$clip_dir/sock")
+    if [[ -n $sock ]] && kill -0 "$clip_pid" 2>/dev/null; then
+      forward=(-R "$sock:$clip_dir/sock")
+    fi
     ssh -t "${ssh_opts[@]}" "${forward[@]}" "$host" "$remote"
     status=$?
   fi
