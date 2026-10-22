@@ -9,6 +9,11 @@
 # ctrl+left/right to the remote and marks the window on a remote bell, and
 # hides the local session's bar while it runs, so the remote's bar is the one
 # on screen; both are undone on exit.
+# Runs `ssh-tmux-clipboard` for as long as it runs and forwards its socket to
+# the host's ~/.cache/ssh-tmux/clipboard.sock on each connection, which the
+# host's `xclip` stand-in reads, so that Ctrl+V in Claude Code there pastes an
+# image from this workstation's clipboard. The socket is removed on the host
+# first, as sshd leaves a dead connection's in place and then refuses to bind.
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 host=$1
 [[ -n $host ]] || { echo "usage: ssh-tmux HOST" >&2; exit 2; }
@@ -22,6 +27,25 @@ remote='PATH=$HOME/.local/bin:$PATH
 last=$(tmux list-sessions -F "#{session_last_attached} #{session_name}" 2>/dev/null | sort -rn | head -1 | cut -d" " -f2-)
 tmux -u new -AD -s "${last:-main}" \; set -gF @relay_client "#{client_name}"'
 
+# the host's socket path, printed after removing a stale one; the same
+# path is in xclip-from-workstation
+prepare='dir=$HOME/.cache/ssh-tmux
+mkdir -p -m 700 "$dir" && rm -f "$dir/clipboard.sock" && echo "$dir/clipboard.sock"'
+ssh_opts=(-o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=10)
+
+# the clipboard listener: its socket sits in a directory of its own, as
+# unix socket paths are short and a directory made by mktemp is private
+clip_dir=$(mktemp -d)
+"${BASH_SOURCE[0]%/*}/ssh-tmux-clipboard" "$clip_dir/sock" 2>/dev/null &
+clip_pid=$!
+cleanup() {
+  kill "$clip_pid" 2>/dev/null
+  rm -rf "$clip_dir"
+  declare -F untag >/dev/null && untag
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
 # tag the local window so a bell from the remote marks it (see alert-bell hook)
 # and window keys pass through to it, and hide the local session's bar so the
 # remote's, with the remote's windows, is the only one on screen
@@ -34,14 +58,20 @@ if [[ -n $TMUX_PANE ]]; then
     tmux set -wu -t "$TMUX_PANE" @ssh_tmux 2>/dev/null
     tmux set -u -t "$session" status 2>/dev/null
   }
-  trap untag EXIT
-  trap 'untag; trap - EXIT; exit 1' HUP INT TERM
 fi
 
 while :; do
-  ssh -t -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=10 \
-    "$host" "$remote"
-  (( $? == 255 )) || break # 255 = connection error; anything else was deliberate
+  forward=()
+  sock=$(ssh "${ssh_opts[@]}" "$host" "$prepare" </dev/null)
+  status=$?
+  if (( status != 255 )); then
+    # a listener that died or a host that gave no path leaves the connection
+    # without a forward, and Ctrl+V as it was
+    [[ -n $sock ]] && kill -0 "$clip_pid" 2>/dev/null && forward=(-R "$sock:$clip_dir/sock")
+    ssh -t "${ssh_opts[@]}" "${forward[@]}" "$host" "$remote"
+    status=$?
+  fi
+  (( status == 255 )) || break # 255 = connection error; anything else was deliberate
   # undo mouse reporting, alt screen and hidden cursor left by the remote tmux
   # and stop if that fails: the window was closed, and its terminal is gone
   printf '\e[?1000l\e[?1002l\e[?1003l\e[?1006l\e[?1049l\e[?25h' 2>/dev/null || break

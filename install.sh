@@ -6,10 +6,12 @@
 #   install.sh host          a remote whose sessions a workstation's sidebar
 #                            lists and opens: claude-sessions,
 #                            claude-session-state, claude-statusline,
-#                            claude-tmux-status, claude-sidebar and the loop
-#   install.sh workstation   the host's part, plus ssh-tmux, tmux-frame,
-#                            tmux-mirror and tmux/tmux-frame.conf as
-#                            ~/.tmux-frame.conf
+#                            claude-tmux-status, claude-sidebar and the loop,
+#                            and ~/.local/bin/xclip, a stand-in answering
+#                            Claude Code's image paste from the workstation
+#   install.sh workstation   the host's part, plus ssh-tmux,
+#                            ssh-tmux-clipboard, tmux-frame, tmux-mirror and
+#                            tmux/tmux-frame.conf as ~/.tmux-frame.conf
 # Needs jq, bash 5, tmux and cargo 1.92 for both roles, and fzf 0.74, curl
 # and perl for the workstation. Changes nothing while one is missing, or while
 # a target holds anything but its link into this checkout.
@@ -30,13 +32,14 @@ case $1 in
   --help) usage; exit 0 ;;
   host) ;;
   workstation)
-    scripts+=(ssh-tmux tmux-frame tmux-mirror)
+    scripts+=(ssh-tmux ssh-tmux-clipboard tmux-frame tmux-mirror)
     needs+=(fzf:0.74 curl perl)
     link "$HOME/.tmux-frame.conf" "$repo/tmux/tmux-frame.conf" ;;
   *) usage >&2; exit 2 ;;
 esac
 role=$1
 for name in "${scripts[@]}"; do link "$bin/$name" "$repo/bin/$name"; done
+link "$bin/xclip" "$repo/bin/xclip-from-workstation"
 
 version_of() { # $1 a command; the first major.minor its --version prints
   "$1" --version 2>/dev/null | awk 'match($0, /[0-9]+\.[0-9]+/) {print substr($0, RSTART, RLENGTH); exit}'

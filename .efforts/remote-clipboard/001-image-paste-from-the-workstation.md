@@ -25,7 +25,9 @@ with no forwards.
   when the workstation holds an image, and `-selection clipboard -t
   image/png -o` writes its PNG bytes; otherwise, and for any other
   arguments, it exits 1 with no output, as a missing `xclip` does today.
-  The `workstation` install does not provide it
+  The `workstation` install provides it too, as a workstation is also a
+  host another workstation reaches (the Mac reaching linux-ws). With no
+  socket it exits 1, so Claude Code there falls through to `wl-paste`
 - It fetches the image through a unix socket on the host that `ssh-tmux`
   forwards back to the workstation; a missing or dead socket is a quiet
   exit 1
@@ -54,12 +56,14 @@ with no forwards.
       and Cmd+V still pastes the text
 - [ ] After `ssh-tmux` reconnects (its ssh killed and left to loop), image
       paste works again with nothing done by hand
-- [ ] The stand-in answers `--help` with its header, per the kit's scripts
+- [x] The stand-in answers `--help` with its header, per the kit's scripts
       rule, and exits 1 for any call but the two image calls
 - [ ] nvim on remote-1 still reports no clipboard tool in `:checkhealth
       provider`
-- [ ] Neither the Mac nor the Omarchy workstation has the stand-in after a
-      `workstation` install
+- [ ] On the Mac, Ctrl+V in Claude Code on linux-ws inside `ssh-tmux`
+      attaches the image, as on remote-1
+- [ ] On linux-ws with no relay from the Mac connected, Ctrl+V in a local
+      Claude Code still pastes a `Print` screenshot through `wl-paste`
 
 **Out of scope:**
 - Copying images from a remote host to the workstation

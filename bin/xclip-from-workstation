@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# xclip-from-workstation: installed as `xclip`, a stand-in that answers the two
+# calls Claude Code's Ctrl+V makes on Linux, from the image on the clipboard of
+# the workstation whose `ssh-tmux` relay this host is reached through:
+#   xclip -selection clipboard -t TARGETS -o     prints image/png when it holds one
+#   xclip -selection clipboard -t image/png -o   writes its PNG bytes
+# Any other call, no relay, or no image: exits 1 with no output, as a host
+# without xclip does. Reads ~/.cache/ssh-tmux/clipboard.sock, the socket
+# `ssh-tmux` forwards back to the workstation; needs curl. Changes nothing.
+[[ $1 == --help && $# == 1 ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
+sock=$HOME/.cache/ssh-tmux/clipboard.sock
+fetch() { curl -sf --max-time 5 --unix-socket "$sock" http://clipboard/ 2>/dev/null; }
+case $* in
+  "-selection clipboard -t TARGETS -o")
+    # bytes 2 to 4 of a PNG spell PNG; the first is not text
+    [[ $(fetch | head -c 4 | tail -c 3) == PNG ]] && echo image/png || exit 1 ;;
+  "-selection clipboard -t image/png -o") fetch || exit 1 ;;
+  *) exit 1 ;;
+esac

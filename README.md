@@ -55,7 +55,9 @@ rebuild it. `host` installs what the workstation runs there:
 `claude-statusline`, `claude-tmux-status`), and `claude-sidebar` with the
 binary, which the workstation runs there as `claude-sidebar attach` to open a
 background session, `claude-sidebar repos` to list the host's git repos and
-`claude-sidebar start` to start a new session in one of them or in `~`.
+`claude-sidebar start` to start a new session in one of them or in `~`, and
+`xclip`, a stand-in for Claude Code's image paste (below). `workstation` adds
+`ssh-tmux-clipboard`, which `ssh-tmux` runs.
 
 `install.sh` names any prerequisite that is missing (`--help` lists them per
 role), or a target already holding a file or a link elsewhere, and then
@@ -118,6 +120,24 @@ A second relay to the same host adds a second client to its tmux, and the
 sidebar's jumps can then move the wrong one. A relay the sidebar did not
 open, such as a sesh entry running `ssh-tmux`, is used where its `ssh-tmux`
 destination is the host's `ssh`.
+
+## Pasting an image into a remote Claude Code
+
+Ctrl+V in Claude Code on Linux looks for an image with `xclip` or `wl-paste`,
+which a remote host without a display lacks. Inside an `ssh-tmux` relay the
+host's `xclip` (`bin/xclip-from-workstation`) answers instead, with the image on
+the workstation's clipboard: `ssh-tmux` runs `ssh-tmux-clipboard`, which serves
+that image as PNG on a unix socket, and forwards the socket to the host's
+`~/.cache/ssh-tmux/clipboard.sock` on each connection, which a reconnect
+rebinds. Where the clipboard holds no image, or no relay is connected, the
+stand-in exits 1 as a missing `xclip` does, so Claude Code goes on to
+`wl-paste`, and a plain `ssh` to the host is unchanged. It answers only the two
+calls Claude Code makes; text paste never touches the host's clipboard.
+
+The listener reads the clipboard with `pngpaste -` where installed, else
+`osascript` (macOS). The host needs `curl`. sshd does not remove the socket of
+a dropped connection unless `StreamLocalBindUnlink yes` is set, so `ssh-tmux`
+removes it over ssh before each connection and the sshd line is not needed.
 
 ## The sidebar
 
