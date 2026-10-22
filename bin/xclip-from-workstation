@@ -9,10 +9,12 @@
 # `ssh-tmux` forwards back to the workstation; needs curl. Changes nothing.
 [[ $1 == --help && $# == 1 ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 sock=$HOME/.cache/ssh-tmux/clipboard.sock
+# -f turns the listener's 404, no image on the clipboard, into a failure
 fetch() { curl -sf --max-time 5 --unix-socket "$sock" http://clipboard/ 2>/dev/null; }
 case $* in
   "-selection clipboard -t TARGETS -o")
-    # bytes 2 to 4 of a PNG spell PNG; the first is not text
+    # bytes 2 to 4 of the PNG signature spell PNG; byte 1 is 0x89, not text,
+    # so the check skips it
     if [[ $(fetch | head -c 4 | tail -c 3) == PNG ]]; then echo image/png; else exit 1; fi ;;
   "-selection clipboard -t image/png -o") fetch || exit 1 ;;
   *) exit 1 ;;

@@ -128,8 +128,8 @@ which a remote host without a display lacks. Inside an `ssh-tmux` relay the
 host's `xclip` (`bin/xclip-from-workstation`) answers instead, with the image on
 the workstation's clipboard: `ssh-tmux` runs `ssh-tmux-clipboard`, which serves
 that image as PNG on a unix socket, and forwards the socket to the host's
-`~/.cache/ssh-tmux/clipboard.sock` on each connection, which a reconnect
-rebinds. Where the clipboard holds no image, or no relay is connected, the
+`~/.cache/ssh-tmux/clipboard.sock` on each connection, so a reconnect binds it
+again. Where the clipboard holds no image, or no relay is connected, the
 stand-in exits 1 as a missing `xclip` does, so Claude Code goes on to
 `wl-paste`, and a plain `ssh` to the host is unchanged. It answers only the two
 calls Claude Code makes; text paste never touches the host's clipboard.

@@ -27,14 +27,15 @@ remote='PATH=$HOME/.local/bin:$PATH
 last=$(tmux list-sessions -F "#{session_last_attached} #{session_name}" 2>/dev/null | sort -rn | head -1 | cut -d" " -f2-)
 tmux -u new -AD -s "${last:-main}" \; set -gF @relay_client "#{client_name}"'
 
-# the host's socket path, printed after removing a stale one; the same
-# path is in xclip-from-workstation
+# run on the host before each connection: removes a stale socket and prints
+# the path the forward binds to. xclip-from-workstation reads the same path.
 prepare='dir=$HOME/.cache/ssh-tmux
 mkdir -p -m 700 "$dir" && rm -f "$dir/clipboard.sock" && echo "$dir/clipboard.sock"'
 ssh_opts=(-o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=10)
 
 # the clipboard listener: its socket sits in a directory of its own, as
-# unix socket paths are short and a directory made by mktemp is private
+# unix socket paths are short and a directory made by mktemp is private.
+# It is found beside this script, which install.sh links next to ssh-tmux.
 clip_dir=$(mktemp -d)
 "${BASH_SOURCE[0]%/*}/ssh-tmux-clipboard" "$clip_dir/sock" 2>/dev/null &
 clip_pid=$!
@@ -43,6 +44,7 @@ cleanup() {
   rm -rf "$clip_dir"
   if [[ -n $TMUX_PANE ]]; then untag; fi
 }
+# the EXIT trap does the undoing; signals only need to exit to reach it
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
@@ -62,13 +64,14 @@ fi
 
 while :; do
   forward=()
-  sock=$(ssh "${ssh_opts[@]}" "$host" "$prepare" </dev/null)
+  # </dev/null keeps ssh from reading the loop's terminal
+  host_sock=$(ssh "${ssh_opts[@]}" "$host" "$prepare" </dev/null)
   status=$?
   if (( status != 255 )); then
     # a listener that died or a host that gave no path leaves the connection
     # without a forward, and Ctrl+V as it was
-    if [[ -n $sock ]] && kill -0 "$clip_pid" 2>/dev/null; then
-      forward=(-R "$sock:$clip_dir/sock")
+    if [[ -n $host_sock ]] && kill -0 "$clip_pid" 2>/dev/null; then
+      forward=(-R "$host_sock:$clip_dir/sock")
     fi
     ssh -t "${ssh_opts[@]}" "${forward[@]}" "$host" "$remote"
     status=$?

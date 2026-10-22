@@ -46,15 +46,19 @@ sub clipboard_png {
     return $png =~ /\A\x89PNG\r\n\x1a\n/ ? $png : '';
 }
 
+# a client that hangs up before its reply must not end the listener
 $SIG{PIPE} = 'IGNORE';
+# a socket left by a killed listener would refuse the bind
 unlink $path;
 my $server = IO::Socket::UNIX->new(Local => $path, Listen => 5) or die "ssh-tmux-clipboard: $path: $!\n";
+# $server is undef when the bind failed, so another listener's socket is left alone
 END { unlink $path if $server }
 
 while (my $client = $server->accept) {
-    # the request is read to its blank line and otherwise ignored
-    my ($seen, $wait) = ('', IO::Select->new($client));
-    while ($seen !~ /\r?\n\r?\n/ && $wait->can_read(2) && sysread($client, my $chunk, 4096)) {
+    # the request is read to its blank line and otherwise ignored; a client
+    # silent for 2 seconds is answered without the rest of it
+    my ($seen, $readable) = ('', IO::Select->new($client));
+    while ($seen !~ /\r?\n\r?\n/ && $readable->can_read(2) && sysread($client, my $chunk, 4096)) {
         $seen .= $chunk;
     }
     my $png = clipboard_png();
