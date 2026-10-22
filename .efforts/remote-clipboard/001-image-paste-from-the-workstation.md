@@ -62,7 +62,7 @@ with no forwards.
       provider`
 - [x] On the Mac, Ctrl+V in Claude Code on linux-ws inside `ssh-tmux`
       attaches the image, as on remote-1
-- [ ] On linux-ws with no relay from the Mac connected, Ctrl+V in a local
+- [x] On linux-ws with no relay from the Mac connected, Ctrl+V in a local
       Claude Code still pastes a `Print` screenshot through `wl-paste`
 
 **Out of scope:**
