@@ -35,7 +35,7 @@ shopt -s nullglob extglob
 # frame: its id, its @claude_attach tag, whether it runs Claude Code, whether
 # its window carries @claude_wait (unseen news), and its title with Claude
 # Code's status glyph (idle ✳, working ◐ ◑) taken off
-panes=$(env -u TMUX -u TMUX_PANE tmux list-panes -a \
+panes=$(env -u TMUX -u TMUX_PANE tmux -u list-panes -a \
   -F '#{pane_id}	#{@claude_attach}	#{pane_current_command}	#{@claude_wait}	#{pane_title}' 2>/dev/null |
   jq -Rn '[inputs | split("\t") | {id: .[0], tag: .[1], runs_claude: (.[2] == "claude"),
            waiting: ((.[3] // "") != ""),

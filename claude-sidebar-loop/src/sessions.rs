@@ -153,6 +153,7 @@ fn panes() -> Vec<Pane> {
     let listed = gather::output(
         Command::new("tmux")
             .args([
+                "-u",
                 "list-panes",
                 "-a",
                 "-F",
