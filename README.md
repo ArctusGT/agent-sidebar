@@ -94,8 +94,6 @@ configuration (dotfiles, for the Maintainer's hosts).
   carrying `@ssh_tmux`, where a remote Claude rang
 - `Cmd+Left`, `Cmd+Up` and `Cmd+Down` (sent as `C-M-arrow`) at a window's edge
   running `claude-sidebar edge SIDE #{client_tty} #{pane_id} #{@ssh_tmux}`
-- `M-Shift-1` … `M-Shift-9` running `claude-sidebar pin-shown N`, under both
-  `M-!`-style and `M-S-1`-style names
 - `M-MouseDrag1Pane` keeping the drag's start pane in its window's
   `@drag_src`, which `tmux-mirror drop` takes for the mirror float; on a
   remote host's tmux too, to mirror its panes
@@ -158,9 +156,11 @@ These are the default keys, and the file below rebinds the ones it names.
 | `Cmd+Right` in the sidebar | as `Enter` |
 | `Cmd+Down` in a window's lowest pane, `Cmd+Up` in its top one | show the next or previous numbered entry down the list, across hosts; nothing past either end, or from a window with no numbered entry |
 
-`M-` is Option. The keys the usual tmux holds (`M-Shift-N`, and the edge keys
-at a window's edge) are its own, wired in as above. The rest are the frame's
-and the sidebar's, and the keybindings file can change them.
+`M-` is Option. The keys the usual tmux holds (the edge keys at a window's
+edge) are its own, wired in as above. The rest are the frame's and the
+sidebar's, and the keybindings file can change them. `M-Shift-N` is the
+frame's too, bound under each name a terminal gives it: `M-!`, `M-S-1` and
+`M-S-!` for `1`, and likewise for 2 to 9.
 
 ### The keybindings file
 
@@ -178,12 +178,17 @@ changes, and with no file every key is the default. A key moved off `M-1` is
 left unbound in the frame, so the usual tmux in the right pane receives it. A
 key is spelt as the program that binds it spells it: tmux's (`M-s`,
 `C-M-Up`) for the frame's actions, fzf's (`alt-p`, `ctrl-j`) for the
-sidebar's, where an action with several keys takes them comma separated.
+sidebar's, where an action with several keys takes them comma separated, as
+a frame action does (`pin-1 M-z,M-S-z`). `#` starts a comment wherever it
+stands in a line, so the file cannot name a key with one, `M-#` and `M-S-#`
+among them; they are `pin-3`'s defaults, and leaving it out of the file keeps
+them.
 
 | action | default | does |
 |---|---|---|
 | `sidebar-toggle` | `M-s` | frame: move into the sidebar, and back out |
 | `jump-1` … `jump-9` | `M-1` … `M-9` | frame: show the entry numbered 1 to 9 |
+| `pin-1` … `pin-9` | `M-!`, `M-S-1`, `M-S-!` … `M-(`, `M-S-9`, `M-S-(` | frame: pin the repo in the right pane to that number, as `claude-sidebar pin-shown N` |
 | `cursor-up` | `C-M-Up` | frame: in the sidebar, move its cursor up; elsewhere the key passes on |
 | `cursor-down` | `C-M-Down` | frame: in the sidebar, move its cursor down; elsewhere the key passes on |
 | `cursor-enter` | `C-M-Right` | frame: in the sidebar, as `jump`; elsewhere the key passes on |

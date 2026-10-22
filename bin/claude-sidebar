@@ -256,8 +256,10 @@ open_in() { # $1 tmux session, then new-window's arguments
 # every action the keybindings file can name: its consumer (`frame` for the
 # frame's tmux, `fzf` for the sidebar's), its default key, and its command, all
 # tab-separated. A frame command is tmux's own syntax, as `bind -n KEY` takes
-# it; an fzf command is an fzf action. @KEY@ is the key bound, which a frame
-# command that passes the key on needs, and @SELF@ this script. A new action is
+# it; an fzf command is an fzf action. A key column may list several keys,
+# comma separated, for either consumer. @KEY@ is the key bound, which a frame
+# command that passes the key on needs (each of several in turn), and @SELF@
+# this script. A new action is
 # a row here and nothing else; a row short of a field is refused whole
 key_actions=$(cat <<'TABLE'
 sidebar-toggle	frame	M-s	if -F '#{@claude_sidebar}' 'select-pane -t "{right}"' 'select-pane -t "{left}"'
@@ -270,6 +272,15 @@ jump-6	frame	M-6	run-shell -b '~/.local/bin/claude-sidebar pick 6'
 jump-7	frame	M-7	run-shell -b '~/.local/bin/claude-sidebar pick 7'
 jump-8	frame	M-8	run-shell -b '~/.local/bin/claude-sidebar pick 8'
 jump-9	frame	M-9	run-shell -b '~/.local/bin/claude-sidebar pick 9'
+pin-1	frame	M-!,M-S-1,M-S-!	run-shell -b '~/.local/bin/claude-sidebar pin-shown 1'
+pin-2	frame	M-@,M-S-2,M-S-@	run-shell -b '~/.local/bin/claude-sidebar pin-shown 2'
+pin-3	frame	M-#,M-S-3,M-S-#	run-shell -b '~/.local/bin/claude-sidebar pin-shown 3'
+pin-4	frame	M-$,M-S-4,M-S-$	run-shell -b '~/.local/bin/claude-sidebar pin-shown 4'
+pin-5	frame	M-%,M-S-5,M-S-%	run-shell -b '~/.local/bin/claude-sidebar pin-shown 5'
+pin-6	frame	M-^,M-S-6,M-S-^	run-shell -b '~/.local/bin/claude-sidebar pin-shown 6'
+pin-7	frame	M-&,M-S-7,M-S-&	run-shell -b '~/.local/bin/claude-sidebar pin-shown 7'
+pin-8	frame	M-*,M-S-8,M-S-*	run-shell -b '~/.local/bin/claude-sidebar pin-shown 8'
+pin-9	frame	M-(,M-S-9,M-S-(	run-shell -b '~/.local/bin/claude-sidebar pin-shown 9'
 cursor-up	frame	C-M-Up	if -F '#{@claude_sidebar}' 'send-keys Up' 'send-keys @KEY@'
 cursor-down	frame	C-M-Down	if -F '#{@claude_sidebar}' 'send-keys Down' 'send-keys @KEY@'
 cursor-enter	frame	C-M-Right	if -F '#{@claude_sidebar}' 'send-keys Enter' 'send-keys @KEY@'
@@ -303,6 +314,14 @@ keys_table() {
     END { exit bad }' <<<"$key_actions"
 }
 
+# the keys of the comma separated list $1, one per line. A key may be `*` or `(`,
+# which a word split would glob, so no unquoted expansion reads a list
+key_list() { # $1 keys
+  local keys
+  IFS=, read -ra keys <<<"$1"
+  printf '%s\n' "${keys[@]}"
+}
+
 # whether $2 is a key of consumer $1's: a bind in a table of its own on the
 # frame's tmux (`list-keys KEY` refuses an unbound key from tmux 3.8), `--bind`
 # of fzf, each of which names a bad key; no key of any other consumer. Not an
@@ -329,11 +348,7 @@ key_valid() { # $1 consumer, $2 key
 keys_ok() { # $1 line, $2 consumer, $3 keys, $4 name of the map of taken keys
   local -n claimed=$4
   local sub
-  if [[ $2 == frame && $3 == *,* ]]; then
-    keys_log "$1" "a frame action takes one key; several, comma separated, are fzf's"
-    return 1
-  fi
-  for sub in ${3//,/ }; do
+  while IFS= read -r sub; do
     if ! key_valid "$2" "$sub"; then
       keys_log "$1" "\"$sub\" is not a key"
       return 1
@@ -341,7 +356,7 @@ keys_ok() { # $1 line, $2 consumer, $3 keys, $4 name of the map of taken keys
       keys_log "$1" "\"$sub\" is already ${claimed[$sub]%:*}'s, on line ${claimed[$sub]#*:}"
       return 1
     fi
-  done
+  done < <(key_list "$3")
 }
 
 # the lines of the keybindings file that bind consumer $1's actions, as
@@ -369,7 +384,7 @@ keys_from_file() { # $1 frame|fzf
       keys_log $n "$action is given twice, first on line ${given[$action]}"
     elif keys_ok $n "$consumer" "$key" taken; then
       given[$action]=$n
-      for sub in ${key//,/ }; do taken[$sub]=$action:$n; done
+      while IFS= read -r sub; do taken[$sub]=$action:$n; done < <(key_list "$key")
       printf '%s\t%s\t%s\n' "$action" "$key" "$n"
     fi
   done <"$keys_file"
@@ -386,7 +401,7 @@ keys_emit() { # $1 frame|fzf, $2 the file's lines
   while IFS=$'\t' read -r action key line; do
     [[ -n $action ]] || continue
     want_key[$action]=$key want_line[$action]=$line
-    for sub in ${key//,/ }; do taken_by[$sub]=$line; done
+    while IFS= read -r sub; do taken_by[$sub]=$line; done < <(key_list "$key")
   done <<<"$file_lines"
   while IFS=$'\t' read -r action row_consumer key command; do
     [[ $row_consumer == "$consumer" ]] || continue
@@ -395,13 +410,13 @@ keys_emit() { # $1 frame|fzf, $2 the file's lines
       continue
     fi
     free_keys=()
-    for sub in ${key//,/ }; do
+    while IFS= read -r sub; do
       if [[ -n ${taken_by[$sub]} ]]; then
         keys_log "${taken_by[$sub]}" "\"$sub\" is $action's default, which this line takes"
       else
         free_keys+=("$sub")
       fi
-    done
+    done < <(key_list "$key")
     [[ ${#free_keys[@]} -eq 0 ]] || printf '%s\t%s\tdefault\t%s\n' "$action" "$(IFS=,; echo "${free_keys[*]}")" "$command"
   done < <(keys_table)
 }
@@ -415,17 +430,21 @@ keys_resolve() { # $1 frame|fzf
 
 # bind the frame's keys in the tmux this runs under, after unbinding those a
 # previous run bound, which the server's @frame_keys lists; sets it last. Each
-# is a `bind -n` line read by `source-file -`, so one that tmux refuses is
-# logged and the others bind
+# key of an action is a `bind -n` line read by `source-file -`, the key in
+# single quotes, which keep `#`, `$` and `;` from meaning anything to tmux; one
+# that tmux refuses is logged and the others bind
 keys_frame() {
-  local action key line command bound=() old
-  for old in $(tmux show -gqv @frame_keys); do tmux unbind -n "$old"; done
-  while IFS=$'\t' read -r action key line command; do
-    if echo "bind -n $key ${command//@KEY@/$key}" | tmux source-file - >/dev/null 2>&1; then
-      bound+=("$key")
-    else
-      keys_log "$line" "$action did not bind to \"$key\""
-    fi
+  local action keys line command sub bound=() old olds
+  IFS=' ' read -ra olds <<<"$(tmux show -gqv @frame_keys)"
+  for old in "${olds[@]}"; do tmux unbind -n "$old"; done
+  while IFS=$'\t' read -r action keys line command; do
+    while IFS= read -r sub; do
+      if echo "bind -n '$sub' ${command//@KEY@/$sub}" | tmux source-file - >/dev/null 2>&1; then
+        bound+=("$sub")
+      else
+        keys_log "$line" "$action did not bind to \"$sub\""
+      fi
+    done < <(key_list "$keys")
   done < <(keys_resolve frame)
   tmux set -g @frame_keys "${bound[*]}"
 }
