@@ -63,7 +63,8 @@ with no forwards.
 - [x] On the Mac, Ctrl+V in Claude Code on linux-ws inside `ssh-tmux`
       attaches the image, as on remote-1
 - [x] On linux-ws with no relay from the Mac connected, Ctrl+V in a local
-      Claude Code still pastes a `Print` screenshot through `wl-paste`
+      Claude Code, in a fresh Ghostty and in the frame, still pastes a
+      `Print` screenshot through `wl-paste`
 
 **Out of scope:**
 - Copying images from a remote host to the workstation
