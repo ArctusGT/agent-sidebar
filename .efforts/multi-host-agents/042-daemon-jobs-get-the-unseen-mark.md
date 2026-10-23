@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** A session run by a `claude daemon` and shown in a pane through `claude attach` gets `@claude_wait` set on that pane's window when its turn ends or it asks something unwatched, so the sidebar's `●` shows for it as for a session started in its pane
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:**
 
 **Current behavior:**
@@ -44,9 +44,11 @@ the window's `@claude_wait` stayed unset.
 - [x] `wait` without `$TMUX_PANE` for a session no pane shows sets nothing
       and still rings the relay
 - [x] e2e.sh's existing `@claude_wait` cases pass unchanged
-- [ ] The Maintainer sees the `●` on a remote-1 daemon job's entry in
+- [x] The Maintainer sees the `●` on a remote-1 daemon job's entry in
       ArcM5's sidebar after it ends a turn unwatched, and sees it clear on
-      jumping to it
+      jumping to it. Only while the relay is on another of remote-1's
+      sessions: the one it sits on counts as looked at, and a daemon job has
+      no `$SSH_CONNECTION` to say otherwise, so nothing marks it
 
 **Out of scope:**
 - The bells and status bar markers (multi-host-agents/041)
@@ -65,3 +67,8 @@ the window's `@claude_wait` stayed unset.
   query would avoid the scan
 - nothing checks that `claude-sessions` and the binary's `sessions` pick the
   same pane for a daemon job
+- the session the relay sits on is never marked, daemon job or not: the
+  looking test counts any attached client, and only `$SSH_CONNECTION`
+  excuses an ssh one, which a daemon job lacks and which only ever rang
+  the bell. Proposed for 041: count a session as looked at only when a
+  client other than `@relay_client` is attached
