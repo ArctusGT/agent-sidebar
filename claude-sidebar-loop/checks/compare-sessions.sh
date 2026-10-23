@@ -12,7 +12,7 @@
 # pane tagged with no live session, an untagged Claude pane titled with a
 # session's name, a desktop app session, context percentages written 1e2,
 # 42.50 and 0.1e1, a state file with an unknown field, and a non-JSON state
-# file. Runs every case twice: with the records, and with no records (pids
+# file. Its panes are in an active window or not (`active`). Runs every case twice: with the records, and with no records (pids
 # from the state files: live, dead, none). The panes are a file read through a
 # stub tmux first on PATH, so they cannot change between runs. Works in a
 # temporary directory, which it removes; changes nothing else, and kills only

@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** A repo's numbered entry stays on the session last used in it, read from the active window of its tmux session, rather than falling back to state-file order the moment the frame shows something else
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
@@ -52,3 +52,11 @@ a remote-1 session put `agent-sidebar:2` on top.
 - How sessions group into repos, and the order of the groups
 - Entry numbers and pins
 - Which window a jump selects
+
+**Left for the Maintainer (named by the reviews, past this slice):**
+- The pane format is a tab-separated line read by position in
+  `bin/claude-sessions`, `Pane::parse` and `checks/compare-sessions.sh`, so
+  each new field shifts the title's index in all three. Naming the fields or
+  sharing one serialization is a cross-cutting change.
+- The placement rank in `listed` is the integers 0 to 3; a named, ordered
+  enum would say what they are.
