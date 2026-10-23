@@ -76,6 +76,8 @@ struct Pane {
     runs_claude: bool,
     /// its window carries @claude_wait: news nobody has looked at
     waiting: bool,
+    /// its window is the active one of its tmux session
+    active: bool,
     /// with Claude Code's status glyph taken off
     title: Value,
 }
@@ -105,6 +107,8 @@ pub fn read(sources: &Sources) -> Vec<Value> {
             );
             // the window of its pane carries @claude_wait
             session.set("unseen", Value::Bool(pane.is_some_and(|p| p.waiting)));
+            // and is the active one of its tmux session
+            session.set("active", Value::Bool(pane.is_some_and(|p| p.active)));
             session
         })
         .collect()
@@ -157,7 +161,7 @@ fn panes() -> Vec<Pane> {
                 "list-panes",
                 "-a",
                 "-F",
-                "#{pane_id}\t#{@claude_attach}\t#{pane_current_command}\t#{@claude_wait}\t#{pane_title}",
+                "#{pane_id}\t#{@claude_attach}\t#{pane_current_command}\t#{@claude_wait}\t#{window_active}\t#{pane_title}",
             ])
             .env_remove("TMUX")
             .env_remove("TMUX_PANE"),
@@ -171,7 +175,7 @@ impl Pane {
     fn parse(line: &str) -> Pane {
         let fields: Vec<&str> = line.split('\t').collect();
         let title = fields
-            .get(4..)
+            .get(5..)
             .map(|rest| rest.join("\t"))
             .unwrap_or_default();
         let title = ["✳ ", "◐ ", "◑ "]
@@ -186,6 +190,7 @@ impl Pane {
                 .map_or(Value::Null, |t| Value::String(t.to_string())),
             runs_claude: fields.get(2) == Some(&"claude"),
             waiting: fields.get(3).is_some_and(|wait| !wait.is_empty()),
+            active: fields.get(4) == Some(&"1"),
             title: Value::String(title),
         }
     }

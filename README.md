@@ -252,7 +252,9 @@ the host. Outside the frame the edges do nothing.
 Each host's sessions are grouped by repo: `~` first, then the rest of the home
 directory, then the rest, alphabetically. A session in a subdirectory or a
 worktree joins its repo. The first of each group, the one in the right pane
-when it is there, is labelled with the repo and numbered if it is in a tmux
+when it is there, else the one in the active window of its tmux session (the
+window last used, which stays put while the frame shows a session elsewhere;
+among several, in `claude-sessions` order), is labelled with the repo and numbered if it is in a tmux
 pane; the rest are indented under it, unnumbered and dimmed: other panes in
 the repo, then background sessions. Selecting one makes it the first, and the
 cursor follows it there. A repo pinned with `M-Shift-N` or `M-p` keeps its

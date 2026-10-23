@@ -39,7 +39,7 @@ a remote-1 session put `agent-sidebar:2` on top.
 - [x] A gather test: with nothing on show, a group's session in an active
       window leads one listed first in state-file order; with another of
       its sessions on show, that one leads
-- [ ] The binary's local sessions still equal `claude-sessions`' output, by
+- [x] The binary's local sessions still equal `claude-sessions`' output, by
       the shipped comparison, with the field present in both
 - [ ] A session with no pane, and a remote host whose output lacks the
       field, order as today
