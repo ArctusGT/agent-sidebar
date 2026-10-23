@@ -90,8 +90,8 @@ pub struct Session {
     /// came while nobody was looking. False where the host's output has no
     /// such field
     pub unseen: bool,
-    /// its pane's window is the active one of its tmux session: the one last
-    /// used in the repo. False where the host's output has no such field
+    /// its pane's window is the active one of its tmux session, the one last
+    /// used there. False where the host's output has no such field
     pub active: bool,
 }
 

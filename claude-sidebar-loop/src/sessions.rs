@@ -84,8 +84,7 @@ struct Pane {
 
 /// every live session, in the order of their state files, each its state
 /// file plus `name`, `subagents`, `context`, `repo`, `tmux_pane`, `unseen` and
-/// `active`, as
-/// `claude-sessions` prints them; removes a dead session's files
+/// `active`, as `claude-sessions` prints them; removes a dead session's files
 pub fn read(sources: &Sources) -> Vec<Value> {
     if !sources.state.is_dir() {
         return Vec::new();
@@ -154,8 +153,9 @@ fn or(a: Value, b: Value) -> Value {
 }
 
 /// every pane on the default server, even from inside the sidebar's frame.
-/// The fields of the format are read by position in `Pane::parse`, and by
-/// `claude-sessions` in its own list-panes: change all three together
+/// The fields of the format are read by position in `Pane::parse` and in
+/// `claude-sessions`, and stubbed by `checks/compare-sessions.sh`: change
+/// all of them together
 fn panes() -> Vec<Pane> {
     let listed = gather::output(
         Command::new("tmux")
