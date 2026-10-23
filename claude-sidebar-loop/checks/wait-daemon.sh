@@ -23,7 +23,8 @@ sleep 3600 | script -qfc "env -u TMUX '$real_tmux' -L chkwaitd attach -t relay" 
 sleep 1
 tmux_on chkwaitd set -g @relay_client "$(tmux_on chkwaitd list-clients -t relay -F '#{client_name}')"
 
-# state files with no tmux_pane; the panes carry the sessions' tags
+# state files with no tmux_pane, so only the @claude_attach tag on each pane
+# says which pane shows which session
 sid() { printf '%08d-0000-4000-8000-000000000000' "$1"; }
 for n in 1 2 3; do state "$(sid $n)" "" idle; done
 tmux_on chkwaitd set -p -t "$unwatched" @claude_attach "$(sid 1)"
@@ -42,9 +43,9 @@ check "an unwatched pane's window is marked" test "$(waiting "$unwatched")" = 1
 hook 2
 check "a watched pane's window is left alone" test -z "$(waiting "$watched")"
 marks() { tmux_on chkwaitd list-windows -a -F '#{window_id}=#{@claude_wait}'; }
-rung=$(bells) marked=$(marks)
+bells_before=$(bells) marks_before=$(marks)
 hook 3
 sleep 0.5
-check "a session no pane shows marks nothing more" test "$(marks)" = "$marked"
-check "a session no pane shows still rings the relay" test "$(bells)" -gt "$rung"
+check "a session no pane shows marks nothing more" test "$(marks)" = "$marks_before"
+check "a session no pane shows still rings the relay" test "$(bells)" -gt "$bells_before"
 exit $fail

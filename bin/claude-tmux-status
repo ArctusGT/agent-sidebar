@@ -34,7 +34,7 @@ pane_showing_session() { # $1 hook JSON
     jq -r --arg sid "$sid" 'select(.session_id == $sid) | .tmux_pane // empty'
 }
 
-pane=$TMUX_PANE
+pane=$TMUX_PANE  # the pane whose window wait marks and clear unmarks
 if [[ -z $pane ]]; then
   [[ $1 == wait ]] || exit 0
   pane=$(pane_showing_session "$hook_json")
