@@ -41,7 +41,7 @@ a remote-1 session put `agent-sidebar:2` on top.
       its sessions on show, that one leads
 - [x] The binary's local sessions still equal `claude-sessions`' output, by
       the shipped comparison, with the field present in both
-- [ ] A session with no pane, and a remote host whose output lacks the
+- [x] A session with no pane, and a remote host whose output lacks the
       field, order as today
 - [ ] The Maintainer jumps from a local repo with two sessions to a remote-1
       session and sees the local repo's lead unchanged; then jumps to the
