@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** A session run by a `claude daemon` and shown in a pane through `claude attach` gets `@claude_wait` set on that pane's window when its turn ends or it asks something unwatched, so the sidebar's `●` shows for it as for a session started in its pane
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
@@ -36,14 +36,14 @@ the window's `@claude_wait` stayed unset.
 - `@claude_wait` on a window, as the sidebar reads it
 
 **Acceptance criteria:**
-- [ ] On a throwaway tmux server with its own TMPDIR, a session whose
+- [x] On a throwaway tmux server with its own TMPDIR, a session whose
       state file has no `tmux_pane` and whose pane carries its
       `@claude_attach` tag gets `@claude_wait` on that pane's window from
       `wait` run without `$TMUX_PANE`, while that window is not looked at
-- [ ] The same run with the window looked at sets nothing
-- [ ] `wait` without `$TMUX_PANE` for a session no pane shows sets nothing
+- [x] The same run with the window looked at sets nothing
+- [x] `wait` without `$TMUX_PANE` for a session no pane shows sets nothing
       and still rings the relay
-- [ ] e2e.sh's existing `@claude_wait` cases pass unchanged
+- [x] e2e.sh's existing `@claude_wait` cases pass unchanged
 - [ ] The Maintainer sees the `●` on a remote-1 daemon job's entry in
       ArcM5's sidebar after it ends a turn unwatched, and sees it clear on
       jumping to it

@@ -6,11 +6,12 @@
 # the status bar of every session that draws one (@claude_wait_marker in
 # tmux-sidebar/.tmux-sidebar.conf).
 # Reads $TMUX_PANE, which Claude inherits from its pane, and $SSH_CONNECTION.
-# A session with no pane, run by a `claude daemon`, still rings the relay on
-# `wait`, so the Mac marks its ssh window; its `tmux` is whichever the hook's
-# PATH finds, reaching the default server.
+# A session with no $TMUX_PANE, run by a `claude daemon`, is marked in the pane
+# `claude-sessions` (beside this script) gives as its `tmux_pane`, if any, and
+# still rings the relay on `wait`, so the Mac marks its ssh window; its `tmux`
+# is whichever the hook's PATH finds, reaching the default server.
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
-cat >/dev/null # drain hook JSON on stdin
+hook_json=$(cat)
 
 # tmux forwards a pane's bell only to clients on that pane's session, and the
 # Mac's ssh-tmux client may be on another one: ring it directly. ssh-tmux
@@ -23,9 +24,20 @@ ring_relays() {
   tty=$(tmux display -p -c "$relay" '#{client_tty}' 2>/dev/null) && printf '\a' >"$tty"
 }
 
+# the pane showing the session in the hook JSON on stdin, by the rule
+# claude-sessions holds; empty for none
+pane_showing_session() {
+  local sid
+  sid=$(jq -r '.session_id // empty' <<<"$hook_json" 2>/dev/null) || return 0
+  [[ -n $sid ]] || return 0
+  "${BASH_SOURCE%/*}/claude-sessions" 2>/dev/null |
+    jq -r --arg sid "$sid" 'select(.session_id == $sid) | .tmux_pane // empty'
+}
+
 if [[ -z $TMUX_PANE ]]; then
-  [[ $1 == wait ]] && ring_relays
-  exit 0
+  [[ $1 == wait ]] || exit 0
+  TMUX_PANE=$(pane_showing_session)
+  [[ -n $TMUX_PANE ]] || { ring_relays; exit 0; }
 fi
 case $1 in
   wait)
