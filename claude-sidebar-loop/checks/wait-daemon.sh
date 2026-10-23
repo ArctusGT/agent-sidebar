@@ -3,7 +3,7 @@
 # daemon` runs a background job's hooks, marks @claude_wait on the window of
 # the pane showing the job, unless that window is looked at, and sets nothing
 # for a session no pane shows, which still rings the relay client.
-#   wait-daemon.sh     (SIDEBAR and BINARY choose what runs, as in lib.sh)
+#   wait-daemon.sh     (runs the repo's bin/claude-tmux-status and claude-sessions)
 # A throwaway tmux server, -L chkwaitd, stands for the usual tmux. A client on
 # a pty, run under script(1), is the relay (@relay_client); a control-mode
 # client attached to one session is someone looking at it. Changes nothing
@@ -33,7 +33,7 @@ tmux_on chkwaitd set -p -t "$watched" @claude_attach "$(sid 2)"
 # hook JSON on stdin, no TMUX_PANE, no SSH_CONNECTION
 hook() { # $1 session number
   printf '{"session_id":"%s"}' "$(sid "$1")" |
-    in_scratch env -u TMUX_PANE -u SSH_CONNECTION "$repo/bin/claude-tmux-status" wait
+    in_scratch env -u TMUX -u TMUX_PANE -u SSH_CONNECTION "$repo/bin/claude-tmux-status" wait
 }
 waiting() { tmux_on chkwaitd display -p -t "$1" '#{@claude_wait}'; }
 bells() { tr -cd '\a' <"$run/relay.out" | wc -c | tr -d ' '; }

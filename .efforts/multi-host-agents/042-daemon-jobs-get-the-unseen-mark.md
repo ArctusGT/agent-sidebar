@@ -53,3 +53,15 @@ the window's `@claude_wait` stayed unset.
 - How `claude-sessions` chooses a session's pane
 - A pane tagged with a job that is no longer live (`%13` on remote-1,
   showing `claude agents`)
+
+**Left for the Maintainer (named by the reviews, beyond this slice):**
+- `clear` without `$TMUX_PANE` still does nothing, so a daemon job marked
+  while unwatched is cleared only by selecting its window, not by a prompt
+  sent through `claude attach`
+- the pane found now also gets the bell on its tty, as `$TMUX_PANE` does;
+  whether a daemon job's pane should ring is 041's question
+- the hook runs the whole `claude-sessions` listing (which also removes
+  dead sessions' state files) for one session's `tmux_pane`; a per-session
+  query would avoid the scan
+- nothing checks that `claude-sessions` and the binary's `sessions` pick the
+  same pane for a daemon job

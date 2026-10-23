@@ -18,7 +18,8 @@ On the workstation, from the repo root:
 
 `claude-sidebar-loop/checks/` holds the scripts that check the sidebar and the
 binary (`--help` says what each does): `attach.sh` drives `attach`,
-`respawn.sh`, `keys.sh` and `e2e.sh` drive a sidebar or its keys, `compare-sessions.sh` and
+`respawn.sh`, `keys.sh` and `e2e.sh` drive a sidebar or its keys,
+`wait-daemon.sh` drives the `claude-tmux-status` hook for a daemon job, `compare-sessions.sh` and
 `compare-rows.py` compare the binary with `claude-sessions` and with an earlier
 revision, `profile.sh` measures CPU, and `install.sh` runs the repo's installer
 for each role under a scratch HOME. Each runs in a directory of its own,
