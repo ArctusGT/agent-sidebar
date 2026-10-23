@@ -13,7 +13,7 @@ On the workstation, from the repo root:
 
 `cargo test` should end in `test result: ok`, `compare-sessions.sh` prints
 `identical` or `DIFFER` for each output it compares, and `e2e.sh` one `ok` or
-`FAIL` line per case. The checks build the binary into
+`FAIL` line per case, among the timings it prints. The checks build the binary into
 `claude-sidebar-loop/target/` when it is missing.
 
 `claude-sidebar-loop/checks/` holds the scripts that check the sidebar and the
@@ -147,8 +147,8 @@ The sidebar lists every Claude session on the workstation and on each host
 its hosts file lists, under one heading per host. Each entry
 shows Clawd, Claude Code's mascot, beside its number, repo, name, then state,
 time in that state, a magenta `●` where its window carries `@claude_wait` (a
-turn ended or a question came while nobody looked, the dot the status bar
-draws) and running subagents (`+N`). Clawd is orange and runs while the
+turn ended or a question came while nobody looked, which the status bar
+draws as a yellow dot) and running subagents (`+N`). Clawd is orange and runs while the
 session works, yellow while it waits on you, looking about, stamping and
 waving every few seconds, and squatting too while its subagents work, and grey
 while it is idle, squatting over and over while its subagents still work. He
