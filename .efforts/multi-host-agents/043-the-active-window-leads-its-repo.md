@@ -36,7 +36,7 @@ a remote-1 session put `agent-sidebar:2` on top.
 - The typed `Session` the renderer gets
 
 **Acceptance criteria:**
-- [ ] A gather test: with nothing on show, a group's session in an active
+- [x] A gather test: with nothing on show, a group's session in an active
       window leads one listed first in state-file order; with another of
       its sessions on show, that one leads
 - [ ] The binary's local sessions still equal `claude-sessions`' output, by

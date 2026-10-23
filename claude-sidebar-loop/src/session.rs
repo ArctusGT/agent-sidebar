@@ -90,6 +90,9 @@ pub struct Session {
     /// came while nobody was looking. False where the host's output has no
     /// such field
     pub unseen: bool,
+    /// its pane's window is the active one of its tmux session: the one last
+    /// used in the repo. False where the host's output has no such field
+    pub active: bool,
 }
 
 impl Session {
@@ -124,6 +127,7 @@ impl Session {
             used_pct: Number::optional(field("context").get("used_pct"))?,
             desktop: field("entrypoint").as_str() == Some("claude-desktop"),
             unseen: matches!(field("unseen"), Value::Bool(true)),
+            active: matches!(field("active"), Value::Bool(true)),
         })
     }
 }
@@ -158,6 +162,15 @@ mod tests {
         assert!(parse(&marked).unwrap().unseen);
         let clear = WHOLE.replace(r#""cwd""#, r#""unseen":false,"cwd""#);
         assert!(!parse(&clear).unwrap().unseen);
+    }
+
+    #[test]
+    fn active_is_true_only_where_the_host_says_so() {
+        assert!(!parse(WHOLE).unwrap().active);
+        let marked = WHOLE.replace(r#""cwd""#, r#""active":true,"cwd""#);
+        assert!(parse(&marked).unwrap().active);
+        let clear = WHOLE.replace(r#""cwd""#, r#""active":false,"cwd""#);
+        assert!(!parse(&clear).unwrap().active);
     }
 
     #[test]

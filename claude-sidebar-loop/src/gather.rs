@@ -259,7 +259,8 @@ fn poll(remote: &Remote, on_show: &OnShow) -> Host {
 /// lists them, desktop app sessions left out unless one has a pane: grouped
 /// by repo, `~` first, then the rest of HOME, then the rest, each group in
 /// order of its path, case aside. In a group, the one on show in pane
-/// `on_show` first, then the others with a pane, then those with none, each
+/// `on_show` first, then those whose pane is in the active window of its tmux
+/// session, then the others with a pane, then those with none, each
 /// in the order `claude-sessions` printed them. One that does not parse is
 /// logged and left out
 fn listed(sessions: Vec<Value>, on_show: Option<&str>) -> Vec<Session> {
@@ -282,8 +283,9 @@ fn listed(sessions: Vec<Value>, on_show: Option<&str>) -> Vec<Session> {
         };
         let place = match s.pane.as_deref() {
             Some(pane) if Some(pane) == on_show => 0,
-            Some(_) => 1,
-            None => 2,
+            Some(_) if s.active => 1,
+            Some(_) => 2,
+            None => 3,
         };
         (group, repo.unwrap_or_default().to_lowercase(), place)
     });
@@ -351,6 +353,32 @@ mod tests {
         .unwrap();
         let ids: Vec<String> = listed(sessions, Some("%3")).into_iter().map(|s| s.id).collect();
         assert_eq!(ids, ["home", "dot-b", "dot-a", "dot-bg", "work", "opt", "none"]);
+    }
+
+    #[test]
+    fn the_session_in_an_active_window_leads_its_group_unless_another_is_on_show() {
+        let in_repo = |id: &str, pane: &str, active: bool| {
+            session(id, pane, "cli")
+                .replace("}", &format!(",\"repo\":\"~/r\",\"active\":{active}}}"))
+        };
+        let sessions = || {
+            json::parse_stream(
+                &[
+                    in_repo("bg", "null", false),
+                    in_repo("a", "\"%1\"", false),
+                    in_repo("b", "\"%2\"", true),
+                    in_repo("c", "\"%3\"", true),
+                ]
+                .concat(),
+            )
+            .unwrap()
+        };
+        let ids = |on_show| -> Vec<String> {
+            listed(sessions(), on_show).into_iter().map(|s| s.id).collect()
+        };
+        assert_eq!(ids(None), ["b", "c", "a", "bg"]);
+        assert_eq!(ids(Some("%1")), ["a", "b", "c", "bg"]);
+        assert_eq!(ids(Some("%9")), ["b", "c", "a", "bg"]);
     }
 
     #[test]
