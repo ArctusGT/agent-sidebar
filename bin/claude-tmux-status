@@ -24,32 +24,33 @@ ring_relays() {
   tty=$(tmux display -p -c "$relay" '#{client_tty}' 2>/dev/null) && printf '\a' >"$tty"
 }
 
-# the pane showing the session in the hook JSON on stdin, by the rule
-# claude-sessions holds; empty for none
-pane_showing_session() {
+# the pane showing the session in hook JSON $1, by the rule claude-sessions
+# holds; empty for none
+pane_showing_session() { # $1 hook JSON
   local sid
-  sid=$(jq -r '.session_id // empty' <<<"$hook_json" 2>/dev/null) || return 0
+  sid=$(jq -r '.session_id // empty' <<<"$1" 2>/dev/null) || return 0
   [[ -n $sid ]] || return 0
   "${BASH_SOURCE%/*}/claude-sessions" 2>/dev/null |
     jq -r --arg sid "$sid" 'select(.session_id == $sid) | .tmux_pane // empty'
 }
 
-if [[ -z $TMUX_PANE ]]; then
+pane=$TMUX_PANE
+if [[ -z $pane ]]; then
   [[ $1 == wait ]] || exit 0
-  TMUX_PANE=$(pane_showing_session)
-  [[ -n $TMUX_PANE ]] || { ring_relays; exit 0; }
+  pane=$(pane_showing_session "$hook_json")
+  [[ -n $pane ]] || { ring_relays; exit 0; }
 fi
 case $1 in
   wait)
     # no need to flag the window you're already looking at. Over ssh an
     # attached session doesn't mean you're looking, so still ring the bell:
     # it passes through ssh and the local tmux marks the ssh window.
-    viewing=$(tmux display -p -t "$TMUX_PANE" '#{&&:#{window_active},#{session_attached}}')
+    viewing=$(tmux display -p -t "$pane" '#{&&:#{window_active},#{session_attached}}')
     [[ $viewing == 1 && -z $SSH_CONNECTION ]] && exit 0
-    [[ $viewing == 1 ]] || tmux set -w -t "$TMUX_PANE" @claude_wait 1
-    tty=$(tmux display -p -t "$TMUX_PANE" '#{pane_tty}') && printf '\a' >"$tty"
+    [[ $viewing == 1 ]] || tmux set -w -t "$pane" @claude_wait 1
+    tty=$(tmux display -p -t "$pane" '#{pane_tty}') && printf '\a' >"$tty"
     ring_relays
     ;;
-  clear) tmux set -wu -t "$TMUX_PANE" @claude_wait ;;
+  clear) tmux set -wu -t "$pane" @claude_wait ;;
 esac
 exit 0
