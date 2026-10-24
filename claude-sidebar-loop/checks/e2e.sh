@@ -111,6 +111,19 @@ check "the right pane's entry on show" grep -q "^\[|$pane_a||1|1\]" <<<"$items"
 check "the cursor follows it to item 2" test "$(cursor)" = 2
 check "no tagged file in the cache" test ! -e "$cache/tagged"
 
+# a shell beside pane a, in its window and with the focus, keeps a's entry on
+# show, as M-v and pin-shown take the entry on show
+shell=$(w split-window -P -F '#{pane_id}' -t "$pane_a" 'sleep 3600')
+m=$(mtime)
+cmd kick
+wait_for "a gather with the shell focused" 3 rewritten
+check "a shell beside pane a keeps a's entry on show" \
+  perl -0ne 'BEGIN { $p = shift } chomp; @f = split /\t/, $_, -1; $on = $f[1] if $f[5] eq "1";
+    END { exit !($on eq $p) }' \
+  "$pane_a" "$cache/rows.0"
+w kill-pane -t "$shell"
+w select-pane -t "$pane_a"
+
 # a cursor left for the next reload is taken when rows load, not by a result
 # of a keystroke before them: a position is left, results come from a query
 # typed and cleared, and only then do rows load

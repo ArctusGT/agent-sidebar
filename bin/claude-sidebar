@@ -65,10 +65,10 @@
 #                     from `~` per line, `~` itself first: to four directories
 #                     down, hidden directories skipped
 #   slice-view        the kit's slice-view, as the frame's M-v runs it in a
-#                     float: on the project of the pane the frame's right pane
-#                     shows (run by hand with no frame, of the cwd); refused
-#                     where that pane is an ssh-tmux relay to another host.
-#                     A refusal, such as no .efforts, stays up until a key
+#                     float: on the repo of the agent session the sidebar has
+#                     on show; refused where none is, or where it is on
+#                     another host. A refusal, such as no .efforts, stays up
+#                     until a key
 #   keys frame|fzf    apply the keybindings file: `frame` binds the frame's keys
 #                     in the tmux it runs under (the frame's conf calls it, and
 #                     a reload of that conf calls it again); `fzf` prints the
@@ -636,13 +636,20 @@ pin() { # $1 ssh host, $2 repo
   set_pin "$key" "$host" "$repo"
 }
 
-# pin the repo on show in the frame's right pane to entry number $1: the
-# entry the running sidebar marks on show, which leads its repo
+# the session on show in the frame's right pane, as the running sidebar marks
+# it: its ssh host (empty for this one) and its repo, which it carries as the
+# entry leading its repo, joined by \x1f, as read would run empty tab fields
+# together; nothing where no session is on show
+shown() {
+  perl -0ne 'chomp; @f = split /\t/, $_, -1;
+    if ($f[5] eq "1") { print join("\x1f", $f[0], $f[6]), "\n"; exit }' \
+    "$cache/rows.0" 2>/dev/null
+}
+
+# pin the repo on show in the frame's right pane to entry number $1
 pin_shown() { # $1 entry number
   local host repo
-  IFS=$'\x1f' read -r host repo < <(perl -0ne '
-    chomp; @f = split /\t/, $_, -1;
-    if ($f[5] eq "1") { print join("\x1f", $f[0], $f[6]), "\n"; exit }' "$cache/rows.0" 2>/dev/null)
+  IFS=$'\x1f' read -r host repo < <(shown)
   if [[ -z $repo ]]; then
     tmux display-message "no repo on show to pin"
     return 0
@@ -691,28 +698,25 @@ pick() { # $1 entry number, as the rows number the entries
   [[ -S $cache/fzf.sock ]] && fzf_do "pos($(position 5 "$1"))"
 }
 
-# the kit's slice view in the float the frame's key opens, on the project of
-# the pane on show in the frame's right pane: quitting the view closes the
-# float, and a view that refuses (no .efforts there, a command missing) leaves
-# its message up until a key
+# the kit's slice view in the float the frame's key opens, on the repo of the
+# agent session on show in the frame's right pane: quitting the view closes
+# the float, and a refusal (no session on show, one on another host, no
+# .efforts in its repo, a command missing) leaves its message up until a key
 slice_view() {
-  local main dir host status=0
-  # the right pane is a client of the usual tmux, so the frame knows only that
-  # client's cwd; the usual tmux knows the pane it shows, by the client's tty,
-  # and whether it is an ssh-tmux relay to another host
-  if at_frame; then
-    main=$(frame_main)
-    # the host first, - where none: display -p prints a tab as _, and a path
-    # may hold spaces, which the last variable read takes whole
-    [[ -n $main ]] && read -r host dir < <(work display -p -c "${main#* }" \
-      '#{?@ssh_tmux,#{@ssh_tmux},-} #{pane_current_path}' 2>/dev/null)
-  fi
-  if [[ -n $host && $host != - ]]; then
-    # the relay's cwd is this host's, not the remote pane's
-    echo "slice-view: the pane on show is on $host, and slice-view reads only this host"
+  local entry host repo status=0
+  entry=$(shown)
+  IFS=$'\x1f' read -r host repo <<<"$entry"
+  if [[ -z $entry ]]; then
+    echo "slice-view: no agent session on show"
+    status=1
+  elif [[ -n $host ]]; then
+    echo "slice-view: the agent session on show is on $host, and slice-view reads only this host"
+    status=1
+  elif [[ -z $repo ]]; then
+    echo "slice-view: the agent session on show is in no repo"
     status=1
   else
-    "$HOME/.local/bin/slice-view" ${dir:+"$dir"} || status=$?
+    "$HOME/.local/bin/slice-view" "${repo/#\~/$HOME}" || status=$?
   fi
   # 130 is fzf's esc or ctrl-c, the view's own way out
   ((status == 0 || status == 130)) && return

@@ -51,12 +51,21 @@ pub struct Host {
 }
 
 impl Host {
-    /// this host, with `sessions`
+    /// this host, with `sessions`; on show, the first pane of the window on
+    /// show that is a session's, so a shell beside a session puts it on show
     fn local(on_show: &OnShow, sessions: Vec<Value>) -> Host {
-        let on_show = match on_show {
-            OnShow::Local(pane) => Some(pane.clone()),
-            _ => None,
+        let window: &[String] = match on_show {
+            OnShow::Local(window) => window,
+            _ => &[],
         };
+        let on_show = window
+            .iter()
+            .find(|&pane| {
+                sessions
+                    .iter()
+                    .any(|s| s.get("tmux_pane").as_str() == Some(pane))
+            })
+            .cloned();
         Host {
             label: "local".into(),
             ssh_host: String::new(),
@@ -82,8 +91,8 @@ enum OnShow {
     /// nothing: no frame, or tmux did not say
     #[default]
     Nothing,
-    /// a pane of the usual tmux on this host
-    Local(String),
+    /// a pane of the usual tmux on this host, then the rest of its window's
+    Local(Vec<String>),
     /// a host's relay window, by its ssh host
     Relay(String),
 }
@@ -124,9 +133,21 @@ fn on_show() -> OnShow {
     let (pane, host) = line.split_once([' ', '\t']).unwrap_or((line, ""));
     match (pane, host.trim()) {
         ("", _) => OnShow::Nothing,
-        (pane, "") => OnShow::Local(pane.to_string()),
+        (pane, "") => OnShow::Local(window(pane)),
         (_, host) => OnShow::Relay(host.to_string()),
     }
+}
+
+/// pane `pane` of the usual tmux, then the rest of its window's
+fn window(pane: &str) -> Vec<String> {
+    let panes = output(
+        Command::new("tmux")
+            .args(["list-panes", "-t", pane, "-F", "#{pane_id}"])
+            .env_remove("TMUX")
+            .env_remove("TMUX_PANE"),
+    );
+    let rest = panes.lines().filter(|&p| p != pane).map(str::to_string);
+    std::iter::once(pane.to_string()).chain(rest).collect()
 }
 
 /// the tty of the frame's right pane, as `claude-sidebar`'s `frame_main`
@@ -379,6 +400,22 @@ mod tests {
         assert_eq!(ids(None), ["b", "c", "a", "bg"]);
         assert_eq!(ids(Some("%1")), ["a", "b", "c", "bg"]);
         assert_eq!(ids(Some("%9")), ["b", "c", "a", "bg"]);
+    }
+
+    #[test]
+    fn puts_on_show_the_session_in_the_window_of_the_pane_on_show() {
+        let on_show = |window: &[&str]| {
+            let sessions = json::parse_stream(
+                &[session("a", "\"%1\"", "cli"), session("b", "\"%2\"", "cli")].concat(),
+            )
+            .unwrap();
+            let window = window.iter().map(|p| p.to_string()).collect();
+            Host::local(&OnShow::Local(window), sessions).on_show
+        };
+        assert_eq!(on_show(&["%2", "%1"]).as_deref(), Some("%2"));
+        // a shell beside a session's pane
+        assert_eq!(on_show(&["%3", "%1"]).as_deref(), Some("%1"));
+        assert_eq!(on_show(&["%3", "%4"]), None);
     }
 
     #[test]
