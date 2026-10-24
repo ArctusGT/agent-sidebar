@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** Each session record carries `shells`, the count of Bash tool commands still running under its Claude Code process, and the sidebar shows it on an entry that is not working, so a session reading idle while a dev server or test run it started goes on is visibly still busy
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
@@ -65,6 +65,11 @@ session's two children were exactly its two shells.
 - Any change to the hooks or the state file
 
 **For the Maintainer:**
+- Both readers match `<shell> -c source …/shell-snapshots/…` with any
+  shell, not bash alone, since the Mac's Claude Code may run zsh. Only
+  bash was measured, on linux-ws; the Mac run in the last criterion
+  settles it, and an entry there showing no `$N` with a server running
+  points here first.
 - `claude-sessions` hands jq each session's side data as a separate map
   (`repos`, `shells`, and the subagent counts as named arguments), each
   built by its own pass. One `{sid: {repo, shells, subagents}}` object

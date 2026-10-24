@@ -149,7 +149,9 @@ its hosts file lists, under one heading per host. Each entry
 shows Clawd, Claude Code's mascot, beside its number, repo, name, then state,
 time in that state, a magenta `●` where its window carries `@claude_wait` (a
 turn ended or a question came while nobody looked, which the status bar
-draws as a yellow dot) and running subagents (`+N`). Clawd is orange and runs while the
+draws as a yellow dot), running subagents (`+N`) and, once its turn is over,
+the Bash tool commands still running under it (`$N`, a dev server or test run
+it started in the background). Clawd is orange and runs while the
 session works, yellow while it waits on you, looking about, stamping and
 waving every few seconds, and squatting too while its subagents work, and grey
 while it is idle, squatting over and over while its subagents still work. He
@@ -160,8 +162,8 @@ with the percentage at its end, and all grey before the session reports any.
 At or past `CLAUDE_CTX_WARN` percent (default 50) the filled part and
 percentage turn red, the cue to hand off and clear. A host that does not
 answer shows `unreachable` beside its heading. The list comes from
-`claude-sessions` on each remote host, and from the same session files read
-in-process on the workstation, rebuilt every second, and at once when a tmux
+`claude-sessions` on each remote host, and from the same session files and
+process table read in-process on the workstation, rebuilt every second, and at once when a tmux
 client changes session or window, over one shared ssh connection per host.
 
 These are the default keys, and the file below rebinds the ones it names.
