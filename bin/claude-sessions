@@ -5,7 +5,9 @@
 # Each object carries the session's state file plus `subagents` (a count),
 # `context` (the status line's last record, or null), `name` (the one
 # Claude Code's own record holds for it, else the status line's) and `repo`
-# (the repo root its cwd is in, `~` for HOME; null for no cwd) and `unseen`
+# (the repo root its cwd is in, `~` for HOME; null for no cwd) and `shells`
+# (a count of the Bash tool commands still running under its process, a
+# background one outliving its turn) and `unseen`
 # (true where the window of its pane carries @claude_wait, which
 # `claude-tmux-status` sets when a turn ends or a question comes while nobody
 # is looking; false for no pane) and `active` (true where that window is the
@@ -60,6 +62,13 @@ records=$(cat ~/.claude/sessions/*.json </dev/null 2>/dev/null |
 state_files=("$dir"/!(*.context).json)
 ((${#state_files[@]})) || exit 0
 
+# the parent pid of every Bash tool command on this host, one per line: each
+# runs as a direct child of its session's Claude Code process, as
+# `<shell> -c source <claude config dir>/shell-snapshots/…`, which nothing
+# else it starts does
+shell_parents=$(ps -A -o ppid= -o args= 2>/dev/null |
+  awk '$3 == "-c" && $4 == "source" && index($5, "/shell-snapshots/") {print $1}')
+
 # each session's id, pid and cwd, a line apiece separated by \x1f, which
 # unlike a tab does not run together around an empty field; the pid empty for
 # none: the record's where there are records, since a background job's hooks
@@ -100,8 +109,9 @@ repo_of() { # $1 directory
 
 # the live sessions' state and context files, for the one pass below, and
 # each one's count of running subagents as a named argument, its id the
-# name; a dead session's files are removed. Each one's repo, a line apiece
-live_files=() subagent_counts=() repo_lines=''
+# name; a dead session's files are removed. Each one's repo and its count
+# of shells, a line apiece
+live_files=() subagent_counts=() repo_lines='' shell_lines=''
 while IFS=$'\x1f' read -r sid pid cwd; do
   state_file=$dir/$sid.json
   if [[ -z $pid ]] || ! kill -0 "$pid" 2>/dev/null; then
@@ -113,18 +123,25 @@ while IFS=$'\x1f' read -r sid pid cwd; do
   agents=("$dir/$sid.agents"/*)
   subagent_counts+=(--argjson "$sid" "${#agents[@]}")
   [[ -n $cwd ]] && repo_lines+=$sid$'\x1f'$(repo_of "$cwd")$'\n'
+  shells=0
+  for parent in $shell_parents; do
+    [[ $parent == "$pid" ]] && shells=$((shells + 1))
+  done
+  shell_lines+=$sid$'\x1f'$shells$'\n'
 done < <(session_pids)
 ((${#live_files[@]})) || exit 0
-# {session id: repo}
+# {session id: repo} and {session id: shells}
 repos=$(printf %s "$repo_lines" |
   jq -Rn '[inputs | split("\u001f") | {key: .[0], value: .[1]}] | from_entries')
+shell_counts=$(printf %s "$shell_lines" |
+  jq -Rn '[inputs | split("\u001f") | {key: .[0], value: (.[1] | tonumber)}] | from_entries')
 
 jq -nc --argjson panes "$panes" --argjson records "$records" --argjson repos "$repos" \
-  "${subagent_counts[@]}" '
+  --argjson shells "$shell_counts" "${subagent_counts[@]}" '
   # the state files in order, each with its session id from its name, and
   # {session id: context} from the context files among them. The counts are
-  # read from $ARGS.named, which holds panes, records and repos too: session
-  # ids are UUIDs, so never one of those names
+  # read from $ARGS.named, which holds panes, records, repos and shells too:
+  # session ids are UUIDs, so never one of those names
   (reduce inputs as $doc ({states: [], contexts: {}};
      (input_filename | sub(".*/"; "")) as $file
      | if $file | endswith(".context.json")
@@ -134,11 +151,12 @@ jq -nc --argjson panes "$panes" --argjson records "$records" --argjson repos "$r
      | $files.contexts[.sid] as $ctx
      | $ARGS.named[.sid] as $subagents
      | $repos[.sid] as $repo
+     | $shells[.sid] as $shell_count
      | .state
      | ($records[.session_id] // {}) as $rec
      | select($rec.spare != true)
      | . + {name: ($rec.name // $ctx.name?), subagents: $subagents, context: $ctx,
-            repo: $repo}] as $sessions
+            repo: $repo, shells: $shell_count}] as $sessions
   # the one session a title names, by either of its names
   | def titled: .title as $t
       | [$sessions[] | select(any(.name, .context.name?; . == $t)) | .session_id]

@@ -44,7 +44,7 @@ session's two children were exactly its two shells.
   and the field avoid that word.
 
 **Acceptance criteria:**
-- [ ] A session with a `run_in_background` Bash command still running
+- [x] A session with a `run_in_background` Bash command still running
       lists with `shells` of 1 or more in `claude-sessions`, and 0 once
       it ends
 - [ ] The binary's local sessions still equal `claude-sessions`' output,
