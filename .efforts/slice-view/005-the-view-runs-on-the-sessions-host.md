@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** With an agent session of another host on show, the frame's `M-v` runs `slice-view` on that host over ssh, on the session's repo, so its slices, worktrees and history are read where they live
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [slice-view/004-the-key-follows-the-agent-session-on-show]
 
 **Current behavior:**
@@ -43,3 +43,12 @@ there).
 - Reading a host's slices from the workstation without ssh-ing in
 - Installing the view's tools on a host, remote-1's fzf among them
 - Anything the view itself shows: `slice-view/001`
+
+**For the Maintainer:**
+- `␣yy` and `␣yp` run `tmux load-buffer -w` on the session's host, outside
+  any tmux, so the text goes to that host's tmux server and its OSC 52 to
+  the client tmux takes as current, the one active last. It reaches the Mac
+  only where that is the Mac's `ssh-tmux` relay; linux-ws's server held two
+  clients when checked (`tmux list-clients`). If criterion 2 fails there,
+  the fix is in the kit's view (where its yank sends the text), beyond
+  this slice

@@ -61,8 +61,8 @@ background session, `claude-sidebar repos` to list the host's git repos and
 `xclip`, a stand-in for Claude Code's image paste (below), and `slice-view`,
 linked from the agent kit in `.agents/bin`, which the frame's `M-v` opens
 there over ssh and which checks its own prerequisites when it runs.
-`workstation` adds `ssh-tmux-clipboard`, which `ssh-tmux` runs, and the
-frame's scripts.
+`workstation` adds `ssh-tmux`, `ssh-tmux-clipboard`, which `ssh-tmux` runs,
+`tmux-frame` and `tmux-mirror`.
 
 `install.sh` names any prerequisite that is missing (`--help` lists them per
 role), or a target already holding a file or a link elsewhere, and then

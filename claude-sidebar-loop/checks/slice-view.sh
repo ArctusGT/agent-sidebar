@@ -19,7 +19,7 @@ mkdir -p "$run/claude-sidebar" "$run/home/.local/bin"
 printf '#!/bin/sh\necho "view on $1"\n' >"$run/home/.local/bin/slice-view"
 chmod +x "$run/home/.local/bin/slice-view"
 
-# the host: its own HOME, whose slice-view says where it runs and on what, or,
+# the host: its own HOME, whose slice-view prints the project it is given, or,
 # where a file `lacking` is beside it, fails as the view does on a missing tool
 mkdir -p "$run/host/.local/bin" "$run/bin"
 cat >"$run/host/.local/bin/slice-view" <<'VIEW'

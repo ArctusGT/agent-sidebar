@@ -17,7 +17,9 @@
 #                            ssh-tmux-clipboard, tmux-frame, tmux-mirror and
 #                            tmux/tmux-frame.conf as ~/.tmux-frame.conf
 # Needs jq, bash 5, tmux, cargo 1.92 and curl (which the xclip stand-in runs)
-# for both roles, and fzf 0.74 and perl for the workstation. Changes nothing while one is missing, or while
+# for both roles, and fzf 0.74 and perl for the workstation. slice-view checks
+# its own tools when it runs, so a host lacking them still installs. Changes
+# nothing while one is missing, or while
 # a target holds anything but its link into this checkout, or the checkout's
 # core.hooksPath names somewhere else.
 # HOME chooses where things land.
