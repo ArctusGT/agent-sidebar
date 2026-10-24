@@ -29,7 +29,29 @@ symlink with a real file.
 
 Neither `find` nor `grep -r` descends into them. Both report only the few real
 files and no error, so a search reads as a clean answer when it has seen almost
-nothing. Use `find -L` and `grep -R`.
+nothing. Use `find -L` and `grep -R`. From the main checkout, both then walk
+every agent worktree's whole copy of the repo too, so leave
+`.claude/worktrees` out as `.research` is:
+
+    grep -R --exclude-dir=.research --exclude-dir=worktrees <pattern> .
+    find -L . \( -path ./.research -o -path ./.claude/worktrees \) -prune -o <test> -print
+
+## Worktrees and raising a slice
+
+Agents work a slice in a worktree under `.claude/worktrees/`, which
+`dev/worktree-create` makes as Claude Code's WorktreeCreate hook: from the
+main checkout's HEAD, with `.agents` checked out. Each worktree has its own
+index, so a slice staged in the main checkout never reaches one.
+
+Here, and overriding `docs/agents/effort-tracker.md` until the kit takes it
+up, a slice handed to an Agent is **raised by a commit on main**, made by the
+Maintainer or by the Agent when asked, rather than by staging. Staging keeps
+its meaning for work done in the main checkout itself.
+
+Merging an Agent's branch in the main checkout removes its worktree and
+deletes the branch locally, through `dev/githooks/post-merge`, once a clone
+has run `git config core.hooksPath dev/githooks`. A locked worktree, which
+Claude Code holds for a live Agent, or one with uncommitted work, is kept.
 
 Project-specific, and safe to edit in place: `AGENTS.md`,
 `.claude/settings.json`, `.gitignore` and everything outside `.agents/`,
