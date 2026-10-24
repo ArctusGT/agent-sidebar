@@ -27,9 +27,9 @@ as the prototype was:
 **Acceptance criteria:**
 - [ ] The key opens the view in a float on the focused pane's project, on
       the Mac workstation and on linux-ws
-- [ ] Quitting the view closes the float and the pane keeps focus
-- [ ] A pane outside a project with `.efforts` shows the view's message
-- [ ] The key is rebindable, and its default collides with no binding of
+- [x] Quitting the view closes the float and the pane keeps focus
+- [x] A pane outside a project with `.efforts` shows the view's message
+- [x] The key is rebindable, and its default collides with no binding of
       the frame, tmux or Omarchy's configuration, by a listing of their
       key tables
 
