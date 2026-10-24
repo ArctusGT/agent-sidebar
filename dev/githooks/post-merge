@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# post-merge: git's hook after a merge, here in the main checkout only.
+# Removes each agent worktree under .claude/worktrees whose branch the merge
+# has brought into HEAD, and deletes that branch locally; origin's copy stays.
+# A worktree is kept while it is locked (Claude Code holds a live agent's)
+# or has anything uncommitted, in it or in its .agents submodule. Takes the
+# squash flag git passes, and ignores it. Enabled per clone by
+#   git config core.hooksPath dev/githooks
+[[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
+# a merge inside a linked worktree is an agent's own business
+[[ $(git rev-parse --git-dir) == "$(git rev-parse --git-common-dir)" ]] || exit 0
+worktrees=$(git rev-parse --show-toplevel)/.claude/worktrees
+
+# each linked worktree's path and branch, a line apiece, tab between
+git worktree list --porcelain |
+  awk '/^worktree / {path = substr($0, 10)} /^branch refs\/heads\// {print path "\t" substr($0, 19)}' |
+  while IFS=$'\t' read -r path branch; do
+    [[ $path == "$worktrees"/* ]] || continue
+    git merge-base --is-ancestor "$branch" HEAD || continue
+    [[ -z $(git -C "$path" status --porcelain --ignore-submodules=none) ]] || {
+      echo "post-merge: kept $path, merged but with uncommitted work" >&2; continue; }
+    # --force past the submodule, which a plain remove refuses even when
+    # clean; a locked worktree still refuses
+    git worktree remove --force "$path" 2>/dev/null || {
+      echo "post-merge: kept $path, merged but locked" >&2; continue; }
+    git branch -q -d "$branch" && echo "post-merge: removed $path and $branch" >&2
+  done
