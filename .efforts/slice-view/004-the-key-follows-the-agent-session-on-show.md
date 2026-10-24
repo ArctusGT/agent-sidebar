@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** The frame's `M-v` opens `slice-view` on the repo of the agent session the sidebar has on show, not on the right pane's cwd, and refuses where no agent session is on show
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [slice-view/003-the-frame-opens-the-slice-view]
 
 **Current behavior:**
@@ -43,6 +43,26 @@ from the running sidebar's rows.
       it
 - [ ] With an agent session of another host on show, the float names the
       host and says the view reads only this host
+
+**For the Maintainer:**
+- Before the live check: `./install.sh workstation` on the Mac, as the
+  loop's gather changed, then restart the sidebar
+- The rows marked a session on show only when its own pane was shown, so
+  from a shell beside Claude nothing was on show for `M-v` or
+  `pin-shown`. The gather now takes the window: the shown pane if it is a
+  session's, else the session in its window's last active pane, else
+  the first other. The sidebar's mark and group lead, and `pin-shown`,
+  follow it as well as `M-v`; whether that wider reach is wanted is open
+- A relay window keeps the exact pane: from a shell beside a remote
+  session, nothing is on show. Widening it means changing the command the
+  gather runs over ssh; it may belong with `slice-view/005`
+- `M-v` reads the running sidebar's rows, so right after a move it can
+  open on the session shown a gather (up to ~3s) earlier
+- `claude-sidebar slice-view` by hand no longer falls back to the cwd: with
+  no sidebar it says no session is on show. `slice-view` itself does that
+- This worktree is `.claude/worktrees/slice-view+004-...`, as the
+  built-in worktree tool named it, so the view does not link it to this
+  slice
 
 **Out of scope:**
 - Running the view on another host: `slice-view/005`
