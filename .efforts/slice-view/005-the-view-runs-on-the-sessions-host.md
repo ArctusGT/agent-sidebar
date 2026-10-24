@@ -36,7 +36,7 @@ there).
       nvim and lazygit on linux-ws
 - [ ] On a host missing one of the view's tools, the float shows the
       view's message naming it, and a key closes it
-- [ ] `install.sh host` links `slice-view`, and a second run changes
+- [x] `install.sh host` links `slice-view`, and a second run changes
       nothing, by `checks/install.sh`
 
 **Out of scope:**

@@ -9,13 +9,13 @@
 #                            lists and opens: claude-sessions,
 #                            claude-session-state, claude-statusline,
 #                            claude-tmux-status, claude-sidebar and the loop,
-#                            and ~/.local/bin/xclip, a stand-in answering
-#                            Claude Code's image paste from the workstation
+#                            ~/.local/bin/xclip, a stand-in answering
+#                            Claude Code's image paste from the workstation,
+#                            and the kit's .agents/bin/slice-view, which the
+#                            frame's M-v opens, here or over ssh
 #   install.sh workstation   the host's part, plus ssh-tmux,
-#                            ssh-tmux-clipboard, tmux-frame, tmux-mirror,
-#                            tmux/tmux-frame.conf as ~/.tmux-frame.conf and
-#                            the kit's .agents/bin/slice-view, which the
-#                            frame's M-v opens
+#                            ssh-tmux-clipboard, tmux-frame, tmux-mirror and
+#                            tmux/tmux-frame.conf as ~/.tmux-frame.conf
 # Needs jq, bash 5, tmux, cargo 1.92 and curl (which the xclip stand-in runs)
 # for both roles, and fzf 0.74 and perl for the workstation. Changes nothing while one is missing, or while
 # a target holds anything but its link into this checkout, or the checkout's
@@ -39,13 +39,13 @@ case $1 in
   workstation)
     scripts+=(ssh-tmux ssh-tmux-clipboard tmux-frame tmux-mirror)
     needs+=(fzf:0.74 perl)
-    link "$HOME/.tmux-frame.conf" "$repo/tmux/tmux-frame.conf"
-    link "$bin/slice-view" "$repo/.agents/bin/slice-view" ;;
+    link "$HOME/.tmux-frame.conf" "$repo/tmux/tmux-frame.conf" ;;
   *) usage >&2; exit 2 ;;
 esac
 role=$1
 for name in "${scripts[@]}"; do link "$bin/$name" "$repo/bin/$name"; done
 link "$bin/xclip" "$repo/bin/xclip-from-workstation"
+link "$bin/slice-view" "$repo/.agents/bin/slice-view"
 
 version_of() { # $1 a command; the first major.minor its --version prints
   "$1" --version 2>/dev/null | awk 'match($0, /[0-9]+\.[0-9]+/) {print substr($0, RSTART, RLENGTH); exit}'

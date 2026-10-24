@@ -16,8 +16,8 @@ run=$(mktemp -d "${TMPDIR:-/tmp}/chkinstall.XXXXXX")
 trap 'rm -rf "$run"' EXIT
 export CARGO_HOME=${CARGO_HOME:-$HOME/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}
 
-host_scripts="claude-session-state claude-sessions claude-sidebar claude-statusline claude-tmux-status"
-workstation_scripts="claude-session-state claude-sessions claude-sidebar claude-statusline claude-tmux-status ssh-tmux tmux-frame tmux-mirror"
+host_links="claude-session-state claude-sessions claude-sidebar claude-statusline claude-tmux-status slice-view xclip"
+workstation_links="$host_links ssh-tmux ssh-tmux-clipboard tmux-frame tmux-mirror"
 
 # install.sh $2.. under HOME=$run/$1, its output in $run/$1.out; the git
 # config it reads and writes is $run/$1.gitconfig, not this checkout's
@@ -32,13 +32,22 @@ hooks_set() { # $1 case
   [[ $(git config --file "$run/$1.gitconfig" core.hooksPath) == dev/githooks ]]
 }
 
+# the file in this checkout that ~/.local/bin/$1 links to
+source_of() { # $1 name
+  case $1 in
+    slice-view) echo "$repo/.agents/bin/slice-view" ;;
+    xclip) echo "$repo/bin/xclip-from-workstation" ;;
+    *) echo "$repo/bin/$1" ;;
+  esac
+}
+
 # whether HOME=$run/$1's ~/.local/bin holds links named $2 (and the loop), each
-# pointing at this checkout's bin/
+# pointing at its file in this checkout
 links_exactly() { # $1 case, $2 names
   local bin=$run/$1/.local/bin name
   [[ $(cd "$bin" && ls | tr '\n' ' ') == "$(printf '%s\n' $2 claude-sidebar-loop | sort | tr '\n' ' ')" ]] || return 1
   for name in $2; do
-    [[ -L $bin/$name && $(readlink "$bin/$name") == "$repo/bin/$name" ]] || return 1
+    [[ -L $bin/$name && $(readlink "$bin/$name") == "$(source_of "$name")" ]] || return 1
   done
 }
 
@@ -58,18 +67,18 @@ slice_view_linked() { # $1 case
 
 install_in host host
 check "host: exits 0" test $? -eq 0
-check "host: links its five scripts, nothing else" links_exactly host "$host_scripts"
+check "host: links its scripts, the kit's slice-view and xclip, nothing else" links_exactly host "$host_links"
 check "host: installs the loop" loop_installed host
 check "host: leaves the frame's config out" test ! -e "$run/host/.tmux-frame.conf" -a ! -L "$run/host/.tmux-frame.conf"
+check "host: links the kit's slice-view" slice_view_linked host
 check "host: points the checkout's hooks at dev/githooks" hooks_set host
 
 install_in ws workstation
 check "workstation: exits 0" test $? -eq 0
-check "workstation: links all eight scripts" links_exactly ws "$workstation_scripts"
+check "workstation: links the host's links and the frame's scripts, nothing else" links_exactly ws "$workstation_links"
 check "workstation: installs the loop" loop_installed ws
 check "workstation: links the frame's config" frame_config_linked ws
 check "workstation: links the kit's slice-view" slice_view_linked ws
-check "host: leaves slice-view out" test ! -L "$run/host/.local/bin/slice-view"
 check "workstation: points the checkout's hooks at dev/githooks" hooks_set ws
 
 # whether a second run under HOME=$run/$1 says nothing changed, and nothing

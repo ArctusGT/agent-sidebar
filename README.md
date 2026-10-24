@@ -57,11 +57,12 @@ rebuild it. `host` installs what the workstation runs there:
 `claude-statusline`, `claude-tmux-status`), and `claude-sidebar` with the
 binary, which the workstation runs there as `claude-sidebar attach` to open a
 background session, `claude-sidebar repos` to list the host's git repos and
-`claude-sidebar start` to start a new session in one of them or in `~`, and
-`xclip`, a stand-in for Claude Code's image paste (below). `workstation` adds
-`ssh-tmux-clipboard`, which `ssh-tmux` runs, and `slice-view`, linked from the
-agent kit in `.agents/bin`, which the frame's `M-v` opens and which checks
-its own prerequisites when it runs.
+`claude-sidebar start` to start a new session in one of them or in `~`,
+`xclip`, a stand-in for Claude Code's image paste (below), and `slice-view`,
+linked from the agent kit in `.agents/bin`, which the frame's `M-v` opens
+there over ssh and which checks its own prerequisites when it runs.
+`workstation` adds `ssh-tmux-clipboard`, which `ssh-tmux` runs, and the
+frame's scripts.
 
 `install.sh` names any prerequisite that is missing (`--help` lists them per
 role), or a target already holding a file or a link elsewhere, and then
