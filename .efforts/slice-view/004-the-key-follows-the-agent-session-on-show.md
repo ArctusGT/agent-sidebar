@@ -36,12 +36,12 @@ from the running sidebar's rows.
   [PROJECT]` from `slice-view/001`
 
 **Acceptance criteria:**
-- [ ] In the Mac's frame, `M-v` with an agent session of this host on
+- [x] In the Mac's frame, `M-v` with an agent session of this host on
       show opens the view on that session's repo, from a shell pane in
       another directory of the same window as well
-- [ ] With no agent session on show, the float says so and a key closes
+- [x] With no agent session on show, the float says so and a key closes
       it
-- [ ] With an agent session of another host on show, the float names the
+- [x] With an agent session of another host on show, the float names the
       host and says the view reads only this host
 
 **For the Maintainer:**
