@@ -63,3 +63,10 @@ session's two children were exactly its two shells.
 - Telling a subagent's foreground Bash call from a background shell;
   under an idle session with subagents running, both count
 - Any change to the hooks or the state file
+
+**For the Maintainer:**
+- `claude-sessions` hands jq each session's side data as a separate map
+  (`repos`, `shells`, and the subagent counts as named arguments), each
+  built by its own pass. One `{sid: {repo, shells, subagents}}` object
+  built in the loop would replace them, and touches the existing `repos`
+  plumbing, so it is left for a decision.

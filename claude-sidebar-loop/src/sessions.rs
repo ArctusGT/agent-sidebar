@@ -91,8 +91,8 @@ pub fn read(sources: &Sources) -> Vec<Value> {
         return Vec::new();
     }
     let records = records(&sources.records);
-    let shell_parents = shell_parents();
-    let sessions = live_sessions(&sources.state, &records, &shell_parents, &sources.home);
+    let shells_by_parent = shells_by_parent();
+    let sessions = live_sessions(&sources.state, &records, &shells_by_parent, &sources.home);
     if sessions.is_empty() {
         return sessions;
     }
@@ -271,11 +271,11 @@ fn json_files(dir: &Path) -> Vec<PathBuf> {
 /// where there are records, since a background job's hooks run under the
 /// `claude daemon`, so its state file can hold the daemon's pid, which
 /// outlives the job; a session missing from the records has ended. Its
-/// shells are the ones `shell_parents` lists under that pid
+/// shells are the ones `shells_by_parent` counts under that pid
 fn live_sessions(
     dir: &Path,
     records: &Records,
-    shell_parents: &[String],
+    shells_by_parent: &HashMap<String, usize>,
     home: &Path,
 ) -> Vec<Value> {
     let mut sessions = Vec::new();
@@ -295,18 +295,17 @@ fn live_sessions(
         };
         // jq passes over a state that is no object
         for mut state in states.into_iter().filter(|s| matches!(s, Value::Object(_))) {
-            let pid = liveness_pid(&state, &id, records).clone();
-            if !alive(&pid) {
+            let pid = liveness_pid(&state, &id, records);
+            if !alive(pid) {
                 remove_session(dir, &id);
                 continue;
             }
+            let shells = shells_by_parent.get(&pid.text()).copied().unwrap_or(0);
             let own = record(records, state.get("session_id"));
             if own.is_some_and(|r| r.spare) {
                 continue;
             }
             add_fields(&mut state, dir, &id, own, home);
-            let pid = pid.text();
-            let shells = shell_parents.iter().filter(|parent| **parent == pid).count();
             state.set("shells", Value::Number(shells.to_string()));
             sessions.push(state);
         }
@@ -417,13 +416,17 @@ fn context(dir: &Path, id: &str) -> Value {
         .unwrap_or(Value::Null)
 }
 
-/// the parent pid of every Bash tool command on this host, once per command:
-/// each runs as a direct child of its session's Claude Code process, as
-/// `<shell> -c source <claude config dir>/shell-snapshots/…`, which nothing
-/// else it starts does
-fn shell_parents() -> Vec<String> {
+/// {parent pid: its Bash tool commands} over this host: each runs as a
+/// direct child of its session's Claude Code process, as `<shell> -c source
+/// <claude config dir>/shell-snapshots/…`, which nothing else it starts does.
+/// Keyed by the pid's text, as `claude-sessions` compares them
+fn shells_by_parent() -> HashMap<String, usize> {
     let listed = gather::output(Command::new("ps").args(["-A", "-o", "ppid=", "-o", "args="]));
-    listed.lines().filter_map(shell_parent).collect()
+    let mut counts = HashMap::new();
+    for parent in listed.lines().filter_map(shell_parent) {
+        *counts.entry(parent).or_insert(0) += 1;
+    }
+    counts
 }
 
 /// the parent pid on a line of `ps -o ppid= -o args=`, where the line is a

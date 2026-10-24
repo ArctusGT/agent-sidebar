@@ -38,7 +38,7 @@ set -m
 bash -c "$shell & $shell & wait" & shelled=$!
 set +m
 for _ in {1..50}; do
-  (( $(ps -A -o ppid= -o args= | awk -v p="$shelled" '$1 == p && $4 == "source"' | wc -l) == 2 )) && break
+  (( $(ps -A -o ppid= -o args= | awk -v p="$shelled" '$1 == p && $3 == "-c" && $4 == "source"' | wc -l) == 2 )) && break
   sleep 0.1
 done
 
