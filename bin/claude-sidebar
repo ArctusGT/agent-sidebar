@@ -66,9 +66,9 @@
 #                     down, hidden directories skipped
 #   slice-view        the kit's slice-view, as the frame's M-v runs it in a
 #                     float: on the project of the pane the frame's right pane
-#                     shows, else of the cwd; refused where that pane is an
-#                     ssh-tmux relay to another host. A refusal, such as no
-#                     .efforts, stays up until a key
+#                     shows (run by hand with no frame, of the cwd); refused
+#                     where that pane is an ssh-tmux relay to another host.
+#                     A refusal, such as no .efforts, stays up until a key
 #   keys frame|fzf    apply the keybindings file: `frame` binds the frame's keys
 #                     in the tmux it runs under (the frame's conf calls it, and
 #                     a reload of that conf calls it again); `fzf` prints the
@@ -703,7 +703,7 @@ slice_view() {
   if at_frame; then
     main=$(frame_main)
     # the host first, - where none: display -p prints a tab as _, and a path
-    # may hold spaces, which the last name read takes whole
+    # may hold spaces, which the last variable read takes whole
     [[ -n $main ]] && read -r host dir < <(work display -p -c "${main#* }" \
       '#{?@ssh_tmux,#{@ssh_tmux},-} #{pane_current_path}' 2>/dev/null)
   fi
@@ -712,8 +712,7 @@ slice_view() {
     echo "slice-view: the pane on show is on $host, and slice-view reads only this host"
     status=1
   else
-    [[ -z $dir ]] || cd "$dir"
-    "$HOME/.local/bin/slice-view" || status=$?
+    "$HOME/.local/bin/slice-view" ${dir:+"$dir"} || status=$?
   fi
   # 130 is fzf's esc or ctrl-c, the view's own way out
   ((status == 0 || status == 130)) && return

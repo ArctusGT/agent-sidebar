@@ -221,7 +221,7 @@ them.
 | `cursor-down` | `C-M-Down` | frame: in the sidebar, move its cursor down; elsewhere the key passes on |
 | `cursor-enter` | `C-M-Right` | frame: in the sidebar, as `jump`; elsewhere the key passes on |
 | `cursor-left` | `C-M-Left` | frame: in the sidebar, nothing; elsewhere the key passes on |
-| `slice-view` | `M-v` | frame: open `.agents/bin/slice-view` in a tmux popup on the focused pane's project |
+| `slice-view` | `M-v` | frame: open `.agents/bin/slice-view` in a tmux popup on the project of the pane on show in the right pane; on an ssh-tmux relay, say it reads only this host |
 | `jump` | `enter,left-click` | sidebar: show the entry under the cursor |
 | `pin` | `alt-p` | sidebar: pin the repo of the entry under the cursor |
 | `new-session` | `alt-n` | sidebar: start a session in the host's home directory |
