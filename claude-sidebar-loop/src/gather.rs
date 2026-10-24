@@ -51,15 +51,16 @@ pub struct Host {
 }
 
 impl Host {
-    /// this host, with `sessions`; on show, the first pane of the window on
-    /// show that is a session's, so a shell beside a session puts it on show
+    /// this host, with `sessions`; on show, the session in the pane shown,
+    /// else the first of the panes beside it that is a session's, so a shell
+    /// beside a session puts it on show
     fn local(on_show: &OnShow, sessions: Vec<Value>) -> Host {
-        let window: &[String] = match on_show {
-            OnShow::Local(window) => window,
-            _ => &[],
+        let candidates: Vec<&String> = match on_show {
+            OnShow::Local { shown, beside } => std::iter::once(shown).chain(beside).collect(),
+            _ => Vec::new(),
         };
-        let on_show = window
-            .iter()
+        let on_show = candidates
+            .into_iter()
             .find(|&pane| {
                 sessions
                     .iter()
@@ -91,8 +92,9 @@ enum OnShow {
     /// nothing: no frame, or tmux did not say
     #[default]
     Nothing,
-    /// a pane of the usual tmux on this host, then the rest of its window's
-    Local(Vec<String>),
+    /// a pane of the usual tmux on this host, and the other panes of its
+    /// window, the one last active there first
+    Local { shown: String, beside: Vec<String> },
     /// a host's relay window, by its ssh host
     Relay(String),
 }
@@ -133,21 +135,31 @@ fn on_show() -> OnShow {
     let (pane, host) = line.split_once([' ', '\t']).unwrap_or((line, ""));
     match (pane, host.trim()) {
         ("", _) => OnShow::Nothing,
-        (pane, "") => OnShow::Local(window(pane)),
+        (pane, "") => OnShow::Local {
+            shown: pane.to_string(),
+            beside: beside(pane),
+        },
         (_, host) => OnShow::Relay(host.to_string()),
     }
 }
 
-/// pane `pane` of the usual tmux, then the rest of its window's
-fn window(pane: &str) -> Vec<String> {
+/// the other panes of pane `pane`'s window in the usual tmux, the one last
+/// active there first
+fn beside(pane: &str) -> Vec<String> {
     let panes = output(
         Command::new("tmux")
-            .args(["list-panes", "-t", pane, "-F", "#{pane_id}"])
+            .args(["list-panes", "-t", pane, "-F", "#{pane_last} #{pane_id}"])
             .env_remove("TMUX")
             .env_remove("TMUX_PANE"),
     );
-    let rest = panes.lines().filter(|&p| p != pane).map(str::to_string);
-    std::iter::once(pane.to_string()).chain(rest).collect()
+    let mut beside: Vec<(&str, &str)> = panes
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .filter(|&(_, p)| p != pane)
+        .collect();
+    // stable, so the rest keep tmux's order
+    beside.sort_by_key(|&(last, _)| last != "1");
+    beside.into_iter().map(|(_, p)| p.to_string()).collect()
 }
 
 /// the tty of the frame's right pane, as `claude-sidebar`'s `frame_main`
@@ -404,18 +416,20 @@ mod tests {
 
     #[test]
     fn puts_on_show_the_session_in_the_window_of_the_pane_on_show() {
-        let on_show = |window: &[&str]| {
+        let on_show = |shown: &str, beside: &[&str]| {
             let sessions = json::parse_stream(
                 &[session("a", "\"%1\"", "cli"), session("b", "\"%2\"", "cli")].concat(),
             )
             .unwrap();
-            let window = window.iter().map(|p| p.to_string()).collect();
-            Host::local(&OnShow::Local(window), sessions).on_show
+            let shown = shown.to_string();
+            let beside = beside.iter().map(|p| p.to_string()).collect();
+            Host::local(&OnShow::Local { shown, beside }, sessions).on_show
         };
-        assert_eq!(on_show(&["%2", "%1"]).as_deref(), Some("%2"));
-        // a shell beside a session's pane
-        assert_eq!(on_show(&["%3", "%1"]).as_deref(), Some("%1"));
-        assert_eq!(on_show(&["%3", "%4"]), None);
+        assert_eq!(on_show("%2", &["%1"]).as_deref(), Some("%2"));
+        // a shell beside a session's pane, and beside two, the last active first
+        assert_eq!(on_show("%3", &["%1"]).as_deref(), Some("%1"));
+        assert_eq!(on_show("%3", &["%2", "%1"]).as_deref(), Some("%2"));
+        assert_eq!(on_show("%3", &["%4"]), None);
     }
 
     #[test]
