@@ -58,7 +58,9 @@ binary, which the workstation runs there as `claude-sidebar attach` to open a
 background session, `claude-sidebar repos` to list the host's git repos and
 `claude-sidebar start` to start a new session in one of them or in `~`, and
 `xclip`, a stand-in for Claude Code's image paste (below). `workstation` adds
-`ssh-tmux-clipboard`, which `ssh-tmux` runs.
+`ssh-tmux-clipboard`, which `ssh-tmux` runs, and `slice-view`, linked from the
+agent kit in `.agents/bin`, which the frame's `M-v` opens and which checks
+its own prerequisites when it runs.
 
 `install.sh` names any prerequisite that is missing (`--help` lists them per
 role), or a target already holding a file or a link elsewhere, and then
@@ -219,7 +221,7 @@ them.
 | `cursor-down` | `C-M-Down` | frame: in the sidebar, move its cursor down; elsewhere the key passes on |
 | `cursor-enter` | `C-M-Right` | frame: in the sidebar, as `jump`; elsewhere the key passes on |
 | `cursor-left` | `C-M-Left` | frame: in the sidebar, nothing; elsewhere the key passes on |
-| `slice-view` | `M-v` | frame: open the kit's `slice-view` in a float on the focused pane's project |
+| `slice-view` | `M-v` | frame: open `.agents/bin/slice-view` in a tmux popup on the focused pane's project |
 | `jump` | `enter,left-click` | sidebar: show the entry under the cursor |
 | `pin` | `alt-p` | sidebar: pin the repo of the entry under the cursor |
 | `new-session` | `alt-n` | sidebar: start a session in the host's home directory |
