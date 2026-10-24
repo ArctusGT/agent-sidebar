@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A key in the frame opens the kit's `slice-view` in a float over the pane it is pressed in, on the project that pane is in, as the picker's `M-Space` opens a float
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [slice-view/001-a-view-of-slices-edges-and-worktrees]
 
 **Current behavior:**
@@ -32,6 +32,11 @@ as the prototype was:
 - [ ] The key is rebindable, and its default collides with no binding of
       the frame, tmux or Omarchy's configuration, by a listing of their
       key tables
+
+**For the Maintainer:**
+- With the sidebar focused, `M-v` opens on the sidebar pane's cwd, not on
+  the session shown in the right pane. The criterion's "focused pane"
+  allows it; whether the right pane's project is wanted there is open
 
 **Out of scope:**
 - Opening it on a remote host's projects; the view reads the host it runs
