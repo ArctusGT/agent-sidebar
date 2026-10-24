@@ -33,11 +33,6 @@ as the prototype was:
       the frame, tmux or Omarchy's configuration, by a listing of their
       key tables
 
-**For the Maintainer:**
-- With the sidebar focused, `M-v` opens on the sidebar pane's cwd, not on
-  the session shown in the right pane. The criterion's "focused pane"
-  allows it; whether the right pane's project is wanted there is open
-
 **Out of scope:**
 - Opening it on a remote host's projects; the view reads the host it runs
   on
