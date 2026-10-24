@@ -4,7 +4,7 @@
 # says so where no session is on show, where the one on show is on another
 # host and where it is in no repo.
 # Prints one ok or FAIL line per case.
-#   slice-view.sh   (no arguments)
+#   slice-view.sh   (SIDEBAR chooses the script, as in lib.sh)
 # Runs the script under a scratch TMPDIR and HOME, whose
 # ~/.local/bin/slice-view prints the project it is given; touches no tmux.
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }

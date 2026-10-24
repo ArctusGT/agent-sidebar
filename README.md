@@ -175,7 +175,7 @@ These are the default keys, and the file below rebinds the ones it names.
 |---|---|
 | click, or `Enter` in the sidebar | show that session in the right pane |
 | `M-1` … `M-9` | the same for the entry numbered 1 to 9 |
-| `M-Shift-1` … `M-Shift-9` | pin the repo in the right pane to that number, so `M-N` comes back to it |
+| `M-Shift-1` … `M-Shift-9` | pin the repo of the session on show to that number, so `M-N` comes back to it |
 | `M-p` in the sidebar, on a repo's first entry | pin that repo to the number pressed next, 1 to 9; `0` unpins it |
 | `M-n` in the sidebar, on a host's heading or entry | start a new session in that host's home directory and show it in the right pane; a host that does not answer says so in tmux's message line and opens nothing |
 | `M-o` in the sidebar, on a host's heading or entry | pick one of that host's git repos, or `~`, and start a new session there as `M-n` does, in the tmux session named for it; `Esc` picks none, and a host that does not answer says so in tmux's message line and opens nothing |
@@ -217,12 +217,12 @@ them.
 |---|---|---|
 | `sidebar-toggle` | `M-s` | frame: move into the sidebar, and back out |
 | `jump-1` … `jump-9` | `M-1` … `M-9` | frame: show the entry numbered 1 to 9 |
-| `pin-1` … `pin-9` | `M-!`, `M-S-1`, `M-S-!` … `M-(`, `M-S-9`, `M-S-(` | frame: pin the repo in the right pane to that number, as `claude-sidebar pin-shown N` |
+| `pin-1` … `pin-9` | `M-!`, `M-S-1`, `M-S-!` … `M-(`, `M-S-9`, `M-S-(` | frame: pin the repo of the session on show to that number, as `claude-sidebar pin-shown N` |
 | `cursor-up` | `C-M-Up` | frame: in the sidebar, move its cursor up; elsewhere the key passes on |
 | `cursor-down` | `C-M-Down` | frame: in the sidebar, move its cursor down; elsewhere the key passes on |
 | `cursor-enter` | `C-M-Right` | frame: in the sidebar, as `jump`; elsewhere the key passes on |
 | `cursor-left` | `C-M-Left` | frame: in the sidebar, nothing; elsewhere the key passes on |
-| `slice-view` | `M-v` | frame: open `.agents/bin/slice-view` in a tmux popup on the repo of the agent session on show; with none on show, or one on another host, say so |
+| `slice-view` | `M-v` | frame: open `.agents/bin/slice-view` in a tmux popup on the repo of the agent session on show; with none on show, one on another host or one in no repo, say so |
 | `jump` | `enter,left-click` | sidebar: show the entry under the cursor |
 | `pin` | `alt-p` | sidebar: pin the repo of the entry under the cursor |
 | `new-session` | `alt-n` | sidebar: start a session in the host's home directory |
@@ -257,9 +257,10 @@ the host. Outside the frame the edges do nothing.
 
 Each host's sessions are grouped by repo: `~` first, then the rest of the home
 directory, then the rest, alphabetically. A session in a subdirectory or a
-worktree joins its repo. The first of each group, the one in the right pane
-when it is there, else the one in the active window of its tmux session (among
-several, in `claude-sessions` order), is labelled with the repo and
+worktree joins its repo. The first of each group, the one on show (in the
+right pane, or in the window of a shell there) when there is one, else the one
+in the active window of its tmux session (among several, in `claude-sessions`
+order), is labelled with the repo and
 numbered if it is in a tmux pane; the rest are indented under it, unnumbered
 and dimmed: other panes in the repo, then background sessions. Selecting one
 makes it the first, and the cursor follows it there. A repo pinned with `M-Shift-N` or `M-p` keeps its

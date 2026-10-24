@@ -28,7 +28,7 @@
 #                     repo that had it; 0 unpins REPO, and any other key leaves
 #                     the pins as they are. The pins are in
 #                     ${XDG_STATE_HOME:-~/.local/state}/claude-sidebar/pins
-#   pin-shown N       pin the repo on show in the frame's right pane to entry
+#   pin-shown N       pin the repo of the agent session on show to entry
 #                     number N (Alt+Shift+1..9, in the usual tmux), as the
 #                     running sidebar shows it; with none on show, says so in
 #                     tmux's message line
