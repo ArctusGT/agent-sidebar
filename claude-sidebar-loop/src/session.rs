@@ -81,6 +81,10 @@ pub struct Session {
     pub since: f64,
     /// the subagents running
     pub subagents: Number,
+    /// the Bash tool commands running under its process, a background one
+    /// outliving the turn that started it. 0 where the host's output has no
+    /// such field
+    pub shells: u64,
     /// the context used, in percent, where the status line has recorded it
     pub used_pct: Option<Number>,
     /// a session of the desktop app, which has no pane to jump to unless
@@ -124,6 +128,7 @@ impl Session {
             state,
             since: Number::required(field("since"))?.value,
             subagents: Number::required(field("subagents"))?,
+            shells: Number::optional(field("shells"))?.map_or(0, |n| n.value as u64),
             used_pct: Number::optional(field("context").get("used_pct"))?,
             desktop: field("entrypoint").as_str() == Some("claude-desktop"),
             unseen: matches!(field("unseen"), Value::Bool(true)),
@@ -171,6 +176,13 @@ mod tests {
         assert!(parse(&marked).unwrap().active);
         let clear = WHOLE.replace(r#""cwd""#, r#""active":false,"cwd""#);
         assert!(!parse(&clear).unwrap().active);
+    }
+
+    #[test]
+    fn shells_are_0_where_the_host_gives_no_count() {
+        assert_eq!(parse(WHOLE).unwrap().shells, 0);
+        let counted = WHOLE.replace(r#""cwd""#, r#""shells":2,"cwd""#);
+        assert_eq!(parse(&counted).unwrap().shells, 2);
     }
 
     #[test]

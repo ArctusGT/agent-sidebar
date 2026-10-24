@@ -227,6 +227,14 @@ impl Entry {
         } else {
             String::new()
         };
+        // shells still running once its turn is over, as a dev server it
+        // started, in the working colour too; while it works its foreground
+        // Bash call is one, and expected
+        let shells_label = if session.state != State::Working && session.shells > 0 {
+            format!("  {}", paint(&format!("${}", session.shells), ORANGE))
+        } else {
+            String::new()
+        };
         let background_label = if has_pane {
             String::new()
         } else {
@@ -237,7 +245,7 @@ impl Entry {
         // reset at the end, or the dim of a background entry leaks into the
         // entries fzf draws after it
         let status_text = format!(
-            "   {state} {age}{unseen_label}{subagents_label}{background_label}\n{indent}{dim}{context}{RESET}"
+            "   {state} {age}{unseen_label}{subagents_label}{shells_label}{background_label}\n{indent}{dim}{context}{RESET}"
         );
         Entry {
             fields,
@@ -865,6 +873,40 @@ mod tests {
         assert!(status_line("").starts_with("   idle 1m\n"));
         assert!(status_line(",\"unseen\":false").starts_with("   idle 1m\n"));
         assert!(status_line(",\"unseen\":true").starts_with("   idle 1m \x1b[35m●\x1b[39m\n"));
+    }
+
+    #[test]
+    fn a_session_not_working_shows_its_running_shells() {
+        let status_line = |state: &str, extra: &str| {
+            let text = format!(
+                "{{\"session_id\":\"1\",\"tmux_pane\":\"%1\",\"state\":\"{state}\",\
+                 \"since\":1,\"subagents\":0{extra}}}"
+            );
+            let session = Session::parse(&crate::json::parse_stream(&text).unwrap()[0]).unwrap();
+            let view = View {
+                width: 20,
+                warn: 50.0,
+                now: 120,
+                pins: Pins::parse(""),
+            };
+            let host = Host {
+                label: "local".into(),
+                ssh_host: String::new(),
+                relay: String::new(),
+                down: false,
+                on_show: None,
+                sessions: vec![],
+            };
+            let entry = Entry::new(&session, &host, None, false, &view);
+            entry.texts[2].lines().next().unwrap().to_string()
+        };
+        let shells = format!("  {}", paint("$2", ORANGE));
+        assert_eq!(status_line("idle", ",\"shells\":2"), format!("   idle 1m{shells}"));
+        assert_eq!(status_line("waiting", ",\"shells\":2"), format!("   waiting 1m{shells}"));
+        assert_eq!(status_line("working", ",\"shells\":2"), "   working 1m");
+        assert_eq!(status_line("idle", ",\"shells\":0"), "   idle 1m");
+        // a remote host whose claude-sessions predates the field
+        assert_eq!(status_line("idle", ""), "   idle 1m");
     }
 
     #[test]
