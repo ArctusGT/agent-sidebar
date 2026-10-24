@@ -12,8 +12,10 @@
 #                            and ~/.local/bin/xclip, a stand-in answering
 #                            Claude Code's image paste from the workstation
 #   install.sh workstation   the host's part, plus ssh-tmux,
-#                            ssh-tmux-clipboard, tmux-frame, tmux-mirror and
-#                            tmux/tmux-frame.conf as ~/.tmux-frame.conf
+#                            ssh-tmux-clipboard, tmux-frame, tmux-mirror,
+#                            tmux/tmux-frame.conf as ~/.tmux-frame.conf and
+#                            the kit's .agents/bin/slice-view, which the
+#                            frame's M-v opens
 # Needs jq, bash 5, tmux, cargo 1.92 and curl (which the xclip stand-in runs)
 # for both roles, and fzf 0.74 and perl for the workstation. Changes nothing while one is missing, or while
 # a target holds anything but its link into this checkout, or the checkout's
@@ -37,7 +39,8 @@ case $1 in
   workstation)
     scripts+=(ssh-tmux ssh-tmux-clipboard tmux-frame tmux-mirror)
     needs+=(fzf:0.74 perl)
-    link "$HOME/.tmux-frame.conf" "$repo/tmux/tmux-frame.conf" ;;
+    link "$HOME/.tmux-frame.conf" "$repo/tmux/tmux-frame.conf"
+    link "$bin/slice-view" "$repo/.agents/bin/slice-view" ;;
   *) usage >&2; exit 2 ;;
 esac
 role=$1

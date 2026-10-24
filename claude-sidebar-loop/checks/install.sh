@@ -64,6 +64,8 @@ check "workstation: exits 0" test $? -eq 0
 check "workstation: links all eight scripts" links_exactly ws "$workstation_scripts"
 check "workstation: installs the loop" loop_installed ws
 check "workstation: links the frame's config" frame_config_linked ws
+check "workstation: links the kit's slice-view" test "$(readlink "$run/ws/.local/bin/slice-view")" == "$repo/.agents/bin/slice-view"
+check "host: leaves slice-view out" test ! -L "$run/host/.local/bin/slice-view"
 check "workstation: points the checkout's hooks at dev/githooks" hooks_set ws
 
 # whether a second run under HOME=$run/$1 says nothing changed, and nothing
