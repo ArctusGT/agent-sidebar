@@ -2,7 +2,9 @@
 # install.sh: put the Claude sessions sidebar in place for this host's role, as
 # symlinks into this checkout at the paths the scripts call each other by, and
 # the loop built from this checkout as ~/.local/bin/claude-sidebar-loop. A pull
-# updates the scripts; running it again rebuilds the loop.
+# updates the scripts; running it again rebuilds the loop. Also points this
+# checkout's git at dev/githooks (core.hooksPath), which git never takes up
+# from a pull: post-merge there removes an agent's worktree once merged.
 #   install.sh host          a remote whose sessions a workstation's sidebar
 #                            lists and opens: claude-sessions,
 #                            claude-session-state, claude-statusline,
@@ -14,7 +16,8 @@
 #                            tmux/tmux-frame.conf as ~/.tmux-frame.conf
 # Needs jq, bash 5, tmux, cargo 1.92 and curl (which the xclip stand-in runs)
 # for both roles, and fzf 0.74 and perl for the workstation. Changes nothing while one is missing, or while
-# a target holds anything but its link into this checkout.
+# a target holds anything but its link into this checkout, or the checkout's
+# core.hooksPath names somewhere else.
 # HOME chooses where things land.
 # Written for bash 3.2, macOS's own, so that it can name bash 5 as missing.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
@@ -92,6 +95,12 @@ if [[ -L $bin/claude-sidebar-loop ]]; then
   echo "install.sh: ~/.local/bin/claude-sidebar-loop links to $(readlink "$bin/claude-sidebar-loop"), where the loop is copied" >&2
   taken=1
 fi
+# hooks set elsewhere are the host's own too
+hooks=$(git -C "$repo" config --get core.hooksPath)
+if [[ -n $hooks && $hooks != dev/githooks ]]; then
+  echo "install.sh: this checkout's core.hooksPath is $hooks, not dev/githooks" >&2
+  taken=1
+fi
 (( taken )) && { echo "install.sh: changed nothing; move those aside and run it again" >&2; exit 1; }
 
 crate=$repo/claude-sidebar-loop
@@ -114,4 +123,9 @@ for i in "${todo[@]}"; do
   echo "linked $(shown "${targets[i]}")"
   changed=1
 done
+if [[ -z $hooks ]]; then
+  git -C "$repo" config core.hooksPath dev/githooks || exit 1
+  echo "set this checkout's core.hooksPath to dev/githooks"
+  changed=1
+fi
 (( changed )) || echo "install.sh: nothing to change"

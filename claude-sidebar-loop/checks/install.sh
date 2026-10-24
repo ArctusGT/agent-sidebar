@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Check the repo's install.sh, each case under a HOME of its own: what each role
-# puts in place, a second run, a taken target and a missing prerequisite.
+# puts in place, a second run, a taken target, a core.hooksPath set elsewhere
+# and a missing prerequisite.
 # Prints one ok or FAIL line per case.
 #   install.sh   (no arguments)
 # Builds the loop into the crate's target/, as the installer does. Changes
-# nothing outside its temporary directory; keeps the real CARGO_HOME and
+# nothing outside its temporary directory, where each case's git config is
+# too (GIT_CONFIG); keeps the real CARGO_HOME and
 # RUSTUP_HOME, so cargo finds its toolchain under the scratch HOME. TMPDIR
 # chooses where that directory goes.
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
@@ -17,11 +19,17 @@ export CARGO_HOME=${CARGO_HOME:-$HOME/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.
 host_scripts="claude-session-state claude-sessions claude-sidebar claude-statusline claude-tmux-status"
 workstation_scripts="claude-session-state claude-sessions claude-sidebar claude-statusline claude-tmux-status ssh-tmux tmux-frame tmux-mirror"
 
-# install.sh $2.. under HOME=$run/$1, its output in $run/$1.out
+# install.sh $2.. under HOME=$run/$1, its output in $run/$1.out; the git
+# config it reads and writes is $run/$1.gitconfig, not this checkout's
 install_in() { # $1 case
   local home=$run/$1; shift
   mkdir -p "$home"
-  HOME=$home "$installer" "$@" >"$home.out" 2>&1
+  HOME=$home GIT_CONFIG=$home.gitconfig "$installer" "$@" >"$home.out" 2>&1
+}
+
+# whether the case's git config points hooks at dev/githooks
+hooks_set() { # $1 case
+  [[ $(git config --file "$run/$1.gitconfig" core.hooksPath) == dev/githooks ]]
 }
 
 # whether HOME=$run/$1's ~/.local/bin holds links named $2 (and the loop), each
@@ -49,12 +57,14 @@ check "host: exits 0" test $? -eq 0
 check "host: links its five scripts, nothing else" links_exactly host "$host_scripts"
 check "host: installs the loop" loop_installed host
 check "host: leaves the frame's config out" test ! -e "$run/host/.tmux-frame.conf" -a ! -L "$run/host/.tmux-frame.conf"
+check "host: points the checkout's hooks at dev/githooks" hooks_set host
 
 install_in ws workstation
 check "workstation: exits 0" test $? -eq 0
 check "workstation: links all eight scripts" links_exactly ws "$workstation_scripts"
 check "workstation: installs the loop" loop_installed ws
 check "workstation: links the frame's config" frame_config_linked ws
+check "workstation: points the checkout's hooks at dev/githooks" hooks_set ws
 
 # whether a second run under HOME=$run/$1 says nothing changed, and nothing
 # under it was created, removed or written
@@ -85,6 +95,17 @@ foreign_link() { ln -s /usr/bin/true "$1"; }
 check "a real file at one target is named, exit non-zero, nothing else created" refuses_taken_target real real_file claude-statusline
 check "a symlink elsewhere at one target is named, exit non-zero, nothing else created" refuses_taken_target foreign foreign_link claude-statusline
 check "a symlink where the loop is copied is named, exit non-zero, nothing else created" refuses_taken_target loop-link foreign_link claude-sidebar-loop
+
+# whether workstation under HOME=$run/$1, with the checkout's core.hooksPath
+# already naming another directory, names it, exits non-zero, leaves HOME
+# empty and the setting as it was
+refuses_foreign_hooks() { # $1 case
+  git config --file "$run/$1.gitconfig" core.hooksPath .husky
+  ! install_in "$1" workstation &&
+    grep -q 'core.hooksPath is .husky' "$run/$1.out" && [[ -z $(ls -A "$run/$1") ]] &&
+    [[ $(git config --file "$run/$1.gitconfig" core.hooksPath) == .husky ]]
+}
+check "a core.hooksPath set elsewhere is named, exit non-zero, nothing changed" refuses_foreign_hooks hooks
 
 # whether a second argument is refused with usage, exit 2, and HOME left empty
 refuses_extra_argument() { # $1 case
