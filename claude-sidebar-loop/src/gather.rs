@@ -152,14 +152,14 @@ fn beside(pane: &str) -> Vec<String> {
             .env_remove("TMUX")
             .env_remove("TMUX_PANE"),
     );
-    let mut beside: Vec<(&str, &str)> = panes
+    let mut others: Vec<(&str, &str)> = panes
         .lines()
         .filter_map(|line| line.split_once(' '))
         .filter(|&(_, p)| p != pane)
         .collect();
     // stable, so the rest keep tmux's order
-    beside.sort_by_key(|&(last, _)| last != "1");
-    beside.into_iter().map(|(_, p)| p.to_string()).collect()
+    others.sort_by_key(|&(last, _)| last != "1");
+    others.into_iter().map(|(_, p)| p.to_string()).collect()
 }
 
 /// the tty of the frame's right pane, as `claude-sidebar`'s `frame_main`

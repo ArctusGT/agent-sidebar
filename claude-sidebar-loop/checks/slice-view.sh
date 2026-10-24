@@ -8,7 +8,8 @@
 # Runs the script under a scratch TMPDIR and HOME, whose
 # ~/.local/bin/slice-view prints the project it is given; touches no tmux.
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
-BINARY=${BINARY:-/bin/true} # the script runs no gather here
+# lib.sh builds the loop where BINARY is unset; this check runs no gather
+BINARY=${BINARY:-/bin/true}
 source "$(dirname "$0")/lib.sh"
 run=$(mktemp -d "${TMPDIR:-/tmp}/chkview.XXXXXX")
 trap 'rm -rf "$run"' EXIT
