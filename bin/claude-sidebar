@@ -66,9 +66,10 @@
 #                     down, hidden directories skipped
 #   slice-view        the kit's slice-view, as the frame's M-v runs it in a
 #                     float: on the repo of the agent session the sidebar has
-#                     on show; refused where none is, or where it is on
-#                     another host. A refusal, such as no .efforts, stays up
-#                     until a key
+#                     on show, on that session's host (over ssh where it is
+#                     another); refused where none is. A refusal, such as no
+#                     .efforts or a tool missing on the host, stays up until
+#                     a key
 #   keys frame|fzf    apply the keybindings file: `frame` binds the frame's keys
 #                     in the tmux it runs under (the frame's conf calls it, and
 #                     a reload of that conf calls it again); `fzf` prints the
@@ -699,9 +700,11 @@ pick() { # $1 entry number, as the rows number the entries
 }
 
 # the kit's slice view in the float the frame's key opens, on the repo of the
-# agent session on show in the frame's right pane: quitting the view closes
-# the float, and a refusal (no session on show, one on another host, no
-# .efforts in its repo, a command missing) leaves its message up until a key
+# agent session on show in the frame's right pane, run on that session's host:
+# over ssh where it is another. Quitting the view closes the float, and a
+# refusal (no session on show, one in no repo, no .efforts in its repo, a
+# command missing on its host, the host out of reach) leaves its message up
+# until a key
 slice_view() {
   local entry host repo status=0
   entry=$(shown)
@@ -709,12 +712,15 @@ slice_view() {
   if [[ -z $entry ]]; then
     echo "slice-view: no agent session on show"
     status=1
-  elif [[ -n $host ]]; then
-    echo "slice-view: the agent session on show is on $host, and slice-view reads only this host"
-    status=1
   elif [[ -z $repo ]]; then
     echo "slice-view: the agent session on show is in no repo"
     status=1
+  elif [[ -n $host ]]; then
+    # the repo quoted for the host's shell, its leading ~ left to expand there;
+    # -t, as the view draws on a terminal
+    local ssh_opts=("${ssh_opts[@]}" -t) quoted
+    quoted=$(printf %q "$repo")
+    host_ssh "$host" slice-view "${quoted/#\\\~/\~}" || status=$?
   else
     "$HOME/.local/bin/slice-view" "${repo/#\~/$HOME}" || status=$?
   fi
