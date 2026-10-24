@@ -74,16 +74,16 @@ with `.efforts`.
 - `--help`, as every kit script answers
 
 **Acceptance criteria:**
-- [ ] In a fixture project, each layout lists every slice once (deps
+- [x] In a fixture project, each layout lists every slice once (deps
       repeating a slice under each of its blockers), with the right glyph,
       ticks and open or closed blockers
-- [ ] The flow chart draws the prototype's fixture: three slices into one
+- [x] The flow chart draws the prototype's fixture: three slices into one
       meeting at it, and a diamond with a closed blocker, every edge
       present and no unrelated slices joined
-- [ ] In a fixture with real worktrees, one named after its slice links,
+- [x] In a fixture with real worktrees, one named after its slice links,
       one carrying only the number is marked guessed, and one with a
       generated name lists as linked to nothing
-- [ ] The leader's keys each do what they name, and `esc` in the leader
+- [x] The leader's keys each do what they name, and `esc` in the leader
       leaves the view open
 - [ ] The Maintainer opens it in a tmux popup on linux-ws, over ssh from
       the Mac, and finds it as the prototype was: `␣yy` pastes on the
