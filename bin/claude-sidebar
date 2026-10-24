@@ -106,11 +106,13 @@ ssh_opts=(-o BatchMode=yes -o ConnectTimeout=3 -o ServerAliveInterval=2
 # run the command line $2… on ssh host $1, as one line for its shell, with
 # ~/.local/bin first on its PATH: a shell ssh starts need not read the file
 # that puts it there (Tailscale SSH's does not), and a host's system tmux may
-# be another version
-host_ssh() { # $1 ssh host, then the command line
+# be another version. -t first gives the command a terminal
+host_ssh() { # [-t], $1 ssh host, then the command line
+  local tty=()
+  [[ $1 == -t ]] && { tty=(-t); shift; }
   local host=$1
   shift
-  ssh "${ssh_opts[@]}" "$host" "PATH=\$HOME/.local/bin:\$PATH; $*"
+  ssh "${ssh_opts[@]}" "${tty[@]}" "$host" "PATH=\$HOME/.local/bin:\$PATH; $*"
 }
 cache=${TMPDIR:-/tmp}/claude-sidebar
 # a host's one client from the Mac, which runs inside the Mac's tmux (tmux*
@@ -716,11 +718,11 @@ slice_view() {
     echo "slice-view: the agent session on show is in no repo"
     status=1
   elif [[ -n $host ]]; then
-    # the repo quoted for the host's shell, its leading ~ left to expand there;
-    # -t, as the view draws on a terminal
-    local ssh_opts=("${ssh_opts[@]}" -t) quoted
+    # the repo quoted for the host's shell; %q escapes a leading ~ as \~,
+    # which is unescaped so that it expands to the host's home
+    local quoted
     quoted=$(printf %q "$repo")
-    host_ssh "$host" slice-view "${quoted/#\\\~/\~}" || status=$?
+    host_ssh -t "$host" slice-view "${quoted/#\\\~/\~}" || status=$?
   else
     "$HOME/.local/bin/slice-view" "${repo/#\~/$HOME}" || status=$?
   fi

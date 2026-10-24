@@ -28,18 +28,19 @@ cat >"$run/host/.local/bin/slice-view" <<'VIEW'
 echo "view on $1 at the host"
 VIEW
 chmod +x "$run/host/.local/bin/slice-view"
-# ssh's options are dropped but for -t, which a view in the float needs and
-# which is marked in what it prints; the host's PATH is the stub's, less the
-# workstation's ~/.local/bin, so only the command line can put the host's first
+# ssh's options are dropped but for -t, which a view in the float needs; what
+# it prints starts with the host and whether -t was given. The host's PATH is
+# the stub's, less the workstation's ~/.local/bin, so only the command line
+# can put the host's first
 cat >"$run/bin/ssh" <<SSH
 #!/usr/bin/env bash
 tty=
 while [[ \$1 == -* ]]; do
-  case \$1 in -t) tty='with a tty: ' ;; -o) shift ;; esac
+  case \$1 in -t) tty='with a tty' ;; -o) shift ;; esac
   shift
 done
-shift # the host
-printf %s "\$tty"
+printf '%s%s: ' "\$1" "\${tty:+ \$tty}"
+shift
 HOME=$run/host PATH=/usr/bin:/bin sh -c "\$*"
 SSH
 chmod +x "$run/bin/ssh"
@@ -61,11 +62,11 @@ check "with no session on show, says so" says "slice-view: no agent session on s
 
 rows "$(item '' '' '' '' '' '' '' local)" "$(item remote-1 %5 remote-1 c 1 1 '~/r s' r)"
 check "with a session of another host on show, opens the view there on its repo" \
-  says "with a tty: view on $run/host/r s at the host"
+  says "remote-1 with a tty: view on $run/host/r s at the host"
 
 touch "$run/host/lacking"
 check "on a host lacking one of the view's tools, shows the view's message" \
-  says "with a tty: slice-view: needs fzf 0.74 or later, found 0.58"
+  says "remote-1 with a tty: slice-view: needs fzf 0.74 or later, found 0.58"
 rm "$run/host/lacking"
 
 rows "$(item '' '' '' '' '' '' '' local)" "$(item remote-1 %5 remote-1 c 1 1 '' r)"
