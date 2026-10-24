@@ -47,7 +47,7 @@ session's two children were exactly its two shells.
 - [x] A session with a `run_in_background` Bash command still running
       lists with `shells` of 1 or more in `claude-sessions`, and 0 once
       it ends
-- [ ] The binary's local sessions still equal `claude-sessions`' output,
+- [x] The binary's local sessions still equal `claude-sessions`' output,
       by the shipped comparison, with the field present in both
 - [ ] A frames test: an idle entry with `shells` above 0 shows the label,
       and a working one or one with 0 does not

@@ -83,14 +83,16 @@ struct Pane {
 }
 
 /// every live session, in the order of their state files, each its state
-/// file plus `name`, `subagents`, `context`, `repo`, `tmux_pane`, `unseen` and
-/// `active`, as `claude-sessions` prints them; removes a dead session's files
+/// file plus `name`, `subagents`, `context`, `repo`, `shells`, `tmux_pane`,
+/// `unseen` and `active`, as `claude-sessions` prints them; removes a dead
+/// session's files
 pub fn read(sources: &Sources) -> Vec<Value> {
     if !sources.state.is_dir() {
         return Vec::new();
     }
     let records = records(&sources.records);
-    let sessions = live_sessions(&sources.state, &records, &sources.home);
+    let shell_parents = shell_parents();
+    let sessions = live_sessions(&sources.state, &records, &shell_parents, &sources.home);
     if sessions.is_empty() {
         return sessions;
     }
@@ -264,12 +266,18 @@ fn json_files(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// the live sessions' state files, each with `name`, `subagents`,
-/// `context` and `repo` added, less the spares; a dead session's files are removed.
-/// A session is live while its pid is: the record's where there are
-/// records, since a background job's hooks run under the `claude daemon`,
-/// so its state file can hold the daemon's pid, which outlives the job; a
-/// session missing from the records has ended
-fn live_sessions(dir: &Path, records: &Records, home: &Path) -> Vec<Value> {
+/// `context`, `repo` and `shells` added, less the spares; a dead session's
+/// files are removed. A session is live while its pid is: the record's
+/// where there are records, since a background job's hooks run under the
+/// `claude daemon`, so its state file can hold the daemon's pid, which
+/// outlives the job; a session missing from the records has ended. Its
+/// shells are the ones `shell_parents` lists under that pid
+fn live_sessions(
+    dir: &Path,
+    records: &Records,
+    shell_parents: &[String],
+    home: &Path,
+) -> Vec<Value> {
     let mut sessions = Vec::new();
     for path in json_files(dir) {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -287,7 +295,8 @@ fn live_sessions(dir: &Path, records: &Records, home: &Path) -> Vec<Value> {
         };
         // jq passes over a state that is no object
         for mut state in states.into_iter().filter(|s| matches!(s, Value::Object(_))) {
-            if !alive(liveness_pid(&state, &id, records)) {
+            let pid = liveness_pid(&state, &id, records).clone();
+            if !alive(&pid) {
                 remove_session(dir, &id);
                 continue;
             }
@@ -296,6 +305,9 @@ fn live_sessions(dir: &Path, records: &Records, home: &Path) -> Vec<Value> {
                 continue;
             }
             add_fields(&mut state, dir, &id, own, home);
+            let pid = pid.text();
+            let shells = shell_parents.iter().filter(|parent| **parent == pid).count();
+            state.set("shells", Value::Number(shells.to_string()));
             sessions.push(state);
         }
     }
@@ -403,6 +415,27 @@ fn context(dir: &Path, id: &str) -> Value {
         .and_then(|text| json::parse_stream(&text).ok())
         .and_then(|mut values| values.pop())
         .unwrap_or(Value::Null)
+}
+
+/// the parent pid of every Bash tool command on this host, once per command:
+/// each runs as a direct child of its session's Claude Code process, as
+/// `<shell> -c source <claude config dir>/shell-snapshots/…`, which nothing
+/// else it starts does
+fn shell_parents() -> Vec<String> {
+    let listed = gather::output(Command::new("ps").args(["-A", "-o", "ppid=", "-o", "args="]));
+    listed.lines().filter_map(shell_parent).collect()
+}
+
+/// the parent pid on a line of `ps -o ppid= -o args=`, where the line is a
+/// Bash tool command's
+fn shell_parent(line: &str) -> Option<String> {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    match words[..] {
+        [ppid, _, "-c", "source", snapshot, ..] if snapshot.contains("/shell-snapshots/") => {
+            Some(ppid.to_string())
+        }
+        _ => None,
+    }
 }
 
 /// session `id`'s running subagents: the files in its `.agents`, as a glob
