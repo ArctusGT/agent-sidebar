@@ -430,7 +430,8 @@ fn shells_by_parent() -> HashMap<String, usize> {
 }
 
 /// the parent pid on a line of `ps -o ppid= -o args=`, where the line is a
-/// Bash tool command's
+/// Bash tool command's. The shell's name is not matched, since a Mac's Claude
+/// Code may run zsh; `bin/claude-sessions` matches the same shape
 fn shell_parent(line: &str) -> Option<String> {
     let words: Vec<&str> = line.split_whitespace().collect();
     match words[..] {

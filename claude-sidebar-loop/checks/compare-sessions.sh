@@ -29,17 +29,17 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/x.XXXXXX")
 src_state=$work/src-state src_records=$work/src-records panes_file=$work/src-panes
 mkdir -p "$src_state" "$src_records"
 : >"$panes_file"
-trap 'kill $live 2>/dev/null; kill -- -$shelled 2>/dev/null; rm -rf "$work"' EXIT
+trap 'kill $live 2>/dev/null; kill -- -$shells_pid 2>/dev/null; rm -rf "$work"' EXIT
 sleep 600 & live=$!
 true & dead=$!; wait $dead
 # a live pid with two children that look as Claude Code's Bash tool shells
 # do, in a process group of its own so the trap takes them all
-shell='bash -c "source /x/shell-snapshots/snapshot-bash-1.sh 2>/dev/null; sleep 600; :"'
+shell_cmd='bash -c "source /x/shell-snapshots/snapshot-bash-1.sh 2>/dev/null; sleep 600; :"'
 set -m
-bash -c "$shell & $shell & wait" & shelled=$!
+bash -c "$shell_cmd & $shell_cmd & wait" & shells_pid=$!
 set +m
 shells_started() {
-  (( $(ps -A -o ppid= -o args= | awk -v p="$shelled" '$1 == p && $3 == "-c" && $4 == "source"' | wc -l) == 2 ))
+  (( $(ps -A -o ppid= -o args= | awk -v p="$shells_pid" '$1 == p && $3 == "-c" && $4 == "source"' | wc -l) == 2 ))
 }
 for _ in {1..50}; do
   shells_started && break
@@ -76,7 +76,7 @@ build() { # $1 fixture root, $2 with|without records
   fixture_state "$st" fx-client "$live" "%fx1" 42.50
   fixture_state "$st" fx-titled "$live" "%fx9" 0.1e1
   fixture_state "$st" fx-desktop "$live" "" 7 claude-desktop
-  fixture_state "$st" fx-shells "$shelled" ""
+  fixture_state "$st" fx-shells "$shells_pid" ""
   jq -c '. + {extra: [1, 2.50]}' "$st/fx-titled.json" >"$st/fx-titled.json.new" && mv "$st/fx-titled.json.new" "$st/fx-titled.json"
   echo 'not json' >"$st/zz-broken.json"
   if [[ $2 == with ]]; then
@@ -89,7 +89,7 @@ build() { # $1 fixture root, $2 with|without records
       record "$rec" "$sid" "$live" interactive "" null ""
       mv "$rec/$live.json" "$rec/$sid-$live.json"
     done
-    record "$rec" fx-shells "$shelled" interactive "" null ""
+    record "$rec" fx-shells "$shells_pid" interactive "" null ""
   fi
 }
 

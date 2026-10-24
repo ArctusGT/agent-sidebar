@@ -65,8 +65,9 @@ state_files=("$dir"/!(*.context).json)
 # the parent pid of every Bash tool command on this host, one per line: each
 # runs as a direct child of its session's Claude Code process, as
 # `<shell> -c source <claude config dir>/shell-snapshots/…`, which nothing
-# else it starts does
-shell_parents=$(ps -A -o ppid= -o args= 2>/dev/null |
+# else it starts does. The shell's name is not checked, since a Mac's Claude
+# Code may run zsh
+shell_parent_pids=$(ps -A -o ppid= -o args= 2>/dev/null |
   awk '$3 == "-c" && $4 == "source" && index($5, "/shell-snapshots/") {print $1}')
 
 # each session's id, pid and cwd, a line apiece separated by \x1f, which
@@ -123,11 +124,11 @@ while IFS=$'\x1f' read -r sid pid cwd; do
   agents=("$dir/$sid.agents"/*)
   subagent_counts+=(--argjson "$sid" "${#agents[@]}")
   [[ -n $cwd ]] && repo_lines+=$sid$'\x1f'$(repo_of "$cwd")$'\n'
-  shells=0
-  for parent in $shell_parents; do
-    [[ $parent == "$pid" ]] && shells=$((shells + 1))
+  shell_count=0
+  for parent in $shell_parent_pids; do
+    [[ $parent == "$pid" ]] && shell_count=$((shell_count + 1))
   done
-  shell_lines+=$sid$'\x1f'$shells$'\n'
+  shell_lines+=$sid$'\x1f'$shell_count$'\n'
 done < <(session_pids)
 ((${#live_files[@]})) || exit 0
 # {session id: repo} and {session id: shells}
