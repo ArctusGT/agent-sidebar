@@ -708,7 +708,7 @@ pick() { # $1 entry number, as the rows number the entries
 # command missing on its host, the host out of reach) leaves its message up
 # until a key
 slice_view() {
-  local entry host repo status=0
+  local entry host repo quoted status=0
   entry=$(shown)
   IFS=$'\x1f' read -r host repo <<<"$entry"
   if [[ -z $entry ]]; then
@@ -720,7 +720,6 @@ slice_view() {
   elif [[ -n $host ]]; then
     # the repo quoted for the host's shell; %q escapes a leading ~ as \~,
     # which is unescaped so that it expands to the host's home
-    local quoted
     quoted=$(printf %q "$repo")
     host_ssh -t "$host" slice-view "${quoted/#\\\~/\~}" || status=$?
   else
