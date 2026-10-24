@@ -16,6 +16,9 @@ as the prototype was:
 - Leaving the view closes the float and returns focus to the pane
 - A pane outside any project with `.efforts` opens the float on the
   view's own message saying so, and closes on a key
+- A pane showing an ssh-tmux relay to another host opens the float on a
+  message saying the view reads only this host, and closes on a key,
+  rather than on the projects of the directory the relay was opened in
 - The key is rebindable from the user's keybindings file, as the frame's
   other keys are, and its default collides with nothing the frame, tmux
   or Omarchy's configuration binds
@@ -29,11 +32,14 @@ as the prototype was:
       the Mac workstation and on linux-ws
 - [x] Quitting the view closes the float and the pane keeps focus
 - [x] A pane outside a project with `.efforts` shows the view's message
+- [ ] A pane showing an ssh-tmux relay shows that the view reads only this
+      host, on the Mac's frame with a relay to linux-ws
 - [x] The key is rebindable, and its default collides with no binding of
       the frame, tmux or Omarchy's configuration, by a listing of their
       key tables
 
 **Out of scope:**
 - Opening it on a remote host's projects; the view reads the host it runs
-  on
+  on. The Maintainer wants it working through the ssh-tmux relay in the
+  end, by a later slice; this one only refuses there
 - Anything the view itself shows or does: `slice-view/001`

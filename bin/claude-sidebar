@@ -66,8 +66,9 @@
 #                     down, hidden directories skipped
 #   slice-view        the kit's slice-view, as the frame's M-v runs it in a
 #                     float: on the project of the pane the frame's right pane
-#                     shows, else of the cwd; a refusal, such as no .efforts,
-#                     stays up until a key
+#                     shows, else of the cwd; refused where that pane is an
+#                     ssh-tmux relay to another host. A refusal, such as no
+#                     .efforts, stays up until a key
 #   keys frame|fzf    apply the keybindings file: `frame` binds the frame's keys
 #                     in the tmux it runs under (the frame's conf calls it, and
 #                     a reload of that conf calls it again); `fzf` prints the
@@ -695,14 +696,25 @@ pick() { # $1 entry number, as the rows number the entries
 # float, and a view that refuses (no .efforts there, a command missing) leaves
 # its message up until a key
 slice_view() {
-  local main dir status=0
+  local main dir host status=0
   # the right pane is a client of the usual tmux, so the frame knows only that
-  # client's cwd; the usual tmux knows the pane it shows, by the client's tty
+  # client's cwd; the usual tmux knows the pane it shows, by the client's tty,
+  # and whether it is an ssh-tmux relay to another host
   if at_frame; then
     main=$(frame_main)
-    [[ -n $main ]] && dir=$(work display -p -c "${main#* }" '#{pane_current_path}' 2>/dev/null) && cd "$dir"
+    # the host first, - where none: display -p prints a tab as _, and a path
+    # may hold spaces, which the last name read takes whole
+    [[ -n $main ]] && read -r host dir < <(work display -p -c "${main#* }" \
+      '#{?@ssh_tmux,#{@ssh_tmux},-} #{pane_current_path}' 2>/dev/null)
   fi
-  "$HOME/.local/bin/slice-view" || status=$?
+  if [[ -n $host && $host != - ]]; then
+    # the relay's cwd is this host's, not the remote pane's
+    echo "slice-view: the pane on show is on $host, and slice-view reads only this host"
+    status=1
+  else
+    [[ -z $dir ]] || cd "$dir"
+    "$HOME/.local/bin/slice-view" || status=$?
+  fi
   # 130 is fzf's esc or ctrl-c, the view's own way out
   ((status == 0 || status == 130)) && return
   read -rsn1 -p 'any key closes'
