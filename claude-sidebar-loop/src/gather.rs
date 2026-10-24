@@ -157,6 +157,7 @@ fn beside(pane: &str) -> Vec<String> {
         .filter_map(|line| line.split_once(' '))
         .filter(|&(_, p)| p != pane)
         .collect();
+    // pane_last is 1 for the pane last active in the window; the sort is
     // stable, so the rest keep tmux's order
     others.sort_by_key(|&(last, _)| last != "1");
     others.into_iter().map(|(_, p)| p.to_string()).collect()
