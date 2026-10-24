@@ -49,8 +49,8 @@ Maintainer or by the Agent when asked, rather than by staging. Staging keeps
 its meaning for work done in the main checkout itself.
 
 Merging an Agent's branch in the main checkout removes its worktree and
-deletes the branch locally, through `dev/githooks/post-merge`, once a clone
-has run `git config core.hooksPath dev/githooks`. A locked worktree, which
+deletes the branch locally, through `dev/githooks/post-merge`, which
+`install.sh` turns on in its checkout (`core.hooksPath`). A locked worktree, which
 Claude Code holds for a live Agent, or one with uncommitted work, is kept.
 
 Project-specific, and safe to edit in place: `AGENTS.md`,
