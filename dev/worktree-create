@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# worktree-create: Claude Code's WorktreeCreate hook for this repo, which
+# replaces its own `git worktree add`. Makes the worktree Claude Code would,
+# .claude/worktrees/<name> on a new branch worktree-<name>, with two
+# differences:
+# - it branches from the main checkout's HEAD, not origin's default branch,
+#   so a slice raised by a commit not yet pushed is in it
+# - it checks out the .agents submodule, which `git worktree add` leaves
+#   empty, and with it every rule, skill and hook linked from the kit
+# Reads the hook's JSON on stdin, of which it takes `name`. Prints the
+# worktree's path last, the line Claude Code reads, and everything else to
+# stderr. A submodule that will not check out (offline) is reported and the
+# worktree kept.
+[[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
+name=$(jq -r '.name // empty') || exit 1
+[[ -n $name ]] || { echo "worktree-create: the hook's input names no worktree" >&2; exit 1; }
+# the main checkout, also when this runs inside a linked worktree
+common=$(git rev-parse --path-format=absolute --git-common-dir) || exit 1
+main=${common%/.git}
+path=$main/.claude/worktrees/$name
+git -C "$main" worktree add -b "worktree-$name" "$path" HEAD >&2 || exit 1
+git -C "$path" submodule update --init >&2 ||
+  echo "worktree-create: .agents did not check out in $path; its rules, skills and hooks are missing" >&2
+printf '%s\n' "$path"
