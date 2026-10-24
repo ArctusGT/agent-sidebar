@@ -7,8 +7,8 @@
 # Claude Code's own record holds for it, else the status line's) and `repo`
 # (the repo root its cwd is in, `~` for HOME; null for no cwd) and `shells`
 # (a count of the Bash tool commands still running under its process, a
-# background one outliving its turn) and `unseen`
-# (true where the window of its pane carries @claude_wait, which
+# background one outliving its turn) and `unseen` (true where the window of
+# its pane carries @claude_wait, which
 # `claude-tmux-status` sets when a turn ends or a question comes while nobody
 # is looking; false for no pane) and `active` (true where that window is the
 # active one of its tmux session, the one last used there; false for no

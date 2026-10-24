@@ -13,8 +13,9 @@
 # session's name, a desktop app session, context percentages written 1e2,
 # 42.50 and 0.1e1, a state file with an unknown field, and a non-JSON state
 # file, and a session whose live pid has two Bash tool shells under it
-# (`shells`). Its panes are in an active window or not (`active`). Runs every case twice: with the records, and with no records (pids
-# from the state files: live, dead, none). The panes are a file read through a
+# (`shells`). Its panes are in an active window or not (`active`). Runs
+# every case twice: with the records, and with no records (pids from the
+# state files: live, dead, none). The panes are a file read through a
 # stub tmux first on PATH, so they cannot change between runs. Works in a
 # temporary directory, which it removes; changes nothing else, and kills only
 # the `sleep` it starts for a live pid and the process group it starts for
@@ -37,10 +38,14 @@ shell='bash -c "source /x/shell-snapshots/snapshot-bash-1.sh 2>/dev/null; sleep 
 set -m
 bash -c "$shell & $shell & wait" & shelled=$!
 set +m
+shells_started() {
+  (( $(ps -A -o ppid= -o args= | awk -v p="$shelled" '$1 == p && $3 == "-c" && $4 == "source"' | wc -l) == 2 ))
+}
 for _ in {1..50}; do
-  (( $(ps -A -o ppid= -o args= | awk -v p="$shelled" '$1 == p && $3 == "-c" && $4 == "source"' | wc -l) == 2 )) && break
+  shells_started && break
   sleep 0.1
 done
+shells_started || { echo "the fixture's two shells did not start" >&2; exit 1; }
 
 mkdir -p "$work/bin"
 { echo '#!/bin/sh'; echo "cat '$work/panes'"; } >"$work/bin/tmux"; chmod +x "$work/bin/tmux"
