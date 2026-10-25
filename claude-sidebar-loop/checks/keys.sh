@@ -26,6 +26,7 @@ ln -s "$SIDEBAR" "$run/home/.local/bin/claude-sidebar"
 
 # today's bindings the file covers, as the frame's conf bound them
 read -r -d '' today <<'TODAY'
+bind-key  -T root M-Space                   display-popup -E -h "85%" -w "90%" "\~/.local/bin/claude-sidebar slice-view"
 bind-key  -T root M-1                       run-shell -b "\~/.local/bin/claude-sidebar pick 1"
 bind-key  -T root M-2                       run-shell -b "\~/.local/bin/claude-sidebar pick 2"
 bind-key  -T root M-3                       run-shell -b "\~/.local/bin/claude-sidebar pick 3"
@@ -36,7 +37,6 @@ bind-key  -T root M-7                       run-shell -b "\~/.local/bin/claude-s
 bind-key  -T root M-8                       run-shell -b "\~/.local/bin/claude-sidebar pick 8"
 bind-key  -T root M-9                       run-shell -b "\~/.local/bin/claude-sidebar pick 9"
 bind-key  -T root M-s                       if-shell -F "#{@claude_sidebar}" "select-pane -t \"{right}\"" "select-pane -t \"{left}\""
-bind-key  -T root M-v                       display-popup -E -h "85%" -w "90%" "\~/.local/bin/claude-sidebar slice-view"
 bind-key  -T root C-M-Up                    if-shell -F "#{@claude_sidebar}" "send-keys Up" "send-keys C-M-Up"
 bind-key  -T root C-M-Down                  if-shell -F "#{@claude_sidebar}" "send-keys Down" "send-keys C-M-Down"
 bind-key  -T root C-M-Left                  if-shell -F "#{!:#{@claude_sidebar}}" "send-keys C-M-Left"

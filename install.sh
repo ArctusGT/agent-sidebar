@@ -12,7 +12,7 @@
 #                            ~/.local/bin/xclip, a stand-in answering
 #                            Claude Code's image paste from the workstation,
 #                            and the kit's .agents/bin/slice-view, which the
-#                            frame's M-v opens, here or over ssh
+#                            frame's M-Space opens, here or over ssh
 #   install.sh workstation   the host's part, plus ssh-tmux,
 #                            ssh-tmux-clipboard, tmux-frame, tmux-mirror and
 #                            tmux/tmux-frame.conf as ~/.tmux-frame.conf
