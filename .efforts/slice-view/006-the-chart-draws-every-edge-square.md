@@ -43,9 +43,10 @@ So an edge can no longer be followed from a blocker to what it blocks.
       and its expected chart joins every blocker to what it blocks in
       unbroken square lines, each label beside its `●`
 - [x] The test's existing merge is unchanged, and its diamond draws
-      020's line to 022 crossing 019's lane rather than joining it
-      (the Maintainer's choice: as it stood, the diamond read as 019
-      blocking 022)
+      020's line to 022 crossing 019's lane rather than joining it.
+      Raised as "the test's existing chart, the merge and the diamond,
+      is unchanged"; revised by the Maintainer, as the diamond read as
+      019 blocking 022
 - [ ] In the Mac's frame, `M-Space` on SSCI-WHS draws the
       `pcb-milling-ra` group's edges unbroken
 
@@ -57,6 +58,18 @@ So an edge can no longer be followed from a blocker to what it blocks.
   edges from the blocked-by list on git's placement of each slice,
   rather than squaring git's lines, would close them; the Maintainer
   chose to ship the squaring and name these here
+- That routing, raised again by the structural review: the redraw holds
+  the edges (from git's parents) yet takes its geometry from git's
+  picture, so its search, nets, split rows and octopus legs exist to
+  make the picture read as the edges. Laid out from the edges, each
+  with a track of its own, a false join cannot happen. It would move
+  lines the merge draws now, and would take the edges as an input of
+  their own rather than riding on the picture
+- The sidebar's two readers of a session's pane, `claude-sessions`' jq
+  and the loop's `sessions.rs`, each write the order recorded, tagged,
+  any other; the order could be written once, as a claim (record, tag)
+  before a guess (title). And a session has one pane, `tmux_pane`,
+  where after /clear several can show it
 
 **Out of scope:**
 - The order the chart lists groups and slices in

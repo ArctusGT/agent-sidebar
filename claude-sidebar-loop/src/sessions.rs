@@ -568,4 +568,11 @@ mod tests {
         let panes = ["%1\told\tclaude\t\t0\t✳ push", "%2\tnew\tclaude\t\t1\t✳ push"];
         assert_eq!(pane_of("new", sessions, &panes).as_deref(), Some("%2"));
     }
+
+    #[test]
+    fn a_session_keeps_its_recorded_pane_before_one_tagged_with_it() {
+        let sessions = r#"{"session_id": "s", "name": "push", "tmux_pane": "%2"}"#;
+        let panes = ["%1\ts\tclaude\t\t0\t✳ push", "%2\t\tclaude\t\t1\t✳ push"];
+        assert_eq!(pane_of("s", sessions, &panes).as_deref(), Some("%2"));
+    }
 }

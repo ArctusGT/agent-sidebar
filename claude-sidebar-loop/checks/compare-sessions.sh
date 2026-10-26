@@ -14,7 +14,9 @@
 # 42.50 and 0.1e1, a state file with an unknown field, and a non-JSON state
 # file, and a session whose live pid has two Bash tool shells under it
 # (`shells`), and a job shown in two panes after /clear: one tagged with its
-# old id and titled with its name, then one tagged with it. Its panes are in
+# old id and titled with its name, then one tagged with it, and a session
+# recorded in a pane that a pane listed before it is tagged with too, which
+# keeps its recorded pane. Its panes are in
 # an active window or not (`active`). Runs
 # every case twice: with the records, and with no records (pids from the
 # state files: live, dead, none). The panes are a file read through a
@@ -80,6 +82,7 @@ build() { # $1 fixture root, $2 with|without records
   fixture_state "$st" fx-desktop "$live" "" 7 claude-desktop
   fixture_state "$st" fx-shells "$shells_pid" ""
   fixture_state "$st" fx-cleared "$live" ""
+  fixture_state "$st" fx-recorded "$live" "%fx7"
   jq -c '. + {extra: [1, 2.50]}' "$st/fx-titled.json" >"$st/fx-titled.json.new" && mv "$st/fx-titled.json.new" "$st/fx-titled.json"
   echo 'not json' >"$st/zz-broken.json"
   if [[ $2 == with ]]; then
@@ -93,6 +96,8 @@ build() { # $1 fixture root, $2 with|without records
       mv "$rec/$live.json" "$rec/$sid-$live.json"
     done
     record "$rec" fx-shells "$shells_pid" interactive "" null ""
+    record "$rec" fx-recorded "$live" interactive "" null ""
+    mv "$rec/$live.json" "$rec/fx-recorded-$live.json"
     jq -nc --arg s fx-cleared --argjson p "$live" \
       '{sessionId: $s, pid: $p, kind: "bg", name: null, spare: null, jobId: "clearfx"}' >"$rec/fx-cleared-$live.json"
   fi
@@ -106,6 +111,8 @@ for mode in with without; do
   printf '%%fx3\t\tclaude\t\t1\t◐ ctx-fx-titled\n' >>"$work/panes"
   printf '%%fx4\tfx-cleared-old\tclaude\t\t0\t✳ ctx-fx-cleared\n' >>"$work/panes"
   printf '%%fx5\tfx-cleared\tclaude\t\t1\t✳ ctx-fx-cleared\n' >>"$work/panes"
+  printf '%%fx6\tfx-recorded\tclaude\t\t1\t✳ ctx-fx-recorded\n' >>"$work/panes"
+  printf '%%fx7\t\tclaude\t\t1\t✳ ctx-fx-recorded\n' >>"$work/panes"
   for which in old new; do
     build "$work/$mode-$which" "$mode"
     script=$reference; [[ $which == new ]] && script=$work/new
