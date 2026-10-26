@@ -548,9 +548,9 @@ fn names<'a>(sessions: &'a [Value], id: &Value, records: &Records) -> Vec<&'a Va
 mod tests {
     use super::*;
 
-    /// the pane `read` gives session `id` among `panes`, lines as tmux lists
-    /// them, where `live` holds the live sessions' JSON and there are no
-    /// records
+    /// the pane `first_pane_showing` gives session `id` among `panes`, lines as
+    /// tmux lists them, where `live` holds the live sessions' JSON and there
+    /// are no records
     fn pane_of(id: &str, live: &str, panes: &[&str]) -> Option<String> {
         let sessions = json::parse_stream(live).unwrap();
         let panes: Vec<Pane> = panes.iter().map(|line| Pane::parse(line)).collect();
