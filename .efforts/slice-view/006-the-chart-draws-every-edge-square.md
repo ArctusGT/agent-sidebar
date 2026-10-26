@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** The slice view's flow chart joins every blocker to what it blocks with unbroken square lines, however many columns git's graph spreads a group across
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
