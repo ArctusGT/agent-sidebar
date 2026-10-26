@@ -124,10 +124,11 @@ fn client_of_another(session: &Value, shows: &ByPane, records: &Records) -> bool
     record(records, id).is_some_and(|r| r.interactive) && &shown != id
 }
 
-/// the first pane showing `session`, its recorded one first, then one tagged
-/// with it; None for none. The tag before the rest, which show it by title:
-/// after /clear in an attached job the old pane's tag is dead and its title
-/// names the session, while the pane the sidebar attached since is tagged
+/// the first pane showing `session`: its recorded one, then one tagged with
+/// it, then any other, which shows it by title; None for none. The tag
+/// before the title, since after /clear in an attached job the old pane
+/// keeps the title and only the pane the sidebar attached since carries
+/// the tag
 fn first_pane_showing<'a>(session: &Value, panes: &'a [Pane], shows: &ByPane) -> Option<&'a Pane> {
     let id = session.get("session_id");
     let recorded = session
@@ -548,9 +549,10 @@ mod tests {
     use super::*;
 
     /// the pane `read` gives session `id` among `panes`, lines as tmux lists
-    /// them, where `sessions` are the live ones and there are no records
-    fn pane_of(id: &str, sessions: &str, panes: &[&str]) -> Option<String> {
-        let sessions = json::parse_stream(sessions).unwrap();
+    /// them, where `live` holds the live sessions' JSON and there are no
+    /// records
+    fn pane_of(id: &str, live: &str, panes: &[&str]) -> Option<String> {
+        let sessions = json::parse_stream(live).unwrap();
         let panes: Vec<Pane> = panes.iter().map(|line| Pane::parse(line)).collect();
         let shows = shows(&panes, &sessions, &Records::new());
         let session = sessions

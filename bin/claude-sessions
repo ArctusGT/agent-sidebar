@@ -191,15 +191,19 @@ jq -nc --argjson panes "$panes" --argjson records "$records" --argjson repos "$r
            then ((select(.runs_claude) | titled) // .tag) else .tag end)
       else unparked((select(.runs_claude) | titled) // $recorded[.id]) end)})
      | from_entries) as $shows
-  | $sessions[]
+  # the first pane showing session $s: $pane, the one the hooks recorded it
+  # in, then one tagged with it, then any other, which shows it by title;
+  # the tag before the title, since after /clear in an attached job the old
+  # pane keeps the title and only the pane attached since carries the tag.
+  # Null when none does
+  | def showing($s; $pane): [$pane, ($panes[] | select(.tag == $s) | .id), $panes[].id]
+      | map(select(. != null and $shows[.] == $s)) | .[0];
+  $sessions[]
   | .session_id as $s
   # an interactive client whose pane shows another session is left out: the
   # pane is the other entry now
   | select($records[$s].kind != "interactive" or ($shows[.tmux_pane // ""] // $s) == $s)
-  # the first pane showing it, its recorded one first, then one tagged with
-  # it, before those showing it by title; null when none does
-  | .tmux_pane = ([.tmux_pane, ($panes[] | select(.tag == $s) | .id), $panes[].id]
-      | map(select(. != null and $shows[.] == $s)) | .[0])
+  | .tmux_pane = showing($s; .tmux_pane)
   # whether the window of its pane carries @claude_wait: news not yet looked at
   | .unseen = (.tmux_pane as $pane | any($panes[]; .id == $pane and .waiting))
   # whether that window is the active one of its tmux session

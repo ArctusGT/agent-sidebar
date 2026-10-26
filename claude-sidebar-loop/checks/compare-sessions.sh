@@ -13,12 +13,12 @@
 # session's name, a desktop app session, context percentages written 1e2,
 # 42.50 and 0.1e1, a state file with an unknown field, and a non-JSON state
 # file, and a session whose live pid has two Bash tool shells under it
-# (`shells`), and a job shown in two panes after /clear: one tagged with its
-# old id and titled with its name, then one tagged with it, and a session
-# recorded in a pane that a pane listed before it is tagged with too, which
-# keeps its recorded pane. Its panes are in
-# an active window or not (`active`). Runs
-# every case twice: with the records, and with no records (pids from the
+# (`shells`). Two cases rank the panes showing one session: a job shown in
+# two after /clear (%fx4, tagged with its old id and titled with its name,
+# then %fx5, tagged with it), which takes the tagged %fx5; and a session
+# recorded in %fx7 that %fx6, listed before it, is tagged with, which keeps
+# its recorded %fx7. Its panes are in an active window or not (`active`).
+# Runs every case twice: with the records, and with no records (pids from the
 # state files: live, dead, none). The panes are a file read through a
 # stub tmux first on PATH, so they cannot change between runs. Works in a
 # temporary directory, which it removes; changes nothing else, and kills only
