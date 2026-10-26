@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check `claude-sidebar slice-view`, the frame's M-v, against a sidebar's rows
+# Check `claude-sidebar slice-view`, the frame's M-Space, against a sidebar's rows
 # written by hand: it opens the view on the repo of the session on show, on
 # its host over ssh where that is another, and says so where no session is on
 # show and where the one on show is in no repo.

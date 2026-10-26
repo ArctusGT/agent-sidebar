@@ -64,7 +64,7 @@
 #   repos             print the git repos under the home directory, one path
 #                     from `~` per line, `~` itself first: to four directories
 #                     down, hidden directories skipped
-#   slice-view        the kit's slice-view, as the frame's M-v runs it in a
+#   slice-view        the kit's slice-view, as the frame's M-Space runs it in a
 #                     float: on the repo of the agent session the sidebar has
 #                     on show, on that session's host (over ssh where it is
 #                     another); refused where none is. A refusal, such as no
@@ -293,7 +293,7 @@ cursor-up	frame	C-M-Up	if -F '#{@claude_sidebar}' 'send-keys Up' 'send-keys @KEY
 cursor-down	frame	C-M-Down	if -F '#{@claude_sidebar}' 'send-keys Down' 'send-keys @KEY@'
 cursor-enter	frame	C-M-Right	if -F '#{@claude_sidebar}' 'send-keys Enter' 'send-keys @KEY@'
 cursor-left	frame	C-M-Left	if -F '#{!:#{@claude_sidebar}}' 'send-keys @KEY@'
-slice-view	frame	M-v	display-popup -E -w 90% -h 85% '~/.local/bin/claude-sidebar slice-view'
+slice-view	frame	M-Space	display-popup -E -w 90% -h 85% '~/.local/bin/claude-sidebar slice-view'
 jump	fzf	enter,left-click	execute-silent(@SELF@ jump {1} {2} {3} {4})+clear-query
 pin	fzf	alt-p	execute(@SELF@ pin {1} {7})
 new-session	fzf	alt-n	execute-silent(@SELF@ new {1} {3})

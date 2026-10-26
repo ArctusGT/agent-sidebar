@@ -19,7 +19,7 @@ On the workstation, from the repo root:
 `claude-sidebar-loop/checks/` holds the scripts that check the sidebar and the
 binary (`--help` says what each does): `attach.sh` drives `attach`,
 `respawn.sh`, `keys.sh` and `e2e.sh` drive a sidebar or its keys,
-`slice-view.sh` runs the frame's `M-v` against rows written by hand,
+`slice-view.sh` runs the frame's `M-Space` against rows written by hand,
 `wait-daemon.sh` drives the `claude-tmux-status` hook for a daemon job, `compare-sessions.sh` and
 `compare-rows.py` compare the binary with `claude-sessions` and with an earlier
 revision, `profile.sh` measures CPU, and `install.sh` runs the repo's installer
@@ -59,7 +59,7 @@ binary, which the workstation runs there as `claude-sidebar attach` to open a
 background session, `claude-sidebar repos` to list the host's git repos and
 `claude-sidebar start` to start a new session in one of them or in `~`,
 `xclip`, a stand-in for Claude Code's image paste (below), and `slice-view`,
-linked from the agent kit in `.agents/bin`, which the frame's `M-v` opens
+linked from the agent kit in `.agents/bin`, which the frame's `M-Space` opens
 there over ssh and which checks its own prerequisites when it runs.
 `workstation` adds `ssh-tmux`, `ssh-tmux-clipboard`, which `ssh-tmux` runs,
 `tmux-frame` and `tmux-mirror`.
@@ -223,7 +223,7 @@ them.
 | `cursor-down` | `C-M-Down` | frame: in the sidebar, move its cursor down; elsewhere the key passes on |
 | `cursor-enter` | `C-M-Right` | frame: in the sidebar, as `jump`; elsewhere the key passes on |
 | `cursor-left` | `C-M-Left` | frame: in the sidebar, nothing; elsewhere the key passes on |
-| `slice-view` | `M-v` | frame: open `.agents/bin/slice-view` in a tmux popup on the repo of the agent session on show, on its host (over ssh where that is another); with none on show or one in no repo, say so |
+| `slice-view` | `M-Space` | frame: open `.agents/bin/slice-view` in a tmux popup on the repo of the agent session on show, on its host (over ssh where that is another); with none on show or one in no repo, say so |
 | `jump` | `enter,left-click` | sidebar: show the entry under the cursor |
 | `pin` | `alt-p` | sidebar: pin the repo of the entry under the cursor |
 | `new-session` | `alt-n` | sidebar: start a session in the host's home directory |

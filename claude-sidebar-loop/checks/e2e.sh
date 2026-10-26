@@ -112,7 +112,7 @@ check "the cursor follows it to item 2" test "$(cursor)" = 2
 check "no tagged file in the cache" test ! -e "$cache/tagged"
 
 # a shell beside pane a, in its window and with the focus, keeps a's entry on
-# show, as M-v and pin-shown take the entry on show
+# show, as M-Space and pin-shown take the entry on show
 shell=$(w split-window -P -F '#{pane_id}' -t "$pane_a" 'sleep 3600')
 m=$(mtime)
 cmd kick
