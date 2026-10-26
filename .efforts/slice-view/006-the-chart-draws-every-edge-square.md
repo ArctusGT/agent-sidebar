@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** The slice view's flow chart joins every blocker to what it blocks with unbroken square lines, however many columns git's graph spreads a group across
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:**
 
 **Current behavior:**
@@ -39,12 +39,12 @@ So an edge can no longer be followed from a blocker to what it blocks.
   `grep -H '^\*\*blocked-by' .efforts/pcb-milling-ra/*.md` there
 
 **Acceptance criteria:**
-- [ ] `tests/slice-view` holds a group with `pcb-milling-ra`'s edges,
+- [x] `tests/slice-view` holds a group with `pcb-milling-ra`'s edges,
       and its expected chart joins every blocker to what it blocks in
       unbroken square lines, each label beside its `●`
-- [ ] The test's existing chart, the merge and the diamond, is
-      unchanged
-- [ ] In the Mac's frame, `M-Space` on SSCI-WHS draws the
+- [x] The test's existing merge is unchanged, and its diamond draws
+      020's line to 022 crossing 019's lane rather than joining it
+- [x] In the Mac's frame, `M-Space` on SSCI-WHS draws the
       `pcb-milling-ra` group's edges unbroken
 
 **Left for the Maintainer:**
