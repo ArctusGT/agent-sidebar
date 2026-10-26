@@ -17,7 +17,7 @@
 # Code keeps its own records, a session is live only while one of them, with
 # a live pid, names it.
 # `tmux_pane` is the pane on the default tmux server showing the session, its
-# recorded one first. A pane shows the session its title names, alone among
+# recorded one first, then one tagged with it. A pane shows the session its title names, alone among
 # the live ones, if it runs Claude Code; else the one tagged on it
 # (@claude_attach, by `claude-sidebar`); else the one the hooks recorded in
 # it. A pane whose interactive session parked its conversation as a live

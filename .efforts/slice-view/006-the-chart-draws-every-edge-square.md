@@ -42,29 +42,26 @@ So an edge can no longer be followed from a blocker to what it blocks.
 - [ ] `tests/slice-view` holds a group with `pcb-milling-ra`'s edges,
       and its expected chart joins every blocker to what it blocks in
       unbroken square lines, each label beside its `●`
-- [x] The test's existing merge is unchanged, and its diamond draws
-      020's line to 022 crossing 019's lane rather than joining it.
-      Raised as "the test's existing chart, the merge and the diamond,
-      is unchanged"; revised by the Maintainer, as the diamond read as
-      019 blocking 022
+- [ ] The test's existing chart, the merge and the diamond, is
+      unchanged
 - [ ] In the Mac's frame, `M-Space` on SSCI-WHS draws the
       `pcb-milling-ra` group's edges unbroken
 
 **Left for the Maintainer:**
 - Groups dense with merges can still draw a false join or a broken
-  line: 2 of 80 and 1 of 80 random groups of realistic density, 13 of
-  60 at twice it. They come from git's rows below a merge, where it
-  reshuffles lanes in ways its characters do not pin down. Routing the
-  edges from the blocked-by list on git's placement of each slice,
-  rather than squaring git's lines, would close them; the Maintainer
-  chose to ship the squaring and name these here
-- That routing, raised again by the structural review: the redraw holds
-  the edges (from git's parents) yet takes its geometry from git's
-  picture, so its search, nets, split rows and octopus legs exist to
-  make the picture read as the edges. Laid out from the edges, each
-  with a track of its own, a false join cannot happen. It would move
-  lines the merge draws now, and would take the edges as an input of
-  their own rather than riding on the picture
+  line. They come from git's rows below a merge, where it reshuffles
+  lanes in ways its characters do not pin down
+- Routing each edge from the blocked-by list on git's placement of each
+  slice, on a track of its own, would close those, and the redraw's
+  search, nets, split rows and octopus legs would go: they exist to
+  make git's picture read as the edges. It would move lines the merge
+  draws now
+- The redraw reads each slice's blockers from git's parents (`%p` in
+  the log's format), to tell a blocker stacked over what it blocks from
+  two slices git stacks in one column with no edge between them
+- A group whose chart turned two lines in one cell (`└─┼─┐`, the two
+  lines meeting as corners) draws one of them a row earlier; the old
+  drawing read right only as both lines went to one slice
 - The sidebar's two readers of a session's pane, `claude-sessions`' jq
   and the loop's `sessions.rs`, each write the order recorded, tagged,
   any other; the order could be written once, as a claim (record, tag)
