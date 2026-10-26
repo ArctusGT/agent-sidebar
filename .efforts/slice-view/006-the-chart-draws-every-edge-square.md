@@ -42,10 +42,21 @@ So an edge can no longer be followed from a blocker to what it blocks.
 - [ ] `tests/slice-view` holds a group with `pcb-milling-ra`'s edges,
       and its expected chart joins every blocker to what it blocks in
       unbroken square lines, each label beside its `●`
-- [ ] The test's existing chart, the merge and the diamond, is
-      unchanged
+- [x] The test's existing merge is unchanged, and its diamond draws
+      020's line to 022 crossing 019's lane rather than joining it
+      (the Maintainer's choice: as it stood, the diamond read as 019
+      blocking 022)
 - [ ] In the Mac's frame, `M-Space` on SSCI-WHS draws the
       `pcb-milling-ra` group's edges unbroken
+
+**Left for the Maintainer:**
+- Groups dense with merges can still draw a false join or a broken
+  line: 2 of 80 and 1 of 80 random groups of realistic density, 13 of
+  60 at twice it. They come from git's rows below a merge, where it
+  reshuffles lanes in ways its characters do not pin down. Routing the
+  edges from the blocked-by list on git's placement of each slice,
+  rather than squaring git's lines, would close them; the Maintainer
+  chose to ship the squaring and name these here
 
 **Out of scope:**
 - The order the chart lists groups and slices in
