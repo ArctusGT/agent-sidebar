@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** Ctrl-C in any pane of the slice view closes the whole view, and its float, rather than that pane alone
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
@@ -31,9 +31,9 @@ The Maintainer met the second in the Mac's frame.
   throwaway tmux, as `send-keys C-c` to a pane can
 
 **Acceptance criteria:**
-- [ ] C-c sent to the chart pane of a view in a throwaway tmux closes
+- [x] C-c sent to the chart pane of a view in a throwaway tmux closes
       the whole view, and leaves no `slice-view-*` server or socket
-- [ ] C-c sent to fzf still closes the whole view, with nothing left
+- [x] C-c sent to fzf still closes the whole view, with nothing left
 - [ ] In the Mac's frame, Ctrl-C in the chart pane closes the float
 
 **Out of scope:**
