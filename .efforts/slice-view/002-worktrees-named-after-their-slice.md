@@ -42,3 +42,7 @@ Worktree names may hold `/`, so the slice's own path fits as it is:
   subagents' generated names, which have no slice
 - Renaming worktrees that exist already
 - The view that reads the link: `slice-view/001`
+
+## Comments
+
+2026-10-27: For the Maintainer, not fixed: "Current behavior" narrates the `standalone/008` incident; the documentation gradient asks for one clause naming the failure. The slice is raised, so its wording is left as staged.
