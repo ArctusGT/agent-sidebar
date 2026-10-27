@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** A repo's numbered entry stays on the session last used in it, read from the active window of its tmux session, rather than falling back to state-file order the moment the frame shows something else
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:**
 
 **Current behavior:**
@@ -43,7 +43,7 @@ a remote-1 session put `agent-sidebar:2` on top.
       the shipped comparison, with the field present in both
 - [x] A session with no pane, and a remote host whose output lacks the
       field, order as today
-- [ ] **Maintainer:** The Maintainer jumps from a local repo with two sessions to a remote-1
+- [x] **Maintainer:** The Maintainer jumps from a local repo with two sessions to a remote-1
       session and sees the local repo's lead unchanged; then jumps to the
       repo's other session and back to remote-1, and sees that other session
       keep the lead
