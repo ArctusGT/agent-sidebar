@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** On the Maintainer's word, the session hands a `ready-for-agent` slice to a sub-agent that implements it end to end, and checks its work with a separate `code-review` sub-agent, so the session's own context stays small and the agent that wrote the code never runs `code-review` on it
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [slice-workflow/001-review-follows-the-kit]
 
 **Current behavior:**
@@ -28,7 +28,7 @@ passes into one, and nothing caught it.
   round; rounds repeat while one fixes more than nitpicks, up to 3, or 5 for a
   finding about security, permissions, auth, data loss, or state and
   concurrency still open with evidence; the Maintainer can ask for another
-  round at any time
+  round at any time, past either cap
 - The session keeps a ledger of the findings in its scratchpad
 - A question the sub-agent cannot answer alone goes to the session, which
   asks the Maintainer with the harness's question tool
