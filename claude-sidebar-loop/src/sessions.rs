@@ -124,15 +124,21 @@ fn client_of_another(session: &Value, shows: &ByPane, records: &Records) -> bool
     record(records, id).is_some_and(|r| r.interactive) && &shown != id
 }
 
-/// the first pane showing `session`, its recorded one first; None for none
+/// the first pane showing `session`: its recorded one, then one tagged with
+/// it, then any other, which shows it by title; None for none. The tag
+/// before the title, since after /clear in an attached job the old pane
+/// keeps the title and only the pane the sidebar attached since carries
+/// the tag
 fn first_pane_showing<'a>(session: &Value, panes: &'a [Pane], shows: &ByPane) -> Option<&'a Pane> {
     let id = session.get("session_id");
     let recorded = session
         .get("tmux_pane")
         .as_str()
         .and_then(|recorded| panes.iter().find(|p| p.id == recorded));
+    let tagged = panes.iter().filter(|p| &p.tag == id);
     recorded
         .into_iter()
+        .chain(tagged)
         .chain(panes)
         .find(|p| at(shows, &Value::String(p.id.clone())) == id)
 }
@@ -536,4 +542,39 @@ fn names<'a>(sessions: &'a [Value], id: &Value, records: &Records) -> Vec<&'a Va
         .flat_map(|s| [s.get("name"), s.get("context").get("name")])
         .filter(|name| *name != &Value::Null && *name != job)
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// the pane `first_pane_showing` gives session `id` among `panes`, lines as
+    /// tmux lists them, where `live` holds the live sessions' JSON and there
+    /// are no records
+    fn pane_of(id: &str, live: &str, panes: &[&str]) -> Option<String> {
+        let sessions = json::parse_stream(live).unwrap();
+        let panes: Vec<Pane> = panes.iter().map(|line| Pane::parse(line)).collect();
+        let shows = shows(&panes, &sessions, &Records::new());
+        let session = sessions
+            .iter()
+            .find(|s| s.get("session_id").as_str() == Some(id))
+            .unwrap();
+        first_pane_showing(session, &panes, &shows).map(|p| p.id.clone())
+    }
+
+    #[test]
+    fn a_session_shown_in_several_panes_has_the_one_tagged_with_it() {
+        // /clear in an attached job left %1 tagged with the old id, showing
+        // the session by its title, and the sidebar then attached it in %2
+        let sessions = r#"{"session_id": "new", "name": "push", "tmux_pane": null}"#;
+        let panes = ["%1\told\tclaude\t\t0\t✳ push", "%2\tnew\tclaude\t\t1\t✳ push"];
+        assert_eq!(pane_of("new", sessions, &panes).as_deref(), Some("%2"));
+    }
+
+    #[test]
+    fn a_session_keeps_its_recorded_pane_before_one_tagged_with_it() {
+        let sessions = r#"{"session_id": "s", "name": "push", "tmux_pane": "%2"}"#;
+        let panes = ["%1\ts\tclaude\t\t0\t✳ push", "%2\t\tclaude\t\t1\t✳ push"];
+        assert_eq!(pane_of("s", sessions, &panes).as_deref(), Some("%2"));
+    }
 }
