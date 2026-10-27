@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A slice is raised and closed on the Maintainer's word rather than by staging; the Agent lands a branch with one `land` command, which merges it with its kit commits, pushes both mains, and removes its worktree and branches; a branch stays off origin unless asked for
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
