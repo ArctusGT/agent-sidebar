@@ -36,19 +36,14 @@ every agent worktree's whole copy of the repo too, so leave
     grep -R --exclude-dir=.research --exclude-dir=worktrees <pattern> .
     find -L . \( -path ./.research -o -path ./.claude/worktrees \) -prune -o <test> -print
 
-## Worktrees and raising a slice
+## Worktrees
 
 Agents work a slice in a worktree under `.claude/worktrees/`, which
 `dev/worktree-create` makes as Claude Code's WorktreeCreate hook: from the
-main checkout's HEAD, with `.agents` checked out. Each worktree has its own
-index, so a slice staged in the main checkout never reaches one.
+main checkout's HEAD, with `.agents` checked out.
 
-Here, and overriding `docs/agents/effort-tracker.md` until the kit takes it
-up, a slice handed to an Agent is **raised by a commit on main**, made by the
-Maintainer or by the Agent when asked, rather than by staging. Staging keeps
-its meaning for work done in the main checkout itself.
-
-Merging an Agent's branch in the main checkout removes its worktree and
+Land an Agent's branch with `.agents/bin/land <branch>...` from the main checkout.
+A merge made by hand there removes its worktree and
 deletes the branch locally, through `dev/githooks/post-merge`, which
 `install.sh` turns on in its checkout (`core.hooksPath`). A locked worktree, which
 Claude Code holds for a live Agent, or one with uncommitted work, is kept.

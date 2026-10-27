@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A slice is raised and closed on the Maintainer's word rather than by staging; the Agent lands a branch with one `land` command, which merges it with its kit commits, pushes both mains, and removes its worktree and branches; a branch stays off origin unless asked for
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
@@ -63,18 +63,18 @@ the kit merge needs them fetched from somewhere.
   makes redundant
 
 **Acceptance criteria:**
-- [ ] The tracker, the kit's AGENTS.md and `implement` raise and close a
+- [x] The tracker, the kit's AGENTS.md and `implement` raise and close a
       slice on the Maintainer's word, with no staging step left; this
       project's override for raising by a commit on main is removed
-- [ ] The kit's AGENTS.md keeps branches off origin unless the project's
+- [x] The kit's AGENTS.md keeps branches off origin unless the project's
       AGENTS.md or the Maintainer asks for one
-- [ ] In throwaway repos, `land` on two branches that each move `.agents`,
+- [x] In throwaway repos, `land` on two branches that each move `.agents`,
       with no branch on origin, leaves both mains merged and pushed, kit
       first, with `.agents` at the kit's main, and no worktree or branch of
       either left
-- [ ] In throwaway repos, `land` on a branch that was pushed deletes it
+- [x] In throwaway repos, `land` on a branch that was pushed deletes it
       from origin too
-- [ ] In throwaway repos, `land` on a locked worktree, a dirty one, and a
+- [x] In throwaway repos, `land` on a locked worktree, a dirty one, and a
       branch conflicting outside `.agents` each refuses, leaving both mains
       and both origins as they were
 - [ ] The next slice an Agent finishes here is landed by the Agent with
