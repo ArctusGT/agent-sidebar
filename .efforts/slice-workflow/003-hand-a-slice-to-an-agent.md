@@ -27,12 +27,13 @@ passes into one, and nothing caught it.
   fixes them or names them in the slice. Each `code-review` run is a
   round; rounds repeat while one fixes more than nitpicks, up to 3, or 5 for a
   finding about security, permissions, auth, data loss, or state and
-  concurrency still open with evidence, or when the Maintainer asks
+  concurrency still open with evidence; the Maintainer can ask for another
+  round at any time
 - The session keeps a ledger of the findings in its scratchpad
 - A question the sub-agent cannot answer alone goes to the session, which
   asks the Maintainer with the harness's question tool
 - The implementing sub-agent then sets the Status in its last commit, the
-  session lands the branch with `bin/land` without asking, and reports to
+  session lands the branch with `.agents/bin/land` without asking, and reports to
   the Maintainer: what was committed and landed, each round's findings,
   what waits on the Maintainer, and which `ready-for-agent` slices could
   run next
