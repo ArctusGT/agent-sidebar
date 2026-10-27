@@ -42,7 +42,8 @@ Agents work a slice in a worktree under `.claude/worktrees/`, which
 `dev/worktree-create` makes as Claude Code's WorktreeCreate hook: from the
 main checkout's HEAD, with `.agents` checked out.
 
-Merging an Agent's branch in the main checkout removes its worktree and
+Land an Agent's branch with `.agents/bin/land <branch>...` from the main checkout.
+Merging one by hand there removes its worktree and
 deletes the branch locally, through `dev/githooks/post-merge`, which
 `install.sh` turns on in its checkout (`core.hooksPath`). A locked worktree, which
 Claude Code holds for a live Agent, or one with uncommitted work, is kept.

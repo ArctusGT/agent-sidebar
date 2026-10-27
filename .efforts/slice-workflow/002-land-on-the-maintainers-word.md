@@ -68,13 +68,13 @@ the kit merge needs them fetched from somewhere.
       project's override for raising by a commit on main is removed
 - [x] The kit's AGENTS.md keeps branches off origin unless the project's
       AGENTS.md or the Maintainer asks for one
-- [ ] In throwaway repos, `land` on two branches that each move `.agents`,
+- [x] In throwaway repos, `land` on two branches that each move `.agents`,
       with no branch on origin, leaves both mains merged and pushed, kit
       first, with `.agents` at the kit's main, and no worktree or branch of
       either left
-- [ ] In throwaway repos, `land` on a branch that was pushed deletes it
+- [x] In throwaway repos, `land` on a branch that was pushed deletes it
       from origin too
-- [ ] In throwaway repos, `land` on a locked worktree, a dirty one, and a
+- [x] In throwaway repos, `land` on a locked worktree, a dirty one, and a
       branch conflicting outside `.agents` each refuses, leaving both mains
       and both origins as they were
 - [ ] The next slice an Agent finishes here is landed by the Agent with
