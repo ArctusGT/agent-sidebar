@@ -63,10 +63,10 @@ the kit merge needs them fetched from somewhere.
   makes redundant
 
 **Acceptance criteria:**
-- [ ] The tracker, the kit's AGENTS.md and `implement` raise and close a
+- [x] The tracker, the kit's AGENTS.md and `implement` raise and close a
       slice on the Maintainer's word, with no staging step left; this
       project's override for raising by a commit on main is removed
-- [ ] The kit's AGENTS.md keeps branches off origin unless the project's
+- [x] The kit's AGENTS.md keeps branches off origin unless the project's
       AGENTS.md or the Maintainer asks for one
 - [ ] In throwaway repos, `land` on two branches that each move `.agents`,
       with no branch on origin, leaves both mains merged and pushed, kit
