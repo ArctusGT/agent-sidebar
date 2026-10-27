@@ -1,7 +1,7 @@
 ## Hand a slice to an agent
 
 **Category:** enhancement
-**Summary:** On the Maintainer's word, the session hands a `ready-for-agent` slice to a sub-agent that implements it end to end, and checks its work with a separate `code-review` sub-agent, so the session's own context stays small and no agent reviews its own code
+**Summary:** On the Maintainer's word, the session hands a `ready-for-agent` slice to a sub-agent that implements it end to end, and checks its work with a separate `code-review` sub-agent, so the session's own context stays small and the agent that wrote the code never runs `code-review` on it
 **Status:** ready-for-agent
 **blocked-by:** [slice-workflow/001-review-follows-the-kit]
 
