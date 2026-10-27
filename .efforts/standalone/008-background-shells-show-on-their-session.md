@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** Each session record carries `shells`, the count of Bash tool commands still running under its Claude Code process, and the sidebar shows it on an entry that is not working, so a session reading idle while a dev server or test run it started goes on is visibly still busy
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:**
 
 **Current behavior:**
@@ -52,7 +52,7 @@ session's two children were exactly its two shells.
 - [x] A frames test: an idle entry with `shells` above 0 shows the label,
       and a working one or one with 0 does not
 - [x] A remote host's output without the field renders as today
-- [ ] **Maintainer:** The Maintainer starts a background dev server in a session on the
+- [x] **Maintainer:** The Maintainer starts a background dev server in a session on the
       Mac and on linux-ws, lets the turn end, and sees the label on the
       idle entry; then stops the server and sees it go
 
