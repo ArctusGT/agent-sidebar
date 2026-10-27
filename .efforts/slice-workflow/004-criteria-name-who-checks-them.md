@@ -18,7 +18,7 @@ time, and the session handing the slice off has to say it.
 - A criterion only the Maintainer can check is marked as the Maintainer's
   in the slice; an unmarked criterion is the Agent's
 - The slice template and its examples show the mark
-- `implement` has the implementing sub-agent stop working criteria, and
+- `implement` has the implementing sub-agent leave a marked criterion unticked, and
   set the Status, from the mark, not from the wording; the tracker's
   `ready-for-human` rule names the mark
 - No Agent ticks a criterion marked as the Maintainer's until the
