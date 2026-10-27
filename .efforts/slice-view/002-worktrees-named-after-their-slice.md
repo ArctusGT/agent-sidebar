@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** An agent working a slice in a worktree names it after the slice, `<effort>/<NNN-slug>`, so the worktree, its branch and the slice name each other with no guessing
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:**
 
 **Current behavior:**
@@ -34,7 +34,7 @@ Worktree names may hold `/`, so the slice's own path fits as it is:
       the slice
 - [x] The effort tracker documents the convention as the slice-worktree
       link
-- [ ] An agent given a raised slice with `implement` makes its worktree
+- [x] An agent given a raised slice with `implement` makes its worktree
       under `<effort>/<NNN-slug>`, observed once in a real run
 
 **Out of scope:**
