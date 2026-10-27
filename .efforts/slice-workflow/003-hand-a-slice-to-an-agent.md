@@ -30,7 +30,8 @@ passes into one, and nothing caught it.
   review's findings, and what waits on the Maintainer
 - The session reads reports, not code: neither the diff nor the review's
   working material passes through its context
-- Landing and closing still wait on the Maintainer's word
+- The session then lands the slice's branch with `bin/land` without
+  asking; closing still waits on the Maintainer's word
 
 **Key interfaces:**
 - The `implement` skill: one part for the session handing a slice off,
@@ -44,6 +45,9 @@ passes into one, and nothing caught it.
       sub-agent to stop before `code-review` and fix what it is sent
 - [x] The effort tracker says `code-review` is run by an agent other than
       the one that implemented the slice
+- [ ] `implement` and the tracker have the session land the branch once
+      `code-review` is done and the Status set, without asking, and leave
+      closing to the Maintainer's word
 - [ ] The next slice the Maintainer asks to have implemented runs this way:
       the session never runs a review itself, and the slice's commits show
       a fix from a `code-review` finding or the report says the first run
