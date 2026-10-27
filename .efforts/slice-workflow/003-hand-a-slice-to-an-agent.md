@@ -26,7 +26,8 @@ passes into one, and nothing caught it.
   pass, and passes its findings back to the implementing sub-agent, which
   fixes them or names them in the slice. Each `code-review` run is a
   round; rounds repeat while one fixes more than nitpicks, up to 3, or 5 for a
-  finding about security, data loss or concurrency still open with evidence
+  finding about security, permissions, auth, data loss, or state and
+  concurrency still open with evidence
 - The session keeps a ledger of the findings in its scratchpad
 - A question the sub-agent cannot answer alone goes to the session, which
   asks the Maintainer with the harness's question tool
