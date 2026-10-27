@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** On the Maintainer's word, the session hands a `ready-for-agent` slice to a sub-agent that implements it end to end, and checks its work with a separate `code-review` sub-agent, so the session's own context stays small and the agent that wrote the code never runs `code-review` on it
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** [slice-workflow/001-review-follows-the-kit]
 
 **Current behavior:**
@@ -59,7 +59,7 @@ passes into one, and nothing caught it.
       Maintainer's word
 - [x] `implement` has the sub-agent prove each change, and route a
       question it cannot answer through the session to the Maintainer
-- [ ] **Maintainer:** The next slice the Maintainer asks to have implemented runs this way:
+- [x] **Maintainer:** The next slice the Maintainer asks to have implemented runs this way:
       the session never runs a review itself, and the slice's commits show
       a fix from a `code-review` finding or the report says the first run
       found nothing
