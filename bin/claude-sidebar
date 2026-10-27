@@ -634,8 +634,9 @@ step() {
 # that client's active pane, or says so for the last pane of a session's only
 # window, as closing that would end the client and the frame with it. A host
 # runs the same program through its relay, with $client set to the relay's client
-# (the one ssh-tmux records on the host as @relay_client, not another client of
-# the host's, whose session may be another)
+# (the one ssh-tmux records on the host as @relay_client): a host with several
+# clients, each on its own session, would otherwise have the pane of whichever
+# session's client came first closed, not the one the right pane shows
 close_pane_script() {
   cat <<'SCRIPT'
 [ -n "$client" ] || exit 0

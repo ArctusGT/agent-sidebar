@@ -1,10 +1,5 @@
 #!/usr/bin/env bash
-# Check the frame's M-w: with a float focused it closes the float and what the
-# float mirrors carries on; with the right pane focused it closes the usual
-# tmux's active pane, locally and through an ssh-tmux relay to a host's tmux;
-# with the sidebar focused nothing closes; the last pane of a session's only
-# window is left, and the frame stays open; a keybindings file moving the
-# action leaves M-w unbound, so the right pane receives it.
+# Check the frame's M-w closes the focused pane, as the slice standalone/007 asks.
 #   close-pane.sh (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Changes nothing outside its temporary directory; kills only its own four
 # tmux servers.

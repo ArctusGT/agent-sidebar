@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** `M-w` in the frame closes the pane that has focus, as Super+W closes a window on Omarchy: a float of the frame if one has focus, otherwise the right pane's active pane in the usual tmux
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [standalone/005-keybindings-from-a-user-file]
 
 **Current behavior:**
@@ -40,6 +40,18 @@ zsh and readline take it as copy-region.
       pane of a usual-tmux window leaves the frame open
 - [x] A keybindings file moving the action leaves `M-w` unbound in the
       frame, so the right pane's shell receives it
+
+**For the Maintainer:**
+- `@relay_client` is one global per host, so two frames relayed to the same
+  host can close each other's pane; this relates to
+  multi-host-agents/040, frames on several workstations
+- "last pane of the session: not closed" is a reading of "the frame never
+  ends by M-w", to confirm
+- `list-clients -f` is unconfirmed on the Mac's and Omarchy's tmux versions
+  until the live run
+- `tmux-mirror drop` and `edge` share the `display -c` bug (it reads the most
+  recently used session's pane), and `jump` and `edge` share the first-client
+  pick
 
 **Out of scope:**
 - Closing windows or sessions

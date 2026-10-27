@@ -22,10 +22,11 @@ binary (`--help` says what each does): `attach.sh` drives `attach`,
 keys, `slice-view.sh` runs the frame's `M-Space` against rows written by hand,
 `wait-daemon.sh` drives the `claude-tmux-status` hook for a daemon job,
 `compare-sessions.sh` and `compare-rows.py` compare the binary with
-`claude-sessions` and with an earlier revision, `profile.sh` measures CPU, and
-`install.sh` runs the repo's installer for each role under a scratch HOME. Each runs in a directory of its own,
-and in tmux servers of its own where it needs one, so none touches the usual
-tmux or a running sidebar's cache. `SIDEBAR` and `BINARY` choose the script
+`claude-sessions` and with an earlier revision, `profile.sh` measures
+processor (CPU) use, and `install.sh` runs the repo's installer for each role
+under a scratch HOME. Each runs in a directory of its own, and in tmux servers
+of its own where it needs one, so none touches the usual tmux or a running
+sidebar's cache. `SIDEBAR` and `BINARY` choose the script
 and binary the sidebar's checks run, by default this repo's
 `bin/claude-sidebar` and the crate's release build; `install.sh` always runs
 the repo's installer and its build.
@@ -181,7 +182,7 @@ These are the default keys, and the file below rebinds the ones it names.
 | `M-n` in the sidebar, on a host's heading or entry | start a new session in that host's home directory and show it in the right pane; a host that does not answer says so in tmux's message line and opens nothing |
 | `M-o` in the sidebar, on a host's heading or entry | pick one of that host's git repos, or `~`, and start a new session there as `M-n` does, in the tmux session named for it; `Esc` picks none, and a host that does not answer says so in tmux's message line and opens nothing |
 | `M-s` | move into the sidebar, and back out |
-| `M-w` | close the pane with focus: a float of the frame, or in the right pane the usual tmux's active pane, on its host where the window is an `ssh-tmux` relay; in the sidebar nothing |
+| `M-w` | close the pane with focus: a float of the frame, or in the right pane the usual tmux's active pane, on its host where the window is an `ssh-tmux` relay (nothing, where the host has no `@relay_client`, which `ssh-tmux` sets there); in the sidebar nothing |
 | `Cmd+Left` in a window's leftmost pane | move into the sidebar |
 | `Cmd+Up`, `Cmd+Down` in the sidebar | move its cursor |
 | `Cmd+Right` in the sidebar | as `Enter` |
