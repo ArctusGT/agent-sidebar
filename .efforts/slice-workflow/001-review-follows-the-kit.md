@@ -34,13 +34,13 @@ reached `ready-for-human` unreviewed.
 - The effort tracker's closing rules, which say when the review runs
 
 **Acceptance criteria:**
-- [ ] Run on `slice-view/007`'s project commits alone, `code-review`
+- [x] Run on `slice-view/007`'s project commits alone, `code-review`
       reports on `bin/slice-view` and `tests/slice-view-close` in the kit
-- [ ] Run on a range with no `.agents` change, it reviews only the project,
+- [x] Run on a range with no `.agents` change, it reviews only the project,
       as before
-- [ ] The effort tracker asks for the review before `ready-for-human` as
+- [x] The effort tracker asks for the review before `ready-for-human` as
       well as `ready-for-closure`, once per slice
-- [ ] `implement` runs it at that point
+- [x] `implement` runs it at that point
 
 **Out of scope:**
 - Submodules other than `.agents`
