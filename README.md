@@ -18,12 +18,12 @@ On the workstation, from the repo root:
 
 `claude-sidebar-loop/checks/` holds the scripts that check the sidebar and the
 binary (`--help` says what each does): `attach.sh` drives `attach`,
-`respawn.sh`, `keys.sh`, `close-pane.sh` and `e2e.sh` drive a sidebar or its keys,
-`slice-view.sh` runs the frame's `M-Space` against rows written by hand,
-`wait-daemon.sh` drives the `claude-tmux-status` hook for a daemon job, `compare-sessions.sh` and
-`compare-rows.py` compare the binary with `claude-sessions` and with an earlier
-revision, `profile.sh` measures CPU, and `install.sh` runs the repo's installer
-for each role under a scratch HOME. Each runs in a directory of its own,
+`respawn.sh`, `keys.sh`, `close-pane.sh` and `e2e.sh` drive a sidebar or its
+keys, `slice-view.sh` runs the frame's `M-Space` against rows written by hand,
+`wait-daemon.sh` drives the `claude-tmux-status` hook for a daemon job,
+`compare-sessions.sh` and `compare-rows.py` compare the binary with
+`claude-sessions` and with an earlier revision, `profile.sh` measures CPU, and
+`install.sh` runs the repo's installer for each role under a scratch HOME. Each runs in a directory of its own,
 and in tmux servers of its own where it needs one, so none touches the usual
 tmux or a running sidebar's cache. `SIDEBAR` and `BINARY` choose the script
 and binary the sidebar's checks run, by default this repo's
@@ -202,7 +202,7 @@ of a line a comment:
     # entry jumps one row of the keyboard up, clear of Omarchy's M-1..9
     jump-1 M-q
     jump-2 M-w
-    close-pane M-p # M-w is jump-2's now
+    close-pane M-p # M-w is jump-2's now; M-p is free for it as pin leaves alt-p
     pin    alt-x
 
 An action the file leaves out keeps its default, so a file names only what it

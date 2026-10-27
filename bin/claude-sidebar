@@ -634,11 +634,17 @@ step() {
 # that client's active pane, or says so for the last pane of a session's only
 # window, as closing that would end the client and the frame with it. A host
 # runs the same program through its relay, with $client set to the relay's client
+# (the one ssh-tmux records on the host as @relay_client, not another client of
+# the host's, whose session may be another)
 close_pane_script() {
   cat <<'SCRIPT'
-set -- $(tmux display -p -c "$client" "#{pane_id} #{session_windows} #{window_panes}")
-# $1 the active pane, $2 the windows in its session, $3 the panes in its window;
-# no $1 means the client has gone
+[ -n "$client" ] || exit 0
+# the client's session, which `display -c` alone does not take the pane from: it
+# reads the most recently used session's, whichever client that is
+session=$(tmux list-clients -f "#{==:#{client_name},$client}" -F "#{session_id}")
+[ -n "$session" ] || exit 0
+set -- $(tmux display -p -t "$session" "#{pane_id} #{session_windows} #{window_panes}")
+# $1 the session's active pane, $2 its windows, $3 the panes in the active window
 [ -n "$1" ] || exit 0
 if [ "$2" = 1 ] && [ "$3" = 1 ]; then
   tmux display-message -c "$client" "last pane of the session: not closed"
@@ -651,15 +657,18 @@ SCRIPT
 # close the active pane of the usual tmux's client in the frame's right pane,
 # on the host where its window is an ssh-tmux relay
 close_pane() {
-  local right_pane host tty
+  local right_pane host tty window
   right_pane=$(frame_main)
   [[ -n $right_pane ]] || return 0
   tty=${right_pane#* }
-  host=$(work display -p -c "$tty" '#{@ssh_tmux}')
+  # the client's window, as `display -c` alone would read the most recently used one
+  window=$(work list-clients -f "#{==:#{client_name},$tty}" -F '#{window_id}')
+  [[ -n $window ]] || return 0
+  host=$(work display -p -t "$window" '#{@ssh_tmux}')
   if [[ -z $host ]]; then
     env -u TMUX -u TMUX_PANE sh -c "client='$tty'; $(close_pane_script)"
   else
-    host_ssh "$host" "client=\$($relay_client -F '#{client_name}' | head -1); $(close_pane_script)" </dev/null
+    host_ssh "$host" "client=\$(tmux show -gqv @relay_client); $(close_pane_script)" </dev/null
   fi
 }
 

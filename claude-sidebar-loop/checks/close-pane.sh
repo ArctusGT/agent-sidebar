@@ -6,18 +6,18 @@
 # window is left, and the frame stays open; a keybindings file moving the
 # action leaves M-w unbound, so the right pane receives it.
 #   close-pane.sh (SIDEBAR and BINARY choose what runs, as in lib.sh)
-# Four throwaway tmux servers: -L chkclosef is the frame, loading the repo's
-# tmux/tmux-frame.conf under a HOME of its own, -L chkclosew the usual tmux
-# its right pane attaches to, -L chkcloseh a host's tmux, which a stub ssh
-# reaches and whose client sits in a window of the usual tmux tagged
-# @ssh_tmux, and -L chkcloseo holds the terminal the frame's client runs in.
-# M-w is pressed with `send-keys -K` on that client, so the frame's own key
-# table takes it. Changes nothing outside its temporary directory; kills only
-# its own four servers.
+# Changes nothing outside its temporary directory; kills only its own four
+# tmux servers.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
 (( $# == 0 )) || { usage >&2; exit 2; }
 source "$(dirname "$0")/lib.sh"
+# Four throwaway tmux servers: -L chkclosef is the frame, loading the repo's
+# tmux/tmux-frame.conf under a HOME of its own, -L chkclosew the usual tmux
+# its right pane attaches to, -L chkcloseh a host's tmux, which a stub ssh
+# reaches and whose clients sit in windows of the usual tmux, and -L chkcloseo
+# holds the terminal the frame's client runs in. M-w is pressed with
+# `send-keys -K` on that client, so the frame's own key table takes it.
 for s in f w h o; do claim_server chkclose$s; done
 scratch chkclosew
 # lib's stub tmux reaches the usual tmux where TMUX is unset; the stub ssh
@@ -49,6 +49,9 @@ ln -s "$repo/bin/tmux-mirror" "$run/home/.local/bin/tmux-mirror"
 f() { tmux_on chkclosef "$@"; }
 w() { tmux_on chkclosew "$@"; }
 h() { tmux_on chkcloseh "$@"; }
+elsewhere_attached() { [[ -n $(w list-clients -t elsewhere -F x) ]]; }
+relay_attached() { [[ -n $(h list-clients -t host -F x) ]]; }
+decoy_attached() { [[ -n $(h list-clients -t decoy -F x) ]]; }
 # a command in the scratch environment, with no tmux of the caller's
 scratch_env() { env -u TMUX -u TMUX_PANE -u XDG_CONFIG_HOME PATH="$run/bin:$PATH" TMPDIR="$run/" HOME="$run/home" XDG_STATE_HOME="$run/state" "$@"; }
 is() { [[ $1 == "$2" ]]; }
@@ -83,9 +86,18 @@ h set -g status off
 host_a=$(h display -p -t host: '#{pane_id}')
 host_b=$(h split-window -P -F '#{pane_id}' -t "$host_a" 'sleep 3600')
 h select-pane -t "$host_a"
-# the relay window: a client of the host's tmux, inside the usual tmux, tagged as ssh-tmux tags it
+# another client of the host, on a session of its own and older than the relay's:
+# the first a `list-clients` finds, which M-w must not take for the relay's
+decoy_a=$(h new-session -d -P -F '#{pane_id}' -s decoy -x 120 -y 40 'sleep 3600')
+decoy_b=$(h split-window -P -F '#{pane_id}' -t "$decoy_a" 'sleep 3600')
+w new-window -d -t work: "env -u TMUX -u TMUX_PANE '$real_tmux' -L chkcloseh attach -t decoy"
+wait_for "the decoy client" decoy_attached
+# the relay window: a client of the host's tmux, inside the usual tmux, tagged
+# as ssh-tmux tags it, and recorded on the host as @relay_client as ssh-tmux does
 relay=$(w new-window -d -P -F '#{window_id}' -t work: "env -u TMUX -u TMUX_PANE '$real_tmux' -L chkcloseh attach -t host")
 w set -w -t "$relay" @ssh_tmux fakehost
+wait_for "the relay's client" relay_attached
+h set -g @relay_client "$(h list-clients -t host -F '#{client_name}')"
 
 # the frame: its right pane a client of the usual tmux, its left the sidebar's place
 start_frame() { # $1 the right pane's command, $2 the keybindings file's content, if any
@@ -129,9 +141,18 @@ check "float: the frame's right pane and the sidebar remain" is "$(f list-panes 
 f select-pane -t "$(right)"
 w select-window -t "$two_a"
 check "right pane: the window holds two panes" is "$(w list-panes -t "$two_a" | wc -l)" 2
+# another client of the usual tmux, on a session of two panes and used since the
+# frame's: M-w must close the frame's client's pane, not this one's
+w new-session -d -s elsewhere -x 120 -y 40 'sleep 3600'
+w split-window -t elsewhere: 'sleep 3600'
+tmux_on chkcloseo new-window -d -t o: "env -u TMUX -u TMUX_PANE '$real_tmux' -L chkclosew attach -t elsewhere"
+wait_for "the other client" elsewhere_attached
+tmux_on chkcloseo send-keys -t o:1 x
+elsewhere_before=$(w list-panes -t elsewhere -F '#{pane_id}' | sort | tr '\n' ' ')
 press
 check "right pane: the active pane is closed" is "$(panes_of w | grep -c "$two_a")" 0
 check "right pane: the other pane remains" is "$(panes_of w | grep -c "$two_b")" 1
+check "right pane: another client's session keeps both its panes" is "$(w list-panes -t elsewhere -F '#{pane_id}' | sort | tr '\n' ' ')" "$elsewhere_before"
 
 # the sidebar focused: nothing closes
 f select-pane -t "$(sidebar)"
@@ -163,6 +184,7 @@ w_before=$(panes_of w)
 press
 check "relay: the host's active pane is closed" is "$(h list-panes -t host: -F '#{pane_id}')" "$host_b"
 check "relay: the usual tmux closes nothing" is "$(panes_of w)" "$w_before"
+check "relay: another client's session keeps both its panes" is "$(h list-panes -t decoy -F x | wc -l)" 2
 press
 check "relay: the host's last pane is left" is "$(h list-panes -t host: -F '#{pane_id}')" "$host_b"
 
