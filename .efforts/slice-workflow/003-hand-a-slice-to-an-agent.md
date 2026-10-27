@@ -49,13 +49,13 @@ passes into one, and nothing caught it.
 - [x] `implement` tells the session to hand a slice off and check it with
       a separate `code-review` sub-agent, and tells the implementing
       sub-agent to stop before `code-review` and fix what it is sent
-- [ ] `implement` holds the review rules: the passes in order, each in a
+- [x] `implement` holds the review rules: the passes in order, each in a
       new sub-agent, the rounds and when they stop, and the ledger; the
       tracker defers to it for review, Status and landing
-- [ ] `implement` has the session land the branch once the rounds end and
+- [x] `implement` has the session land the branch once the rounds end and
       the Status is set, without asking, and leaves closing to the
       Maintainer's word
-- [ ] `implement` has the sub-agent prove each change, and route a
+- [x] `implement` has the sub-agent prove each change, and route a
       question it cannot answer through the session to the Maintainer
 - [ ] The next slice the Maintainer asks to have implemented runs this way:
       the session never runs a review itself, and the slice's commits show
