@@ -102,7 +102,7 @@ if [[ -L $bin/claude-sidebar-loop ]]; then
 fi
 # hooks set elsewhere are the host's own too
 hooks=$(git -C "$repo" config --get core.hooksPath)
-if [[ -n $hooks && $hooks != dev/githooks ]]; then
+if [[ -n $hooks && $hooks != dev/githooks && $hooks != "$repo/dev/githooks" ]]; then
   echo "install.sh: this checkout's core.hooksPath is $hooks, not dev/githooks" >&2
   taken=1
 fi

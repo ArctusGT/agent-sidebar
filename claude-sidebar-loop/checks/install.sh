@@ -122,6 +122,15 @@ refuses_foreign_hooks() { # $1 case
 }
 check "a core.hooksPath set elsewhere is named, exit non-zero, nothing changed" refuses_foreign_hooks hooks
 
+# whether workstation under HOME=$run/$1, with the checkout's core.hooksPath
+# naming dev/githooks by its absolute path, installs and leaves the setting
+accepts_absolute_hooks() { # $1 case
+  git config --file "$run/$1.gitconfig" core.hooksPath "$repo/dev/githooks"
+  install_in "$1" workstation &&
+    [[ $(git config --file "$run/$1.gitconfig" core.hooksPath) == "$repo/dev/githooks" ]]
+}
+check "a core.hooksPath naming dev/githooks by its absolute path is accepted" accepts_absolute_hooks absolute-hooks
+
 # whether a second argument is refused with usage, exit 2, and HOME left empty
 refuses_extra_argument() { # $1 case
   install_in "$1" host extra
