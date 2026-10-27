@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** `code-review` given a project's commits that move `.agents` also reviews the kit's commits between the two pointers, and a slice is reviewed before it waits on the Maintainer
-**Status:** ready-for-agent
+**Status:** ready-for-closure
 **blocked-by:**
 
 **Current behavior:**
@@ -49,7 +49,7 @@ reached `ready-for-human` unreviewed.
 
 ## Comments
 
-Review passes named for the Maintainer, beyond this slice's scope:
+2026-10-27 Review passes named for the Maintainer, beyond this slice's scope:
 
 - Make criterion owner (Agent or Maintainer) a field of the slice
   template, so Status and review timing follow from data. The tracker's
