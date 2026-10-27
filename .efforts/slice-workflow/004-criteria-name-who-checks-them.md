@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** An acceptance criterion the Maintainer must check is marked as the Maintainer's in the slice, so the Agent knows from the slice alone which criteria are its own and where it stops
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [slice-workflow/001-review-follows-the-kit]
 
 **Current behavior:**
