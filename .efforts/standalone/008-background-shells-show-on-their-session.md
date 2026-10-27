@@ -52,7 +52,7 @@ session's two children were exactly its two shells.
 - [x] A frames test: an idle entry with `shells` above 0 shows the label,
       and a working one or one with 0 does not
 - [x] A remote host's output without the field renders as today
-- [ ] The Maintainer starts a background dev server in a session on the
+- [ ] **Maintainer:** The Maintainer starts a background dev server in a session on the
       Mac and on linux-ws, lets the turn end, and sees the label on the
       idle entry; then stops the server and sees it go
 

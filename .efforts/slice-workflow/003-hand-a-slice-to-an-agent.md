@@ -59,7 +59,7 @@ passes into one, and nothing caught it.
       Maintainer's word
 - [x] `implement` has the sub-agent prove each change, and route a
       question it cannot answer through the session to the Maintainer
-- [ ] The next slice the Maintainer asks to have implemented runs this way:
+- [ ] **Maintainer:** The next slice the Maintainer asks to have implemented runs this way:
       the session never runs a review itself, and the slice's commits show
       a fix from a `code-review` finding or the report says the first run
       found nothing

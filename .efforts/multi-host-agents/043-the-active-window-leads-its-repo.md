@@ -43,7 +43,7 @@ a remote-1 session put `agent-sidebar:2` on top.
       the shipped comparison, with the field present in both
 - [x] A session with no pane, and a remote host whose output lacks the
       field, order as today
-- [ ] The Maintainer jumps from a local repo with two sessions to a remote-1
+- [ ] **Maintainer:** The Maintainer jumps from a local repo with two sessions to a remote-1
       session and sees the local repo's lead unchanged; then jumps to the
       repo's other session and back to remote-1, and sees that other session
       keep the lead
