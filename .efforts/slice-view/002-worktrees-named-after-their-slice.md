@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** An agent working a slice in a worktree names it after the slice, `<effort>/<NNN-slug>`, so the worktree, its branch and the slice name each other with no guessing
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
@@ -30,9 +30,9 @@ Worktree names may hold `/`, so the slice's own path fits as it is:
 - The branch that follows from it, `worktree-<effort>/<NNN-slug>`
 
 **Acceptance criteria:**
-- [ ] The `implement` skill names the worktree a slice is worked in after
+- [x] The `implement` skill names the worktree a slice is worked in after
       the slice
-- [ ] The effort tracker documents the convention as the slice-worktree
+- [x] The effort tracker documents the convention as the slice-worktree
       link
 - [ ] An agent given a raised slice with `implement` makes its worktree
       under `<effort>/<NNN-slug>`, observed once in a real run
@@ -42,3 +42,7 @@ Worktree names may hold `/`, so the slice's own path fits as it is:
   subagents' generated names, which have no slice
 - Renaming worktrees that exist already
 - The view that reads the link: `slice-view/001`
+
+## Comments
+
+2026-10-27: For the Maintainer, not fixed: "Current behavior" narrates the `standalone/008` incident; the documentation gradient asks for one clause naming the failure. The slice is raised, so its wording is left as staged.
