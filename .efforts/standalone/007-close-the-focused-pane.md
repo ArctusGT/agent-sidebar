@@ -30,15 +30,15 @@ zsh and readline take it as copy-region.
   the right pane, including a relayed remote session
 
 **Acceptance criteria:**
-- [ ] With the mirror float focused, `M-w` closes it and the mirrored pane
+- [x] With the mirror float focused, `M-w` closes it and the mirrored pane
       keeps running
-- [ ] With the right pane focused on a window of two panes, `M-w` closes
+- [x] With the right pane focused on a window of two panes, `M-w` closes
       the usual tmux's active pane and the other remains
 - [ ] The same on a session relayed from remote-1 closes the pane on
       remote-1's tmux
-- [ ] With the sidebar focused, `M-w` closes nothing, and closing the last
+- [x] With the sidebar focused, `M-w` closes nothing, and closing the last
       pane of a usual-tmux window leaves the frame open
-- [ ] A keybindings file moving the action leaves `M-w` unbound in the
+- [x] A keybindings file moving the action leaves `M-w` unbound in the
       frame, so the right pane's shell receives it
 
 **Out of scope:**

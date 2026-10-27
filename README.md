@@ -18,7 +18,7 @@ On the workstation, from the repo root:
 
 `claude-sidebar-loop/checks/` holds the scripts that check the sidebar and the
 binary (`--help` says what each does): `attach.sh` drives `attach`,
-`respawn.sh`, `keys.sh` and `e2e.sh` drive a sidebar or its keys,
+`respawn.sh`, `keys.sh`, `close-pane.sh` and `e2e.sh` drive a sidebar or its keys,
 `slice-view.sh` runs the frame's `M-Space` against rows written by hand,
 `wait-daemon.sh` drives the `claude-tmux-status` hook for a daemon job, `compare-sessions.sh` and
 `compare-rows.py` compare the binary with `claude-sessions` and with an earlier
@@ -181,6 +181,7 @@ These are the default keys, and the file below rebinds the ones it names.
 | `M-n` in the sidebar, on a host's heading or entry | start a new session in that host's home directory and show it in the right pane; a host that does not answer says so in tmux's message line and opens nothing |
 | `M-o` in the sidebar, on a host's heading or entry | pick one of that host's git repos, or `~`, and start a new session there as `M-n` does, in the tmux session named for it; `Esc` picks none, and a host that does not answer says so in tmux's message line and opens nothing |
 | `M-s` | move into the sidebar, and back out |
+| `M-w` | close the pane with focus: a float of the frame, or in the right pane the usual tmux's active pane, on its host where the window is an `ssh-tmux` relay; in the sidebar nothing |
 | `Cmd+Left` in a window's leftmost pane | move into the sidebar |
 | `Cmd+Up`, `Cmd+Down` in the sidebar | move its cursor |
 | `Cmd+Right` in the sidebar | as `Enter` |
@@ -201,6 +202,7 @@ of a line a comment:
     # entry jumps one row of the keyboard up, clear of Omarchy's M-1..9
     jump-1 M-q
     jump-2 M-w
+    close-pane M-p # M-w is jump-2's now
     pin    alt-x
 
 An action the file leaves out keeps its default, so a file names only what it
@@ -217,6 +219,7 @@ them.
 | action | default | does |
 |---|---|---|
 | `sidebar-toggle` | `M-s` | frame: move into the sidebar, and back out |
+| `close-pane` | `M-w` | frame: close the pane with focus without asking. A float closes and whatever it mirrors carries on. From the right pane the usual tmux's active pane closes, as `kill-pane` there would, on its host through an `ssh-tmux` relay. In the sidebar nothing closes, and the last pane of a session's only window is left with a message, as closing it would end the usual tmux's client and the frame with it |
 | `jump-1` … `jump-9` | `M-1` … `M-9` | frame: show the entry numbered 1 to 9 |
 | `pin-1` … `pin-9` | `M-!`, `M-S-1`, `M-S-!` … `M-(`, `M-S-9`, `M-S-(` | frame: pin the repo of the session on show to that number, as `claude-sidebar pin-shown N` |
 | `cursor-up` | `C-M-Up` | frame: in the sidebar, move its cursor up; elsewhere the key passes on |
@@ -309,7 +312,7 @@ they are about.
    pane would: Claude Code or nvim scroll themselves, and a shell's pane
    enters copy-mode, which the float shows scrolled, and leaves the copy-mode
    it entered when scrolled back to the bottom.
-4. Keys typed in the float go nowhere. Close it with its border's close
+4. Keys typed in the float go nowhere. Close it with `M-w`, its border's close
    control or `kill-pane`; the mirrored pane carries on. The float also closes
    when the mirrored pane does.
 

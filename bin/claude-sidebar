@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# claude-sidebar [rows|pick N|pin HOST REPO|pin-shown N|kick|edge|jump|attach|new|pick-repo|start|repos|slice-view|keys]: list every Claude session on this host and
+# claude-sidebar [rows|pick N|pin HOST REPO|pin-shown N|kick|edge|jump|attach|new|pick-repo|start|repos|slice-view|close-pane|keys]: list every Claude session on this host and
 # on each host the hosts file lists, grouped by host, and jump to one. With
 # no argument, runs the list in fzf; Enter or a click jumps, alt-p pins
 # the repo whose first entry the cursor is on, alt-n starts a session in
@@ -70,6 +70,12 @@
 #                     another); refused where none is. A refusal, such as no
 #                     .efforts or a tool missing on the host, stays up until
 #                     a key
+#   close-pane        close the active pane of the usual tmux's client in the
+#                     frame's right pane, as `kill-pane` there would, on the
+#                     host where that window is an ssh-tmux relay. The frame's
+#                     M-w runs it, from the right pane only. The last pane of
+#                     a session's only window is left, as closing it would
+#                     end the usual tmux's client, and the frame with it
 #   keys frame|fzf    apply the keybindings file: `frame` binds the frame's keys
 #                     in the tmux it runs under (the frame's conf calls it, and
 #                     a reload of that conf calls it again); `fzf` prints the
@@ -293,6 +299,7 @@ cursor-up	frame	C-M-Up	if -F '#{@claude_sidebar}' 'send-keys Up' 'send-keys @KEY
 cursor-down	frame	C-M-Down	if -F '#{@claude_sidebar}' 'send-keys Down' 'send-keys @KEY@'
 cursor-enter	frame	C-M-Right	if -F '#{@claude_sidebar}' 'send-keys Enter' 'send-keys @KEY@'
 cursor-left	frame	C-M-Left	if -F '#{!:#{@claude_sidebar}}' 'send-keys @KEY@'
+close-pane	frame	M-w	if -F '#{pane_floating_flag}' 'kill-pane' { if -F '#{@frame_main}' { run-shell -b '~/.local/bin/claude-sidebar close-pane' } }
 slice-view	frame	M-Space	display-popup -E -w 90% -h 85% '~/.local/bin/claude-sidebar slice-view'
 jump	fzf	enter,left-click	execute-silent(@SELF@ jump {1} {2} {3} {4})+clear-query
 pin	fzf	alt-p	execute(@SELF@ pin {1} {7})
@@ -623,6 +630,30 @@ step() {
   return 0
 }
 
+# close the active pane of the usual tmux's client in the frame's right pane,
+# on the host where its window is an ssh-tmux relay. The last pane of a
+# session's only window is left and said so, as closing it ends the client and
+# the frame with it. The script is POSIX sh, as it also runs on a host, where
+# the client is the relay's
+close_pane() {
+  local main host script
+  main=$(frame_main)
+  [[ -n $main ]] || return 0
+  host=$(work display -p -c "${main#* }" '#{@ssh_tmux}')
+  script='set -- $(tmux display -p -c "$client" "#{pane_id} #{session_windows} #{window_panes}")
+    [ -n "$1" ] || exit 0
+    if [ "$2" = 1 ] && [ "$3" = 1 ]; then
+      tmux display-message -c "$client" "last pane of the session: not closed"
+    else
+      tmux kill-pane -t "$1"
+    fi'
+  if [[ -z $host ]]; then
+    env -u TMUX -u TMUX_PANE sh -c "client='${main#* }'; $script"
+  else
+    host_ssh "$host" "client=\$($relay_client -F '#{client_name}' | head -1); $script" </dev/null
+  fi
+}
+
 # pin repo $2 on ssh host $1 (empty for this one) to the entry number the next
 # key gives; run from the sidebar's fzf, which hands over its terminal. Only a
 # repo's first entry carries its repo, so from any other this says so instead
@@ -744,6 +775,7 @@ case $1 in
   start) start "$2" ;;
   repos) repos ;;
   slice-view) slice_view ;;
+  close-pane) close_pane ;;
   keys) case $2 in frame) keys_frame ;; fzf) keys_fzf ;; *) "$self" --help >&2; exit 2 ;; esac ;;
   "")
     link=$cache
