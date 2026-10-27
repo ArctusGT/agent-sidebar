@@ -7,33 +7,35 @@
 
 **Current behavior:**
 Whether a criterion waits on the Maintainer is read from its wording: "in
-the Mac's frame", "observed once in a real run". The tracker and
-`implement` turn on it, reviewing once every criterion the Agent can check
-is ticked and setting `ready-for-human` while one waits on the Maintainer,
-but the slice never says which criteria those are. The Agent judges it
-each time, and the brief handing a slice to an Agent has to say it.
+the Mac's frame", "observed once in a real run". The tracker's Closing
+slices sets `ready-for-human` while one waits on the Maintainer, and
+`implement` has the implementing sub-agent work the criteria it can check
+before the review passes and pick the Status from what is left, but the
+slice never says which criteria those are. The sub-agent judges it each
+time, and the session handing the slice off has to say it.
 
 **Desired behavior:**
 - A criterion only the Maintainer can check is marked as the Maintainer's
   in the slice; an unmarked criterion is the Agent's
 - The slice template and its examples show the mark
-- The tracker and `implement` decide when to review and which Status to
-  set from the mark, not from the wording
-- The Agent never ticks a criterion marked as the Maintainer's until the
+- `implement` has the implementing sub-agent stop working criteria, and
+  set the Status, from the mark, not from the wording; the tracker's
+  `ready-for-human` rule names the mark
+- No Agent ticks a criterion marked as the Maintainer's until the
   Maintainer reports it met
 
 **Key interfaces:**
 - The acceptance-criterion line in the slice template
-- The effort tracker's rules on reviewing and on `ready-for-human`
-- `implement`'s report-back step
+- The tracker's `ready-for-human` rule, under Closing slices
+- `implement`'s sub-agent steps and its Landing step that sets the Status
 
 **Acceptance criteria:**
 - [ ] The slice template and its examples mark a Maintainer's criterion
-- [ ] The tracker and `implement` name the mark where they decide review
-      timing and Status
-- [ ] An Agent handed a slice with one marked criterion stops at
-      `ready-for-human` with only that one left, without being told in the
-      brief
+- [ ] The tracker's `ready-for-human` rule and `implement`'s Status step
+      name the mark
+- [ ] A sub-agent handed, through `implement`, a slice with one marked
+      criterion stops at `ready-for-human` with only that one left, without
+      the session's brief saying which criterion it is
 
 **Out of scope:**
 - Marking criteria in slices already raised
