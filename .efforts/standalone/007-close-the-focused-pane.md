@@ -34,7 +34,7 @@ zsh and readline take it as copy-region.
       keeps running
 - [x] With the right pane focused on a window of two panes, `M-w` closes
       the usual tmux's active pane and the other remains
-- [ ] The same on a session relayed from remote-1 closes the pane on
+- [ ] **Maintainer:** The same on a session relayed from remote-1 closes the pane on
       remote-1's tmux
 - [x] With the sidebar focused, `M-w` closes nothing, and closing the last
       pane of a usual-tmux window leaves the frame open
