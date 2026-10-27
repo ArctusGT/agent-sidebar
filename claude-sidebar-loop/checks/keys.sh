@@ -37,6 +37,7 @@ bind-key  -T root M-7                       run-shell -b "\~/.local/bin/claude-s
 bind-key  -T root M-8                       run-shell -b "\~/.local/bin/claude-sidebar pick 8"
 bind-key  -T root M-9                       run-shell -b "\~/.local/bin/claude-sidebar pick 9"
 bind-key  -T root M-s                       if-shell -F "#{@claude_sidebar}" "select-pane -t \"{right}\"" "select-pane -t \"{left}\""
+bind-key  -T root M-w                       if-shell -F "#{pane_floating_flag}" kill-pane { if-shell -F "#{@frame_main}" { run-shell -b "\~/.local/bin/claude-sidebar close-pane" } }
 bind-key  -T root C-M-Up                    if-shell -F "#{@claude_sidebar}" "send-keys Up" "send-keys C-M-Up"
 bind-key  -T root C-M-Down                  if-shell -F "#{@claude_sidebar}" "send-keys Down" "send-keys C-M-Down"
 bind-key  -T root C-M-Left                  if-shell -F "#{!:#{@claude_sidebar}}" "send-keys C-M-Left"
@@ -102,7 +103,7 @@ done
 check "no file: the sidebar binds each key of the table" \
   is "$(fzf_binds | cut -d: -f1 | tr -s ', ' '\n' | sort | tr '\n' ' ')" "$(table fzf | tr -s ', ' '\n' | sort | tr '\n' ' ')"
 
-start_frame "# the entry jumps, one key row up
+start_frame "# the entry jumps, one key row up, and the close-pane action out of their way
 jump-1 M-q
 jump-2 M-w
 jump-3 M-e
@@ -111,7 +112,8 @@ jump-5 M-t
 jump-6 M-y
 jump-7 M-u
 jump-8 M-i
-jump-9 M-o"
+jump-9 M-o
+close-pane M-p"
 b=$(bound)
 check "moved jumps: M-1..M-9 are unbound" is "$(grep -cE ' M-[1-9] ' <<<"$b")" 0
 check "moved jumps: M-q jumps to 1 and M-o to 9" has "$b" 'M-q .*pick 1"$'
