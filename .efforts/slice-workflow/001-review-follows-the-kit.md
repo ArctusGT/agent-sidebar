@@ -46,3 +46,16 @@ reached `ready-for-human` unreviewed.
 - Submodules other than `.agents`
 - Reviewing the kit on its own, outside a project's range
 - What the reviewers check
+
+## Comments
+
+Review passes named for the Maintainer, beyond this slice's scope:
+
+- Make criterion owner (Agent or Maintainer) a field of the slice
+  template, so Status and review timing follow from data. The tracker's
+  "every criterion the Agent can check" and "every acceptance criterion"
+  agree only while no live check exists.
+- The kit-range procedure is an inline shell block in the skill. A helper
+  script would be easier to test; it is new machinery and needs a decision.
+- `code-review` could take a commit range directly rather than deriving the
+  kit's from the pointers at each end.
