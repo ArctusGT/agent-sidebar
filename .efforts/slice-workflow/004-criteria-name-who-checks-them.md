@@ -30,8 +30,8 @@ time, and the session handing the slice off has to say it.
 - `implement`'s sub-agent steps and its Landing step that sets the Status
 
 **Acceptance criteria:**
-- [ ] The slice template and its examples mark a Maintainer's criterion
-- [ ] The tracker's `ready-for-human` rule and `implement`'s Status step
+- [x] The slice template and its examples mark a Maintainer's criterion
+- [x] The tracker's `ready-for-human` rule and `implement`'s Status step
       name the mark
 - [ ] A sub-agent handed, through `implement`, a slice with one marked
       criterion stops at `ready-for-human` with only that one left, without
