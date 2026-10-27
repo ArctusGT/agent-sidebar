@@ -630,13 +630,15 @@ step() {
   return 0
 }
 
-# the program the frame's M-w runs, as POSIX sh, on the client $client of the
-# usual tmux: it closes that client's active pane, or says so for the last pane
-# of a session's only window, as closing it ends the client and the frame with
-# it. It also runs on a host, where the client is the relay's
+# the program M-w runs as POSIX sh on the usual tmux's client $client: it closes
+# that client's active pane, or says so for the last pane of a session's only
+# window, as closing that would end the client and the frame with it. A host
+# runs the same program through its relay, with $client set to the relay's client
 close_pane_script() {
   cat <<'SCRIPT'
 set -- $(tmux display -p -c "$client" "#{pane_id} #{session_windows} #{window_panes}")
+# $1 the active pane, $2 the windows in its session, $3 the panes in its window;
+# no $1 means the client has gone
 [ -n "$1" ] || exit 0
 if [ "$2" = 1 ] && [ "$3" = 1 ]; then
   tmux display-message -c "$client" "last pane of the session: not closed"
@@ -649,10 +651,10 @@ SCRIPT
 # close the active pane of the usual tmux's client in the frame's right pane,
 # on the host where its window is an ssh-tmux relay
 close_pane() {
-  local main host tty
-  main=$(frame_main)
-  [[ -n $main ]] || return 0
-  tty=${main#* }
+  local right_pane host tty
+  right_pane=$(frame_main)
+  [[ -n $right_pane ]] || return 0
+  tty=${right_pane#* }
   host=$(work display -p -c "$tty" '#{@ssh_tmux}')
   if [[ -z $host ]]; then
     env -u TMUX -u TMUX_PANE sh -c "client='$tty'; $(close_pane_script)"

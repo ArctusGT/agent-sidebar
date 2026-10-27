@@ -49,7 +49,7 @@ ln -s "$repo/bin/tmux-mirror" "$run/home/.local/bin/tmux-mirror"
 f() { tmux_on chkclosef "$@"; }
 w() { tmux_on chkclosew "$@"; }
 h() { tmux_on chkcloseh "$@"; }
-# a command in the scratch environment, with the usual tmux's TERM, and no tmux of the caller's
+# a command in the scratch environment, with no tmux of the caller's
 scratch_env() { env -u TMUX -u TMUX_PANE -u XDG_CONFIG_HOME PATH="$run/bin:$PATH" TMPDIR="$run/" HOME="$run/home" XDG_STATE_HOME="$run/state" "$@"; }
 is() { [[ $1 == "$2" ]]; }
 wait_for() { # $1 what, then a command
@@ -61,7 +61,7 @@ wait_for() { # $1 what, then a command
 panes_of() { "$@" list-panes -a -F '#{pane_id}' | sort | tr '\n' ' '; }
 count() { "$@" list-panes -a -F x | wc -l; }
 floats() { f list-panes -F '#{pane_floating_flag}' | grep -c 1; }
-# press M-w on the frame's client, and let its run-shell settle
+# press $1, M-w by default, on the frame's client, and let its run-shell settle
 press() {
   f send-keys -K -c "$client" "${1:-M-w}"
   sleep 0.7
