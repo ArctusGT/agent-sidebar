@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** `code-review` given a project's commits that move `.agents` also reviews the kit's commits between the two pointers, and a slice is reviewed before it waits on the Maintainer
-**Status:** ready-for-agent
+**Status:** ready-for-closure
 **blocked-by:**
 
 **Current behavior:**
@@ -34,15 +34,28 @@ reached `ready-for-human` unreviewed.
 - The effort tracker's closing rules, which say when the review runs
 
 **Acceptance criteria:**
-- [ ] Run on `slice-view/007`'s project commits alone, `code-review`
+- [x] Run on `slice-view/007`'s project commits alone, `code-review`
       reports on `bin/slice-view` and `tests/slice-view-close` in the kit
-- [ ] Run on a range with no `.agents` change, it reviews only the project,
+- [x] Run on a range with no `.agents` change, it reviews only the project,
       as before
-- [ ] The effort tracker asks for the review before `ready-for-human` as
+- [x] The effort tracker asks for the review before `ready-for-human` as
       well as `ready-for-closure`, once per slice
-- [ ] `implement` runs it at that point
+- [x] `implement` runs it at that point
 
 **Out of scope:**
 - Submodules other than `.agents`
 - Reviewing the kit on its own, outside a project's range
 - What the reviewers check
+
+## Comments
+
+2026-10-27 Review passes named for the Maintainer, beyond this slice's scope:
+
+- Make criterion owner (Agent or Maintainer) a field of the slice
+  template, so Status and review timing follow from data. The tracker's
+  "every criterion the Agent can check" and "every acceptance criterion"
+  agree only while no live check exists.
+- The kit-range procedure is an inline shell block in the skill. A helper
+  script would be easier to test; it is new machinery and needs a decision.
+- `code-review` could take a commit range directly rather than deriving the
+  kit's from the pointers at each end.
