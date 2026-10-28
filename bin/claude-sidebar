@@ -65,13 +65,14 @@
 #   repos             print the git repos under the home directory, one path
 #                     from `~` per line, `~` itself first: to four directories
 #                     down, hidden directories skipped
-#   picker            the frame's M-Space, run in a float: pick, from every
-#                     host the sidebar lists, a session to show or a repo (or
-#                     `~`) to start a session in, each item marked with its
-#                     host's heading. Text that matches no item, written
-#                     HEADING:PATH or as a PATH for this host (from `~` or
+#   picker            the frame's M-Space float: pick a session to show or a
+#                     repo to start one in, from any host the sidebar lists.
+#                     Every host's sessions and repos (`~` first) are listed,
+#                     each marked with its host's heading. Text written
+#                     HEADING:PATH, or as a PATH for this host (from `~` or
 #                     absolute), starts a session in that directory on that
-#                     host, which `start` makes if missing. Text typed as
+#                     host, as `start` does, unless it is exactly the path of
+#                     an item, which is picked instead. Text typed as
 #                     `! COMMAND` runs COMMAND in this float, in the directory
 #                     of the item under the cursor on its host, and the float
 #                     closes when it exits. A host that did not answer is
@@ -188,9 +189,8 @@ attach() { # $1 session id
 
 # the pane of a new window running `claude` in directory $1 on this host: `~`
 # (the default), a path under it written from `~` as `repos` prints it, or an
-# absolute path, made with its parents if missing. In the tmux session named
-# for the directory as `attach` names a repo's, created if absent; fails for a
-# directory that cannot be made
+# absolute path. In the tmux session named for the directory as `attach` names
+# a repo's, created if absent; fails where `mkdir -p` does
 start() { # $1 directory
   local dir=${1:-\~}
   [[ $dir == '~' || $dir == '~/'* ]] && dir=$HOME${dir#\~}
@@ -750,14 +750,12 @@ pick() { # $1 entry number, as the rows number the entries
   # the running sidebar's list, so N is the number on screen; with none
   # running, a gather of its own
   local rows=$cache/rows.0 once=
-  [[ -f $rows ]] || { once=$(mktemp) && rows=$once && claude-sidebar-loop rows >"$rows"; }
   # the host, pane, relay and session id (fields 1 to 4) of the item whose
   # entry number (field 5) is N; joined by \x1f, as read would run empty tab
   # fields together
   IFS=$'\x1f' read -r host pane relay id < <(perl -0ne 'BEGIN { $n = shift }
     chomp; @f = split /\t/, $_, -1;
     if ($f[4] ne "" && $f[4] eq $n) { print join("\x1f", @f[0 .. 3]), "\n"; exit }' "$1" "$rows")
-  [[ -z $once ]] || rm -f "$once"
   [[ -n $pane ]] || return 0
   jump "$host" "$pane" "$relay" "$id"
   [[ -S $cache/fzf.sock ]] && fzf_do "pos($(position 5 "$1"))"
@@ -771,7 +769,7 @@ pick() { # $1 entry number, as the rows number the entries
 # asked of every host at once. A host the rows mark unreachable, or whose
 # repos do not come, has one item of an empty directory, marked so
 picker_items() {
-  local rows=$cache/rows.0 once= tmp parsed kind host relay pane id repo name label n=0 i
+  local rows=$cache/rows.0 tmp parsed kind host relay pane id repo name label n=0 i
   local -a up=() hosts=() relays=() labels=()
   [[ -f $rows ]] || { once=$(mktemp) && rows=$once && claude-sidebar-loop rows >"$rows"; }
   tmp=$(mktemp -d)
@@ -816,7 +814,7 @@ picker_items() {
       flush
       i=$((i + 1))
     elif ((up[i])); then
-      printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s  session  %s  %s\n' "$host" "$relay" "$pane" "$id" "${repo:-\~}" \
+      printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s  session  %s  %s\n' "$host" "$relay" "$pane" "$id" "${repo:-~}" \
         "${labels[i]}" "$name" "${repo:-no repo}"
     fi
   done <<<"$parsed"
@@ -828,7 +826,7 @@ picker_items() {
 # through the frame's tmux, so the float is gone before a session opens and a
 # slow host does not hold it open
 picker() {
-  local items out status query chosen host relay pane id dir shown
+  local items out status query chosen host relay pane id dir shown heading path
   items=$(picker_items)
   # a query starting with `!` is a command, not a filter: search is off, so
   # the cursor stays on an item whatever the command says
@@ -840,10 +838,18 @@ picker() {
   status=$?
   ((status == 0 || status == 1)) || return 0
   { read -r query; read -r chosen; } <<<"$out"
-  # no item matched: the query is a directory
-  if ((status == 1)); then
-    picker_start_typed "$query" "$items"
-    return 0
+  query=${query#"${query%%[![:space:]]*}"}
+  query=${query%"${query##*[![:space:]]}"}
+  if [[ $query != '!'* ]]; then
+    # text that reads as a directory is one to start in, unless an item is
+    # exactly it; fuzzy matching picks an item for any other text
+    IFS=$'\x1f' read -r heading path < <(picker_path "$query")
+    if [[ -n $heading ]]; then
+      picker_has_item "$heading" "$path" "$items" || { picker_start_typed "$heading" "$path" "$items"; return 0; }
+    elif ((status == 1)); then
+      tmux display-message "not a path: write HEADING:PATH, or a path from ~ or /"
+      return 0
+    fi
   fi
   [[ -n $chosen ]] || return 0
   IFS=$'\x1f' read -r host relay pane id dir shown <<<"$chosen"
@@ -856,31 +862,40 @@ picker() {
   fi
 }
 
-# start a session in the directory typed as $1, written HEADING:PATH or PATH
-# (PATH alone is on this host), on the host headed so in $2, the picker's items
-picker_start_typed() {
-  local query=$1 items=$2 heading path host relay pane id dir shown found=0
-  query=${query#"${query%%[![:space:]]*}"}
-  query=${query%"${query##*[![:space:]]}"}
-  case $query in
-    [/~]*) heading=local path=$query ;;
-    *:[/~]*) heading=${query%%:*} path=${query#*:} ;;
-    *)
-      tmux display-message "not a path: write HEADING:PATH, or a path from ~ or /"
-      return 0 ;;
+# the heading and path of text $1 written HEADING:PATH or as a PATH, which is
+# on this host (`local`), joined by \x1f; nothing for any other text
+picker_path() {
+  case $1 in
+    [/~]*) printf 'local\x1f%s\n' "$1" ;;
+    *:[/~]*) printf '%s\x1f%s\n' "${1%%:*}" "${1#*:}" ;;
   esac
+}
+
+# whether an item of the picker's items $3 is directory $2 of the host headed $1
+picker_has_item() {
+  local host relay pane id dir shown
   while IFS=$'\x1f' read -r host relay pane id dir shown; do
-    if [[ ${shown%%  *} == "$heading" ]]; then
+    [[ ${shown%%  *} == "$1" && $dir == "$2" ]] && return 0
+  done <<<"$3"
+  return 1
+}
+
+# start a session in directory $2 on the host headed $1, which the picker's
+# items $3 name
+picker_start_typed() {
+  local host relay pane id dir shown found=0
+  while IFS=$'\x1f' read -r host relay pane id dir shown; do
+    if [[ ${shown%%  *} == "$1" ]]; then
       found=1
       break
     fi
-  done <<<"$items"
+  done <<<"$3"
   if ((!found)); then
-    tmux display-message "no host headed $heading"
+    tmux display-message "no host headed $1"
   elif [[ -z $dir ]]; then
-    tmux display-message "$heading is unreachable: nothing opened"
+    tmux display-message "$1 is unreachable: nothing opened"
   else
-    picker_open "$host" "$relay" '' '' "$path"
+    picker_open "$host" "$relay" '' '' "$2"
   fi
 }
 

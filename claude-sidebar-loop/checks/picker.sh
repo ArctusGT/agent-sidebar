@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Check the frame's M-Space, the picker of `claude-sidebar picker`: it opens in a
-# float listing every host's sessions and repos, each marked with its host;
-# a pick shows a session (through a host's relay) or starts one in a repo; a
-# typed directory is made and started in; `! COMMAND` runs in the cursor
-# item's directory on its host; a host that does not answer is marked and
+# Check the frame's M-Space picker (`claude-sidebar picker`) against stub hosts.
+# It opens in a float listing every host's sessions and repos, each marked with
+# its host; a pick shows a session (through a host's relay) or starts one in a
+# repo; a typed directory is made and started in; `! COMMAND` runs in the
+# cursor item's directory on its host; a host that does not answer is marked and
 # opens nothing; and the keybindings file has no `slice-view`.
 #   picker.sh     (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Four throwaway tmux servers: -L chkpickf is the frame, loading the repo's
@@ -41,12 +41,18 @@ if [ -n "\$CLOSE_HOST" ]; then exec "$real_tmux" -L chkpickh "\$@"; fi
 exec "$real_tmux" -L chkpickw "\$@"
 STUB
 # remote-1 answers through its own HOME, state and tmux; with $run/mgmt-down it
-# fails after ssh's ConnectTimeout, as a host that does not answer
+# hangs for the ConnectTimeout the command line gives it, and for 30 s with
+# none, then fails, as a host that does not answer
 mkdir -p "$run/host/.local/bin" "$run/host/state/claude-sessions"
 cat >"$run/bin/ssh" <<STUB
 #!/bin/sh
 for last; do :; done
-if [ -e "$run/mgmt-down" ]; then sleep 3; exit 255; fi
+timeout=
+while [ "\${1#-}" != "\$1" ]; do
+  case \$1 in -o) case \$2 in ConnectTimeout=*) timeout=\${2#*=} ;; esac; shift ;; esac
+  shift
+done
+if [ -e "$run/mgmt-down" ]; then sleep \${timeout:-30}; exit 255; fi
 exec env -u TMUX -u TMUX_PANE CLOSE_HOST=1 HOME=$run/host XDG_STATE_HOME=$run/host/state \
   PATH=$run/host/.local/bin:$run/bin:/usr/bin:/bin sh -c "\$last"
 STUB
@@ -94,6 +100,9 @@ session_file() { # $1 state dir, $2 id, $3 pane, $4 cwd
   printf '{"session_id":"%s","pid":%d,"cwd":"%s","tmux_pane":"%s","entrypoint":"cli","state":"idle","since":%d}\n' \
     "$2" "$live" "$4" "$3" "$(date +%s)" >"$1/$2.json"
 }
+# a session that records no directory, so is in no repo
+none_pane=$(w new-window -d -P -F '#{pane_id}' -t work: 'sleep 3600')
+session_file "$run/home/state/claude-sessions" dddddddd-0000-4000-8000-000000000004 "$none_pane" ""
 session_file "$run/home/state/claude-sessions" aaaaaaaa-0000-4000-8000-000000000001 "$here_pane" "$run/home/Play/alpha"
 session_file "$run/host/state/claude-sessions" bbbbbbbb-0000-4000-8000-000000000002 "$host_pane" "$run/host/work/gamma"
 # the host's relay: a window of the usual tmux holding a client of the host's tmux,
@@ -131,22 +140,35 @@ o -f /dev/null new-session -d -s o -x 140 -y 40 "env -u TMUX -u TMUX_PANE '$real
 has_client() { [[ -n $(f list-clients -F x) ]]; }
 wait_for "the frame's client" 5 has_client
 client=$(f list-clients -F '#{client_name}' | head -1)
-w_client() { w list-clients -F '#{client_tty}' | head -1; }
 
+# the terminal's screen; the float's lines are those inside its border, which
+# stands well clear of the frame's divider
 screen() { o capture-pane -p -t o:; }
-shows() { screen | grep -qF -- "$1"; }
+float_text() { screen | grep -E '^ {1,20}[x│]'; }
+shows() { float_text | grep -qF -- "$1"; }
+shows_re() { float_text | grep -qE -- "$1"; }
+message_shows() { screen | grep -qF -- "$1"; }
 picker_up() { shows 'start or show>'; }
-typed() { o send-keys -t o: -l "$1"; }
+# the float's lines are all there once fzf counts its items, `N/N`
+loaded() { shows_re ' [0-9]+/[0-9]+ '; }
+# typed into the float, and waited for there
+typed() { o send-keys -t o: -l "$1"; wait_for "'$1' typed" 3 shows "show> $1"; }
 key() { o send-keys -t o: "$@"; }
+# the rows a running sidebar's loop would have cached, which the picker reads
+mkdir -p "$run/claude-sidebar"
+refresh_rows() {
+  env_for "$run/home" "$run/bin:$PATH" claude-sidebar-loop rows >"$run/claude-sidebar/rows.new" &&
+    mv "$run/claude-sidebar/rows.new" "$run/claude-sidebar/rows.0"
+}
 # M-Space on the frame's client, as the frame's own key table takes it
-open() { f send-keys -K -c "$client" M-Space; wait_for "the picker" 5 picker_up; }
+press() { f send-keys -K -c "$client" M-Space; }
+open() { refresh_rows; press; wait_for "the picker" 5 picker_up; wait_for "the items" 10 loaded; }
 close_picker() { key Escape; wait_for "the picker to close" 3 not picker_up; }
-# let the picker's gather settle: its items are all in once the repos are listed
-loaded() { shows 'repo' && shows 'session'; }
-# the sessions the usual tmux and the host hold, to see that nothing opened
+# the panes the usual tmux and the host hold, to see that nothing opened
 panes() { w list-panes -a -F '#{pane_id}' | sort | tr '\n' ' '; h list-panes -a -F '#{pane_id}' | sort | tr '\n' ' '; }
-# the rows the sidebar would list now: each repo that leads an entry, per host
-group_size() { # $1 ssh host, $2 repo: the entries the sidebar lists under that repo of that host
+more_panes() { [[ $("$1" list-panes -a -F x | wc -l) -gt $2 ]]; }
+# the entries the sidebar lists under repo $2 of ssh host $1
+group_size() {
   env_for "$run/home" "$run/bin:$PATH" claude-sidebar-loop rows | perl -0ne 'BEGIN { ($h, $r) = splice @ARGV, 0, 2 }
     chomp; @f = split /\t/, $_, -1; next if $f[1] eq "" && $f[3] eq "";
     $repo = $f[6] if $f[7] !~ /^  \e\[2m/; $n++ if $f[0] eq $h && $repo eq $r;
@@ -155,14 +177,16 @@ group_size() { # $1 ssh host, $2 repo: the entries the sidebar lists under that 
 
 # --- the keybindings file
 m_space() { f list-keys -T root | grep ' M-Space '; }
+table() { sed -n '/^key_actions=/,/^TABLE/p' "$SIDEBAR"; }
 check "the frame binds M-Space to the picker" grep -q 'claude-sidebar picker' <(m_space)
+check "the keybindings file names the picker action, on M-Space" grep -qP '^picker\tframe\tM-Space\t' <(table)
 check "the frame's M-Space opens no slice-view" not grep -q slice-view <(m_space)
-check "the keybindings file names no slice-view action" not grep -q '^slice-view' <(sed -n '/^key_actions=/,/^TABLE/p' "$SIDEBAR")
-check "claude-sidebar slice-view is not a command" not "$SIDEBAR" slice-view 2>/dev/null
+check "the keybindings file names no slice-view action" not grep -q '^slice-view' <(table)
+not_a_command() { local out; out=$("$SIDEBAR" slice-view 2>&1); [[ $? == 2 && $out == 'claude-sidebar ['* ]]; }
+check "claude-sidebar slice-view is refused with the usage, status 2" not_a_command
 
 # --- the listing, from the right pane and from the sidebar
 open
-wait_for "the items" 10 loaded
 check "right pane: this host's repo is listed, marked local" shows 'local  repo     ~/Play/alpha'
 check "right pane: this host's home is listed" shows 'local  repo     ~'
 check "right pane: this host's session is listed" shows 'local  session  aaaaaaaa'
@@ -172,7 +196,6 @@ close_picker
 w select-window -t "$relay"
 f select-pane -t "$(f list-panes -F '#{@claude_sidebar} #{pane_id}' | awk '$1 == 1 {print $2}')"
 open
-wait_for "the items" 10 loaded
 check "sidebar focused, a relay window shown: the picker lists both hosts" shows 'remote-1  repo'
 close_picker
 w select-window -t "$here_pane"
@@ -181,16 +204,21 @@ f select-pane -t '{right}'
 # --- Esc opens nothing
 before=$(panes)
 open
-wait_for "the items" 10 loaded
 close_picker
 sleep 0.5
 check "Esc opens nothing" is "$(panes)" "$before"
 
+# --- a typed path that is exactly an item's picks the item
+open
+typed '~/Play/alpha'
+key Enter
+wait_for "the picker to close" 3 not picker_up
+sleep 1
+check "a path that is an item's exactly picks the item, starting nothing" is "$(panes)" "$before"
+
 # --- a remote-1 session, shown through the relay
 open
-wait_for "the items" 10 loaded
 typed bbbbbbbb
-sleep 0.4
 key Enter
 client_on() { [[ $(h list-clients -t host -F '#{pane_id}') == "$host_pane" ]]; }
 wait_for "the host's client on the session's pane" 8 client_on
@@ -202,20 +230,15 @@ w select-window -t "$here_pane"
 sessions_before=$(w list-panes -a -F x | wc -l)
 alpha_before=$(group_size '' '~/Play/alpha')
 open
-wait_for "the items" 10 loaded
 typed 'local  repo     ~/Play/alpha'
-sleep 0.4
 key Enter
-more_panes() { [[ $("$1" list-panes -a -F x | wc -l) -gt $2 ]]; }
 wait_for "a new session on this host" 8 more_panes w "$sessions_before"
 sleep 1
 check "local repo: the new session is listed under that repo" is "$(group_size '' '~/Play/alpha')" $((alpha_before + 1))
 host_before=$(h list-panes -a -F x | wc -l)
 gamma_before=$(group_size remote-1 '~/work/gamma')
 open
-wait_for "the items" 10 loaded
 typed 'remote-1  repo     ~/work/gamma'
-sleep 0.4
 key Enter
 wait_for "a new session on remote-1" 8 more_panes h "$host_before"
 sleep 1
@@ -223,47 +246,46 @@ check "remote-1 repo: the new session is listed under that repo" is "$(group_siz
 
 # --- a directory that does not exist, on each host
 open
-wait_for "the items" 10 loaded
 typed '~/Play/fresh/deeper'
-sleep 0.4
 key Enter
 wait_for "the directory on this host" 8 test -d "$run/home/Play/fresh/deeper"
 sleep 1
 check "new directory, this host: made" test -d "$run/home/Play/fresh/deeper"
 check "new directory, this host: a session is listed in it" is "$(group_size '' '~/Play/fresh/deeper')" 1
 open
-wait_for "the items" 10 loaded
 typed 'remote-1:~/work/fresh/deeper'
-sleep 0.4
 key Enter
 wait_for "the directory on remote-1" 8 test -d "$run/host/work/fresh/deeper"
 sleep 1
 check "new directory, remote-1: made on the host" test -d "$run/host/work/fresh/deeper"
 check "new directory, remote-1: a session is listed in it" is "$(group_size remote-1 '~/work/fresh/deeper')" 1
+# a path that only fuzzy-matches an item (~/Play/alpha) is still a new directory
+open
+typed '~/Play/al'
+key Enter
+wait_for "the directory ~/Play/al" 8 test -d "$run/home/Play/al"
+sleep 1
+check "a path that only fuzzy-matches an item makes its own directory" is "$(group_size '' '~/Play/al')" 1
 
 # --- text that is neither an item nor a path starts nothing
 before=$(panes)
 open
-wait_for "the items" 10 loaded
 typed 'zzzz-nothing'
-sleep 0.4
 key Enter
+wait_for "the picker to close" 3 not picker_up
 sleep 1
 check "a word that is no path opens nothing" is "$(panes)" "$before"
-check "a word that is no path closes the picker" not picker_up
 
 # --- ! COMMAND, in the directory of the item under the cursor, in the float;
-# the command outlasts a look at the screen, and the float closes when it exits
-# the cursor starts on the first item, so it is moved down to the one whose line
-# is $1, found on the screen
+# the command outlasts a look at the screen, and the float closes when it exits.
+# The cursor starts on the first item, so it is moved down to the one whose
+# line is $1, found on the float
 for_item() { # $1 the item's line, $2 where pwd must say
   local at downs
   open
-  wait_for "the items" 10 loaded
-  at=$(screen | grep -nE '^.*(local|remote-1)  (session|repo|unreachable)' | grep -nF -- "$1" | head -1 | cut -d: -f1)
+  at=$(float_text | grep -E '(local|remote-1)  (session|repo|unreachable)' | grep -nF -- "$1" | head -1 | cut -d: -f1)
   for ((downs = 1; downs < at; downs++)); do key Down; done
   typed '! pwd; sleep 3'
-  sleep 0.3
   key Enter
   wait_for "pwd's answer in the float" 5 shows "$2" || { close_picker; return 1; }
   wait_for "the float to close when the command exits" 6 not shows "$2"
@@ -271,31 +293,44 @@ for_item() { # $1 the item's line, $2 where pwd must say
 }
 check "! pwd on this host's repo shows its directory" for_item 'local  repo     ~/Play/alpha' "$run/home/Play/alpha"
 check "! pwd on remote-1's repo shows its directory" for_item 'remote-1  repo     ~/work/gamma' "$run/host/work/gamma"
+check "! pwd on a session in no repo shows the home directory" for_item 'local  session  dddddddd' "$run/home"
 
-# --- remote-1 does not answer
+# --- remote-1 does not answer: the rows still say it does, as a sidebar's would for a
+# moment after it stops; the picker's own ssh gives up within ConnectTimeout
+refresh_rows
 touch "$run/mgmt-down"
 t0=$EPOCHREALTIME
-f send-keys -K -c "$client" M-Space
+press
 wait_for "the picker" 8 picker_up
 wait_for "remote-1 marked" 8 shows 'remote-1  unreachable'
 elapsed=$(( (${EPOCHREALTIME/./} - ${t0/./}) / 1000 ))
-echo "    picker with remote-1 down opened in $elapsed ms"
-check "remote-1 down: the picker opens within ssh's ConnectTimeout, with a margin" test "$elapsed" -lt 5000
+echo "    picker with remote-1 gone quiet opened in $elapsed ms"
+check "remote-1 gone quiet: the picker opens within ssh's ConnectTimeout, with a margin" test "$elapsed" -lt 5000
+check "remote-1 gone quiet: this host's items are listed" shows 'local  repo     ~/Play/alpha'
+close_picker
+# the rows say it is down: no ssh to wait on
+refresh_rows
+t0=$EPOCHREALTIME
+press
+wait_for "the picker" 8 picker_up
+wait_for "remote-1 marked" 8 shows 'remote-1  unreachable'
+elapsed=$(( (${EPOCHREALTIME/./} - ${t0/./}) / 1000 ))
+echo "    picker with remote-1 marked down opened in $elapsed ms"
+check "remote-1 down: the picker opens at once" test "$elapsed" -lt 2000
 check "remote-1 down: this host's items are listed" shows 'local  repo     ~/Play/alpha'
-check "remote-1 down: remote-1 is marked unreachable" shows 'remote-1  unreachable'
+check "remote-1 down: remote-1 is marked unreachable in the picker" shows 'remote-1  unreachable'
 before=$(panes)
 typed 'remote-1  unreachable'
-sleep 0.4
 key Enter
-check "remote-1 down: picking it says so in tmux's message line" wait_for "the message" 3 shows 'remote-1 is unreachable: nothing opened'
+check "remote-1 down: picking it says so in tmux's message line" wait_for "the message" 3 message_shows 'remote-1 is unreachable: nothing opened'
 sleep 1
 check "remote-1 down: picking it opens nothing" is "$(panes)" "$before"
 check "remote-1 down: picking it closes the picker" not picker_up
-open
+press
+wait_for "the picker" 8 picker_up
 typed 'remote-1:~/work/never'
-sleep 0.4
 key Enter
-check "remote-1 down: typing for it says so in tmux's message line" wait_for "the message" 3 shows 'remote-1 is unreachable: nothing opened'
+check "remote-1 down: typing for it says so in tmux's message line" wait_for "the message" 3 message_shows 'remote-1 is unreachable: nothing opened'
 sleep 1
 check "remote-1 down: typing for it opens nothing" is "$(panes)" "$before"
 check "remote-1 down: typing for it makes no directory" not test -e "$run/host/work/never"

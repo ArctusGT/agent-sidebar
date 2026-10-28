@@ -58,10 +58,8 @@ rebuild it. `host` installs what the workstation runs there:
 `claude-statusline`, `claude-tmux-status`), and `claude-sidebar` with the
 binary, which the workstation runs there as `claude-sidebar attach` to open a
 background session, `claude-sidebar repos` to list the host's git repos and
-`claude-sidebar start` to start a new session in one of them or in `~`,
-`xclip`, a stand-in for Claude Code's image paste (below), and `slice-view`,
-linked from the agent kit in `.agents/bin`, which checks its own prerequisites
-when it runs.
+`claude-sidebar start` to start a new session in one of them or in `~`, and
+`xclip`, a stand-in for Claude Code's image paste (below).
 `workstation` adds `ssh-tmux`, `ssh-tmux-clipboard`, which `ssh-tmux` runs,
 `tmux-frame` and `tmux-mirror`.
 
@@ -227,7 +225,7 @@ them.
 | `cursor-down` | `C-M-Down` | frame: in the sidebar, move its cursor down; elsewhere the key passes on |
 | `cursor-enter` | `C-M-Right` | frame: in the sidebar, as `jump`; elsewhere the key passes on |
 | `cursor-left` | `C-M-Left` | frame: in the sidebar, nothing; elsewhere the key passes on |
-| `picker` | `M-Space` | frame: open a picker in a float over the pane, from any pane of the frame, listing every host's sessions and repos (`~` first), each marked with its host. Enter on a session shows it; on a repo or `~` starts a session there. Typed text matching no item, `HEADING:PATH` or a path for this host (from `~` or absolute), starts a session in that directory, made first if missing. `! COMMAND` runs COMMAND in the float, in the directory of the item under the cursor on its host, and the float closes when it exits. A host that does not answer is marked `unreachable`, and picking or typing for it reports in tmux's message line and opens nothing |
+| `picker` | `M-Space` | frame: open a picker in a float over any pane, to show a session or start one in a repo or a typed directory, on any host; `claude-sidebar --help` says how |
 | `jump` | `enter,left-click` | sidebar: show the entry under the cursor |
 | `pin` | `alt-p` | sidebar: pin the repo of the entry under the cursor |
 | `new-session` | `alt-n` | sidebar: start a session in the host's home directory |

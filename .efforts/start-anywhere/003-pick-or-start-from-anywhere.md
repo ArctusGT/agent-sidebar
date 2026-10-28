@@ -25,7 +25,9 @@ wanted (slice-view/001 closed undelivered).
   repo or `~` starts a new session there, as `alt-o` does
 - Text typed that matches no item, written as `HEADING:PATH` or as a
   path for this host, starts a session in that directory on that host,
-  making it and its parents first if missing
+  making it and its parents first if missing. "Matches no item" is read
+  as: the text starts with `/`, `~` or `HEADING:`, and is not exactly an
+  item's path; fuzzy matching still picks an item for any other text
 - A host that does not answer is marked unreachable in the picker and
   does not hold up the other hosts' items; picking anything on it reports
   in tmux's message line and opens nothing
