@@ -120,12 +120,14 @@ neither. With no file the sidebar lists the workstation alone.
     name = "remote-1"
     ssh = "remote-1"
 
-`:connect` in the `M-Space` picker adds one: it lists the `Host` aliases of
-`~/.ssh/config` (and the files it `Include`s, wildcards left out) that the file
-lacks, and appends the one picked as a table, its `name` the alias with `.` and
-`:` made `-` (and a number after it where another host, or `local`, has the
-name). The loop rereads the file at each gather. The new host runs the
-hook side only once `install.sh host` has been run on it.
+`:connect` in the `M-Space` picker adds one: as soon as it is typed the picker
+lists the `Host` aliases of `~/.ssh/config` (and the files it `Include`s,
+wildcards left out) that the file lacks, filtered by what follows it, Tab
+completes it, and Enter appends the one picked, or the one named, as a table,
+its `name` the alias with `.` and `:` made `-` (and a number after it where
+another host, or `local`, has the name). The loop rereads the file at each
+gather. The new host runs the hook side only once `install.sh host` has been
+run on it.
 
 A second relay to the same host adds a second client to its tmux, and the
 sidebar's jumps can then move the wrong one. A relay the sidebar did not

@@ -7,8 +7,10 @@
 # opens nothing; and the keybindings file has no `slice-view`. The float is up
 # with this host's repos and every host's sessions at once, remote-1's repos
 # follow as its scan returns, and fzf's spinner turns until the last has. `:connect`
-# lists the ssh config's hosts the hosts file lacks (an Include followed, wildcards
-# left out) and appends the one picked to it, a symlink, leaving its comments;
+# lists the ssh config's hosts the hosts file lacks as it is typed (an Include
+# followed, wildcards left out), filters them by what follows, brings the sessions
+# back when it is deleted, completes on Tab, and Enter appends the pick, or the
+# alias named, to the hosts file, a symlink, leaving its comments;
 # `:nope` and Esc change nothing; M-w and M-Space close the picker.
 #   picker.sh     (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Four throwaway tmux servers: -L chkpickf is the frame, loading the repo's
@@ -455,31 +457,104 @@ cp "$run/dotfiles/hosts.toml" "$run/hosts.before"
 printf 'Include conf.d/*.conf\nHost *\n  User x\nHost remote-1 direct\n  HostName 1.2.3.4\n' >"$run/home/.ssh/config"
 printf 'Host build.lab\nHost *.corp w?ld !neg\nHost "quoted" "two words"\nHost crlfhost\r\n' >"$run/home/.ssh/conf.d/lab.conf"
 hosts_unchanged() { cmp -s "$run/dotfiles/hosts.toml" "$run/hosts.before"; }
+# a line of the float holding just alias $1 (`direct` is also in the header's words)
+alias_shown() { float_text | grep -qE -- "[x│][_ ] +$1 +[x│]\$"; }
+aliases_up() { alias_shown direct; }
+# the picker's query, read from the prompt line
+query_is() { float_text | grep -qE -- "show> $1 *[x│]\$"; }
+# more typed after what the picker's query holds
+typed_more() { o send-keys -t o: -l "$2"; wait_for "'$1$2' typed" 3 query_is "$1$2"; }
 open
 typed ':connect'
-key Enter
-wait_for "the :connect list" 5 shows 'connect>'
+wait_for "the aliases, with no Enter" 5 aliases_up
+wait_for "every alias" 5 alias_shown crlfhost
 check ":connect lists a host of the ssh config" shows 'direct'
 check ":connect lists a host of an Included file" shows 'build.lab'
 check ":connect leaves out a host the hosts file has" not shows 'remote-1'
+check ":connect leaves out the sessions and repos" not shows 'session'
 check ":connect leaves out an alias in quotes" not shows 'quoted'
 check ":connect lists an alias from a line ending in CRLF" shows 'crlfhost'
-check ":connect leaves out wildcard patterns" not shows_re '[*?!]'
+check ":connect leaves out wildcard patterns" not shows '*.corp'
+check ":connect leaves out a negated pattern" not shows 'neg'
+# text after it filters, in any case
+o send-keys -t o: -l ' BUILD'
+wait_for "the filtered aliases" 5 not alias_shown direct
+check "text after :connect filters the aliases" shows 'build.lab'
+check "text after :connect leaves out the others" not shows 'crlfhost'
+# deleting back past :connect brings the sessions and repos back
+for _ in $(seq 14); do key BSpace; done
+wait_for "the sessions back" 5 shows 'remote-1'
+check "leaving :connect brings the sessions back" shows 'session'
+check "leaving :connect brings the repos back" shows 'repo'
+check "leaving :connect takes the aliases away" not shows 'build.lab'
+typed 'gamma'
+wait_for "the filter" 3 not shows 'alpha'
+check "the sessions and repos filter again after :connect" shows 'gamma'
 key Escape
 wait_for "the float to close" 3 float_gone
-check "Esc in :connect adds nothing" hosts_unchanged
+check "Esc adds nothing" hosts_unchanged
+open
+typed ':connect'
+wait_for "the aliases" 5 aliases_up
+key Escape
+wait_for "the float to close" 3 float_gone
+check "Esc on the aliases adds nothing" hosts_unchanged
 open
 typed ':nope'
 key Enter
 wait_for "the message" 3 message_shows 'unknown command :nope'
 check ":nope adds nothing" hosts_unchanged
 wait_for "the message to clear" 3 not message_shows 'unknown command'
+# Tab completes the command, an alias, and a shared prefix; and does nothing
+# where nothing matches
+open
+typed ':con'
+key Tab
+wait_for "the command completed" 5 aliases_up
+check "Tab completes :con to :connect and its space" query_is ':connect '
+typed_more ':connect ' zzz
+key Tab
+sleep 0.5
+check "Tab with no alias matching changes nothing" query_is ':connect zzz'
+for _ in 1 2 3; do key BSpace; done
+typed_more ':connect ' build
+key Tab
+wait_for "the alias completed" 5 query_is ':connect build.lab'
+check "Tab completes a unique partial alias" query_is ':connect build.lab'
+key Escape
+wait_for "the float to close" 3 float_gone
+# several matches complete to what they share
+printf 'Host shared-aa\nHost shared-ab\nHost pre-two pre\nHost zzz2ab zzz2abc\nHost lone-cnc\n' >>"$run/home/.ssh/conf.d/lab.conf"
+open
+typed ':connect sh'
+key Tab
+wait_for "the shared prefix" 5 query_is ':connect shared-a'
+check "Tab completes several aliases to their shared prefix" query_is ':connect shared-a'
+# one alias matching inside, in any case, is completed to
+for _ in $(seq 8); do key BSpace; done
+typed_more ':connect ' cnc
+key Tab
+wait_for "the alias completed" 5 query_is ':connect lone-cnc'
+check "Tab completes a unique alias matched inside the text" query_is ':connect lone-cnc'
+for _ in $(seq 8); do key BSpace; done
+typed_more ':connect ' LONE-C
+key Tab
+wait_for "the alias completed" 5 query_is ':connect lone-cnc'
+check "Tab completes a unique alias matched in another case" query_is ':connect lone-cnc'
+for _ in $(seq 8); do key BSpace; done
+# aliases matching inside, whose shared prefix is not the typed text, are left
+typed_more ':connect ' 2ab
+key Tab
+sleep 0.5
+check "Tab does not replace text with a prefix that does not extend it" query_is ':connect 2ab'
+key Escape
+wait_for "the float to close" 3 float_gone
+# Enter on the alias under the cursor adds it
 open
 typed ':connect'
-key Enter
-wait_for "the :connect list" 5 shows 'connect>'
-typed_in_list() { o send-keys -t o: -l "$1"; wait_for "'$1' typed" 3 shows "connect> $1"; }
-typed_in_list 'build'
+wait_for "the aliases" 5 aliases_up
+typed_more ':connect' ' build'
+wait_for "the filtered aliases" 5 not alias_shown crlfhost
 key Enter
 wait_for "the host appended" 5 grep -q 'ssh = "build.lab"' "$run/dotfiles/hosts.toml"
 check "the pick is appended with a name without a dot" grep -qxF 'name = "build-lab"' "$run/dotfiles/hosts.toml"
@@ -489,14 +564,24 @@ check "the pick is the file's second [[host]] table" is "$(grep -cx '\[\[host\]\
 check "the loop's next gather lists the host's heading" grep -qa 'build-lab' <(env_for "$run/home" "$run/bin:$PATH" claude-sidebar-loop rows)
 open
 typed ':connect'
-key Enter
-wait_for "the :connect list" 5 shows 'connect>'
+wait_for "the aliases" 5 aliases_up
 check ":connect no longer lists the host added" not shows 'build.lab'
 # the alias of a line ending in CRLF is picked as the line wrote it
-typed_in_list 'crlf'
+typed_more ':connect' ' crlf'
+wait_for "the filtered aliases" 5 not alias_shown direct
 key Enter
 wait_for "the host appended" 5 grep -q 'name = "crlfhost"' "$run/dotfiles/hosts.toml"
 check "an alias from a CRLF line is appended without the carriage return" grep -qxF 'ssh = "crlfhost"' "$run/dotfiles/hosts.toml"
+# an exact alias is added wherever the cursor is: the list holds pre-two first,
+# under the cursor, and pre
+open
+typed ':connect pre'
+wait_for "the filtered aliases" 5 shows 'pre-two'
+check "the cursor is on another alias than the one typed" shows_re '[x│]_ +pre-two'
+key Enter
+wait_for "the host appended" 5 grep -q 'ssh = "pre"' "$run/dotfiles/hosts.toml"
+check "an exact alias is added whatever the cursor is on" grep -qxF 'ssh = "pre"' "$run/dotfiles/hosts.toml"
+check "an exact alias does not add the item under the cursor" not grep -q 'pre-two' "$run/dotfiles/hosts.toml"
 # an absolute path that matches nothing is still a directory to start in
 open
 typed "$run/abs/x"
@@ -507,8 +592,7 @@ check "an absolute path matching no item starts a session in it" test -d "$run/a
 ln -sf "$run/nodir/hosts.toml" "$run/hosts.toml"
 open
 typed ':connect'
-key Enter
-wait_for "the :connect list" 5 shows 'connect>'
+wait_for "the aliases" 5 aliases_up
 key Enter
 wait_for "the message" 3 message_shows 'could not write'
 check "an unwritable hosts file: nothing is claimed added" not message_shows 'added'

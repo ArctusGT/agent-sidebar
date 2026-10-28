@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** `:connect` in the `M-Space` picker lists the ssh aliases as soon as it is typed, filtered by what follows it, and Tab completes command names and aliases
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
