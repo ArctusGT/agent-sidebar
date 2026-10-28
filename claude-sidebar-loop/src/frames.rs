@@ -98,8 +98,8 @@ pub fn render(hosts: &[Host], view: &View, frames: usize) -> Vec<String> {
             .enumerate()
             .find(|(_, h)| h.ssh_host == ssh_host)
         else {
-            // a host the hosts file no longer lists: the slot shows, with no
-            // relay, which is how `claude-sidebar pick` tells it
+            // a host the hosts file no longer lists: the slot shows, with a host
+            // and no relay, which no listed remote host has
             let tag = format!("{ssh_host}:");
             placeholder(ssh_host, "", number, repo, &tag, "unknown host", &mut out);
             continue;

@@ -279,7 +279,7 @@ wait_for "0 taken away" 6 numbers_are "1 3 4"
 cmd pin-shown 2
 wait_for "2 given" 6 numbers_are "1 2 3 4"
 # a slot on an unreachable host says so, and one on a host the hosts file does
-# not list does too, and M-N there starts and opens nothing
+# not list does too, and M-N there starts no window and opens no ssh
 printf '6\tdown\t/r/d\n7\tghost\t/r/g\n' >>"$pins"
 cmd kick
 wait_for "the slots of 6 and 7" 6 numbers_are "1 2 3 4 6 7"

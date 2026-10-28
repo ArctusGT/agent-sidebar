@@ -618,7 +618,8 @@ from_frame() {
 # $1 (empty for this one), so a shell under Claude steps from its window's
 # entry; nothing past either end, or when no pane is one. The numbered entries
 # are the hotkey area in number order, and a step onto a hotkey with no session
-# starts one, as `pick` does. Down the list rather than by number, as the held
+# starts one, as `pick` does, but for a hotkey on a host the hosts file no longer
+# lists, which reports "no host" and starts nothing. Down the list rather than by number, as the held
 # numbers need not be consecutive. The panes, not the rows' entry on show,
 # which lags any change by up to a refresh, so a held key walks the list
 step() {

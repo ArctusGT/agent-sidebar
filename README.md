@@ -176,7 +176,7 @@ These are the default keys, and the file below rebinds the ones it names.
 | key | does |
 |---|---|
 | click, or `Enter` in the sidebar | show that session in the right pane |
-| `M-1` … `M-9`, `M-0` | the same for the entry numbered 1 to 9, and 0, the tenth; for a number held by a repo with no session, start one there |
+| `M-1` … `M-9`, `M-0` | the same for the entry numbered 1 to 9, and 0, the tenth; for a number held by a repo with no session, start one there, unless its host is no longer listed (see below) |
 | `M-Shift-1` … `M-Shift-9`, `M-Shift-0` | give that number to the repo of the session on show, so `M-N` comes back to it, taking it from any repo that held it; for the number that repo holds already, take it away |
 | `M-n` in the sidebar, on a host's heading or entry | start a new session in that host's home directory and show it in the right pane; a host that does not answer says so in tmux's message line and opens nothing |
 | `M-o` in the sidebar, on a host's heading or entry | pick one of that host's git repos, or `~`, and start a new session there as `M-n` does, in the tmux session named for it; `Esc` picks none, and a host that does not answer says so in tmux's message line and opens nothing |
@@ -185,7 +185,7 @@ These are the default keys, and the file below rebinds the ones it names.
 | `Cmd+Left` in a window's leftmost pane | move into the sidebar |
 | `Cmd+Up`, `Cmd+Down` in the sidebar | move its cursor |
 | `Cmd+Right` in the sidebar | as `Enter` |
-| `Cmd+Down` in a window's lowest pane, `Cmd+Up` in its top one | show the next or previous numbered entry, in number order; nothing past either end, or from a window with no numbered entry, and a number with no session starts one there, as `M-N` does |
+| `Cmd+Down` in a window's lowest pane, `Cmd+Up` in its top one | show the next or previous numbered entry, in number order; nothing past either end, or from a window with no numbered entry, and a number with no session starts one there, as `M-N` does, unless its host is no longer listed |
 
 `M-` is Option. The keys the usual tmux holds (the edge keys at a window's
 edge) are its own, wired in as above. The rest are the frame's and the
@@ -270,9 +270,15 @@ first, and the cursor follows it there.
 No entry is numbered by its place in the list. A repo holds a number, 1 to 9
 or 0, only when `M-Shift-N` gave it one, and then its whole group is listed in
 an area above the first host's heading, in number order (1 to 9, then 0),
-labelled `host:repo` with the host in its heading's colour (`local:` for the
-workstation). The number stays on the repo while it has no session: its slot
-shows dimmed (`unreachable` where its host does not answer), and `M-N` starts a session there on its host. A number held for a host the hosts file no longer lists shows dimmed as `host:repo`, `unknown host`; `M-N` there starts nothing and says so in tmux's message line, and `M-Shift-N` for that number on another repo takes it as usual. The hotkeys live in
+with the repo's first entry labelled `host:repo`, the host in its heading's
+colour (`local:` for the workstation). The number stays on the repo while it has no session: its slot
+shows dimmed (`unreachable` where its host does not answer), and `M-N` starts a
+session there on its host.
+
+A number held for a host the hosts file no longer lists shows dimmed as
+`host:repo`, `unknown host`. `M-N` there starts nothing and says so in tmux's
+message line, and `M-Shift-N` for that number on another repo takes it as
+usual. The hotkeys live in
 `${XDG_STATE_HOME:-~/.local/state}/claude-sidebar/pins`, one `number, ssh host (empty for the
 workstation), repo` line apiece, tab-separated, `0` a number like the others.
 

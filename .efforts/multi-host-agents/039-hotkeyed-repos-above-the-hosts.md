@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** Sidebar entries are no longer numbered by their place in the list. A number, `1`…`9` or `0`, is only ever set by `M-Shift-N`, and the repos holding one are listed in their own area above the hosts, in number order, each labelled with a coloured `host:` before its repo
-**Status:** ready-for-agent
+**Status:** ready-for-closure
 **blocked-by:** [standalone/005-keybindings-from-a-user-file]
 
 **Current behavior:**
