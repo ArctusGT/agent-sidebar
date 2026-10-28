@@ -916,7 +916,7 @@ picker_command() {
   local name=${1#"${1%%[![:space:]]*}"}
   case $name in
     connect) picker_connect ;;
-    *) tmux display-message "unknown command :$name: try :connect" ;;
+    *) tmux display-message "unknown command :${name//#/##}: try :connect" ;;
   esac
 }
 
@@ -937,6 +937,7 @@ connect_candidates() {
       return if $depth > 8;
       open my $fh, "<", $file or return;
       while (my $line = <$fh>) {
+        $line =~ s/\r?\n$//;
         $line =~ s/#.*//;
         if ($line =~ /^\s*Include(?:\s+|\s*=\s*)(.+)/i) {
           for my $pat (split " ", $1) {
@@ -946,7 +947,7 @@ connect_candidates() {
           }
         } elsif ($line =~ /^\s*Host(?:\s+|\s*=\s*)(.+)/i) {
           for my $alias (split " ", $1) {
-            next if $alias =~ /[*?!]/ or $have{$alias};
+            next if $alias =~ /[*?!"]/ or $have{$alias};
             next if $seen{$alias}++;
             print "$alias\n";
           }
@@ -977,8 +978,8 @@ picker_connect() {
 # alias holding a quote or backslash would break the table, so is refused
 picker_add_host() { # $1 hosts file, $2 ssh alias
   local file=$1 base=${2//[.:]/-} name taken n=1
-  if [[ $2 == *['"\\']* ]]; then
-    tmux display-message "$2 holds a quote or backslash: add it to the hosts file by hand"
+  if [[ $2 == *[[:cntrl:]\"\\]* ]]; then
+    tmux display-message "${2//#/##} holds a quote, backslash or control character: add it to the hosts file by hand"
     return 0
   fi
   name=$base
@@ -996,8 +997,11 @@ picker_add_host() { # $1 hosts file, $2 ssh alias
       echo
     fi
     printf '[[host]]\nname = "%s"\nssh = "%s"\n' "$name" "$2"
-  } >>"$file"
-  tmux display-message "added $2 to the sidebar as $name"
+  } >>"$file" 2>/dev/null || {
+    tmux display-message "could not write ${file//#/##}"
+    return 1
+  }
+  tmux display-message "added ${2//#/##} to the sidebar as $name"
 }
 
 # the heading and path of text $1 written HEADING:PATH or as a PATH, which is

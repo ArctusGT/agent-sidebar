@@ -431,7 +431,7 @@ printf '# the hosts\n[[host]]\nname = "remote-1"  # kept\nssh = "remote-1"' >"$r
 ln -sf "$run/dotfiles/hosts.toml" "$run/hosts.toml"
 cp "$run/dotfiles/hosts.toml" "$run/hosts.before"
 printf 'Include conf.d/*.conf\nHost *\n  User x\nHost remote-1 direct\n  HostName 1.2.3.4\n' >"$run/home/.ssh/config"
-printf 'Host build.lab\nHost *.corp w?ld !neg\n' >"$run/home/.ssh/conf.d/lab.conf"
+printf 'Host build.lab\nHost *.corp w?ld !neg\nHost "quoted" "two words"\nHost crlfhost\r\n' >"$run/home/.ssh/conf.d/lab.conf"
 hosts_unchanged() { cmp -s "$run/dotfiles/hosts.toml" "$run/hosts.before"; }
 open
 typed ':connect'
@@ -439,7 +439,9 @@ key Enter
 wait_for "the :connect list" 5 shows 'connect>'
 check ":connect lists a host of the ssh config" shows 'direct'
 check ":connect lists a host of an Included file" shows 'build.lab'
-check ":connect leaves out a host the hosts file has" not shows_re '^ *[x│] *remote-1'
+check ":connect leaves out a host the hosts file has" not shows 'remote-1'
+check ":connect leaves out an alias in quotes" not shows 'quoted'
+check ":connect strips a carriage return from a line" shows 'crlfhost'
 check ":connect leaves out wildcard patterns" not shows_re '[*?!]'
 key Escape
 wait_for "the float to close" 3 float_gone
@@ -461,6 +463,7 @@ wait_for "the host appended" 5 grep -q 'ssh = "build.lab"' "$run/dotfiles/hosts.
 check "the pick is appended with a name without a dot" grep -qxF 'name = "build-lab"' "$run/dotfiles/hosts.toml"
 check "the hosts file is still a symlink" test -L "$run/hosts.toml"
 check "the existing tables and comments are as they were" cmp -s <(head -c "$(stat -c %s "$run/hosts.before")" "$run/dotfiles/hosts.toml") "$run/hosts.before"
+check "the pick is the file's second [[host]] table" is "$(grep -cx '\[\[host\]\]' "$run/dotfiles/hosts.toml")" 2
 check "the loop's next gather lists the host's heading" grep -qa 'build-lab' <(env_for "$run/home" "$run/bin:$PATH" claude-sidebar-loop rows)
 open
 typed ':connect'
@@ -475,4 +478,25 @@ typed "$run/abs/x"
 key Enter
 wait_for "the directory" 8 test -d "$run/abs/x"
 check "an absolute path matching no item starts a session in it" test -d "$run/abs/x"
+# a hosts file that cannot be written: a dangling symlink, whose directory is absent
+ln -sf "$run/nodir/hosts.toml" "$run/hosts.toml"
+open
+typed ':connect'
+key Enter
+wait_for "the :connect list" 5 shows 'connect>'
+key Enter
+wait_for "the message" 3 message_shows 'could not write'
+check "an unwritable hosts file: nothing is claimed added" not message_shows 'added'
+check "an unwritable hosts file: nothing is made" not test -e "$run/nodir"
+ln -sf "$run/dotfiles/hosts.toml" "$run/hosts.toml"
+# the function alone, on a hosts file whose directory is absent, and on an alias
+# a control character or a quote would break
+add_host() { # $1 file, $2 alias
+  (tmux() { :; }; source <(sed -n '/^picker_add_host/,/^}/p' "$SIDEBAR"); picker_add_host "$1" "$2")
+}
+add_host "$run/fresh/conf/hosts.toml" direct
+check "a missing hosts file and directory: made, with one table" is "$(grep -cx '\[\[host\]\]' "$run/fresh/conf/hosts.toml")" 1
+add_host "$run/fresh/conf/hosts.toml" $'bad\rhost'
+add_host "$run/fresh/conf/hosts.toml" 'bad"host'
+check "an alias with a control character or a quote adds nothing" is "$(grep -cx '\[\[host\]\]' "$run/fresh/conf/hosts.toml")" 1
 exit $fail
