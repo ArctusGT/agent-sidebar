@@ -46,20 +46,20 @@ wanted (slice-view/001 closed undelivered).
 - How a typed new directory names its host
 
 **Acceptance criteria:**
-- [ ] From the frame's right pane, with focus in any window, the key
+- [x] From the frame's right pane, with focus in any window, the key
       opens the picker listing the Mac's and remote-1's sessions and repos,
       each marked with its host
 - [ ] The keybindings file names no `slice-view` action, and
       `claude-sidebar slice-view` is not a command
-- [ ] Picking a remote-1 session from it shows that session in the right
+- [x] Picking a remote-1 session from it shows that session in the right
       pane through remote-1's relay
-- [ ] Picking a repo on either host starts a session there, grouped under
+- [x] Picking a repo on either host starts a session there, grouped under
       that repo in the sidebar
-- [ ] Typing a directory that does not exist, on remote-1 and on the Mac,
+- [x] Typing a directory that does not exist, on remote-1 and on the Mac,
       makes it and starts a session in it, listed in the sidebar
-- [ ] Typing `! pwd` with the cursor on a repo, on the Mac and on remote-1,
+- [x] Typing `! pwd` with the cursor on a repo, on the Mac and on remote-1,
       shows that repo's directory in the float, which closes when it exits
-- [ ] With remote-1 unreachable, the picker opens with the Mac's items and
+- [x] With remote-1 unreachable, the picker opens with the Mac's items and
       remote-1 marked unreachable within ssh's ConnectTimeout, and picking
       or typing for remote-1 opens nothing anywhere
 

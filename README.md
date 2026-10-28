@@ -19,7 +19,7 @@ On the workstation, from the repo root:
 `claude-sidebar-loop/checks/` holds the scripts that check the sidebar and the
 binary (`--help` says what each does): `attach.sh` drives `attach`,
 `respawn.sh`, `keys.sh`, `close-pane.sh` and `e2e.sh` drive a sidebar or its
-keys, `slice-view.sh` runs the frame's `M-Space` against rows written by hand,
+keys, `picker.sh` drives the frame's `M-Space` picker against stub hosts,
 `wait-daemon.sh` drives the `claude-tmux-status` hook for a daemon job,
 `compare-sessions.sh` and `compare-rows.py` compare the binary with
 `claude-sessions` and with an earlier revision, `profile.sh` measures
@@ -60,8 +60,8 @@ binary, which the workstation runs there as `claude-sidebar attach` to open a
 background session, `claude-sidebar repos` to list the host's git repos and
 `claude-sidebar start` to start a new session in one of them or in `~`,
 `xclip`, a stand-in for Claude Code's image paste (below), and `slice-view`,
-linked from the agent kit in `.agents/bin`, which the frame's `M-Space` opens
-there over ssh and which checks its own prerequisites when it runs.
+linked from the agent kit in `.agents/bin`, which checks its own prerequisites
+when it runs.
 `workstation` adds `ssh-tmux`, `ssh-tmux-clipboard`, which `ssh-tmux` runs,
 `tmux-frame` and `tmux-mirror`.
 
@@ -227,7 +227,7 @@ them.
 | `cursor-down` | `C-M-Down` | frame: in the sidebar, move its cursor down; elsewhere the key passes on |
 | `cursor-enter` | `C-M-Right` | frame: in the sidebar, as `jump`; elsewhere the key passes on |
 | `cursor-left` | `C-M-Left` | frame: in the sidebar, nothing; elsewhere the key passes on |
-| `slice-view` | `M-Space` | frame: open `.agents/bin/slice-view` in a tmux popup on the repo of the agent session on show, on its host (over ssh where that is another); with none on show or one in no repo, say so |
+| `picker` | `M-Space` | frame: open a picker in a float over the pane, from any pane of the frame, listing every host's sessions and repos (`~` first), each marked with its host. Enter on a session shows it; on a repo or `~` starts a session there. Typed text matching no item, `HEADING:PATH` or a path for this host (from `~` or absolute), starts a session in that directory, made first if missing. `! COMMAND` runs COMMAND in the float, in the directory of the item under the cursor on its host, and the float closes when it exits. A host that does not answer is marked `unreachable`, and picking or typing for it reports in tmux's message line and opens nothing |
 | `jump` | `enter,left-click` | sidebar: show the entry under the cursor |
 | `pin` | `alt-p` | sidebar: pin the repo of the entry under the cursor |
 | `new-session` | `alt-n` | sidebar: start a session in the host's home directory |
