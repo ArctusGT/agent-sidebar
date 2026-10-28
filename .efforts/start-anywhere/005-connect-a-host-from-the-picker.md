@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A query starting with `:` in the `M-Space` picker is a command; `:connect` lists the `Host` entries of `~/.ssh/config` the sidebar does not list, and picking one adds it to the sidebar's hosts file so the sidebar gathers from it
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**

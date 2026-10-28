@@ -441,7 +441,7 @@ check ":connect lists a host of the ssh config" shows 'direct'
 check ":connect lists a host of an Included file" shows 'build.lab'
 check ":connect leaves out a host the hosts file has" not shows 'remote-1'
 check ":connect leaves out an alias in quotes" not shows 'quoted'
-check ":connect strips a carriage return from a line" shows 'crlfhost'
+check ":connect lists an alias from a line ending in CRLF" shows 'crlfhost'
 check ":connect leaves out wildcard patterns" not shows_re '[*?!]'
 key Escape
 wait_for "the float to close" 3 float_gone
@@ -470,8 +470,11 @@ typed ':connect'
 key Enter
 wait_for "the :connect list" 5 shows 'connect>'
 check ":connect no longer lists the host added" not shows 'build.lab'
-key Escape
-wait_for "the float to close" 3 float_gone
+# the alias of a line ending in CRLF is picked as the line wrote it
+typed_in_list 'crlf'
+key Enter
+wait_for "the host appended" 5 grep -q 'name = "crlfhost"' "$run/dotfiles/hosts.toml"
+check "an alias from a CRLF line is appended without the carriage return" grep -qxF 'ssh = "crlfhost"' "$run/dotfiles/hosts.toml"
 # an absolute path that matches nothing is still a directory to start in
 open
 typed "$run/abs/x"

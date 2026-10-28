@@ -927,7 +927,9 @@ hosts_file() {
 
 # the concrete `Host` aliases of ~/.ssh/config and the files it `Include`s, one
 # per line, in the order read, with none the hosts file $1 has as an `ssh`.
-# Wildcard patterns (`*`, `?`, `!`) are left out. An Include is relative to
+# Wildcard patterns (`*`, `?`, `!`) are left out, and so is an alias the table
+# could not hold, one with a quote, backslash or control character, which
+# picker_add_host would refuse. An Include is relative to
 # ~/.ssh unless it starts with `/` or `~`, and may be a glob; a file that is not
 # there is skipped
 connect_candidates() {
@@ -937,7 +939,6 @@ connect_candidates() {
       return if $depth > 8;
       open my $fh, "<", $file or return;
       while (my $line = <$fh>) {
-        $line =~ s/\r?\n$//;
         $line =~ s/#.*//;
         if ($line =~ /^\s*Include(?:\s+|\s*=\s*)(.+)/i) {
           for my $pat (split " ", $1) {
@@ -947,7 +948,7 @@ connect_candidates() {
           }
         } elsif ($line =~ /^\s*Host(?:\s+|\s*=\s*)(.+)/i) {
           for my $alias (split " ", $1) {
-            next if $alias =~ /[*?!"]/ or $have{$alias};
+            next if $alias =~ /[*?!"\\[:cntrl:]]/ or $have{$alias};
             next if $seen{$alias}++;
             print "$alias\n";
           }
@@ -975,7 +976,8 @@ picker_connect() {
 # append a [[host]] table for ssh alias $2 to hosts file $1, after what is there,
 # which is left as it is. Its name is the alias with `.` and `:` made `-`, and
 # a number after it where another host, or `local`, already has the name. An
-# alias holding a quote or backslash would break the table, so is refused
+# alias holding a quote, backslash or control character would break the table,
+# so is refused, and a write that fails is reported, not claimed
 picker_add_host() { # $1 hosts file, $2 ssh alias
   local file=$1 base=${2//[.:]/-} name taken n=1
   if [[ $2 == *[[:cntrl:]\"\\]* ]]; then
@@ -997,7 +999,7 @@ picker_add_host() { # $1 hosts file, $2 ssh alias
       echo
     fi
     printf '[[host]]\nname = "%s"\nssh = "%s"\n' "$name" "$2"
-  } >>"$file" 2>/dev/null || {
+  } 2>/dev/null >>"$file" || {
     tmux display-message "could not write ${file//#/##}"
     return 1
   }
