@@ -93,12 +93,15 @@ pub fn render(hosts: &[Host], view: &View, frames: usize) -> Vec<String> {
     let clawd = Clawd::new();
     let mut out = vec![String::new(); frames];
     for (number, ssh_host, repo) in view.pins.slots() {
-        // a hotkey on a host the hosts file no longer lists has nowhere to show
         let Some((at, host)) = hosts
             .iter()
             .enumerate()
             .find(|(_, h)| h.ssh_host == ssh_host)
         else {
+            // a host the hosts file no longer lists: the slot shows, with no
+            // relay, which is how `claude-sidebar pick` tells it
+            let tag = format!("{ssh_host}:");
+            placeholder(ssh_host, "", number, repo, &tag, "unknown host", &mut out);
             continue;
         };
         let tag = format!("{}:", paint(&host.label, host_colour(at)));
@@ -108,7 +111,20 @@ pub fn render(hosts: &[Host], view: &View, frames: usize) -> Vec<String> {
             .filter(|s| s.repo.as_deref() == Some(repo))
             .collect();
         if group.is_empty() {
-            placeholder(host, number, repo, &tag, &mut out);
+            let note = if host.down {
+                "unreachable"
+            } else {
+                "no session"
+            };
+            placeholder(
+                &host.ssh_host,
+                &host.relay,
+                number,
+                repo,
+                &tag,
+                note,
+                &mut out,
+            );
         } else {
             render_group(&group, host, Some(number), &tag, view, &clawd, &mut out);
         }
@@ -135,8 +151,8 @@ pub fn render(hosts: &[Host], view: &View, frames: usize) -> Vec<String> {
 }
 
 /// appends the items of one repo's `group` of sessions, in order: the first
-/// leads it, with `number` if it has one, and the rest are indented under it.
-/// `tag` is what goes before the repo's name
+/// leads it, with `number` and `tag` if it has them, and the rest are indented
+/// under it. `tag` is what goes before the repo's name
 fn render_group(
     group: &[&Session],
     host: &Host,
@@ -149,31 +165,29 @@ fn render_group(
     for (k, session) in group.iter().enumerate() {
         let place = Place {
             number: number.filter(|_| k == 0),
-            tag,
+            tag: if k == 0 { tag } else { "" },
             indented: k > 0,
         };
         render_session(session, host, &place, view, clawd, frames);
     }
 }
 
-/// appends the item of hotkey `number`'s repo `repo` on `host`, which has no
-/// session, to each of `frames`: its fields as a session's, but for the pane
-/// and session id, and its display lines dimmed
-fn placeholder(host: &Host, number: usize, repo: &str, tag: &str, frames: &mut [String]) {
-    let fields = [
-        &*host.ssh_host,
-        "",
-        &host.relay,
-        "",
-        &number.to_string(),
-        "",
-        repo,
-        "",
-    ]
-    .join("\t");
+/// appends the item of hotkey `number`'s repo `repo`, which has no session, to
+/// each of `frames`: its fields as a session's, but for the pane and session
+/// id, and its display lines dimmed, the second saying why with `note`
+fn placeholder(
+    ssh_host: &str,
+    relay: &str,
+    number: usize,
+    repo: &str,
+    tag: &str,
+    note: &str,
+    frames: &mut [String],
+) {
+    let fields = [ssh_host, "", relay, "", &number.to_string(), "", repo, ""].join("\t");
     // the picture's 8 cells and a space, as an entry's number follows them
     let item = format!(
-        "{fields}{DIM}         {number} {tag}{}\n           no session{RESET}\0",
+        "{fields}{DIM}         {number} {tag}{}\n           {note}{RESET}\0",
         last_part(repo)
     );
     for frame in frames {
@@ -965,6 +979,38 @@ mod tests {
             found[2][..7],
             ["remote-1", "", "remote-1", "", "0", "", "~/gone"]
         );
+    }
+
+    #[test]
+    fn only_the_leader_of_a_hotkeyed_group_carries_the_host_label() {
+        let hosts = [host_of("local", &["~/a", "~/a"])];
+        let lines: Vec<String> = items(&hosts, "1\t\t~/a\n")
+            .iter()
+            .map(|item| summary(item))
+            .collect();
+        assert_eq!(lines[..2], ["1|~/a|local:a", "||a"]);
+    }
+
+    #[test]
+    fn a_slot_without_a_session_says_why() {
+        let mut down = host_of("remote-1", &[]);
+        down.down = true;
+        let hosts = [host_of("local", &[]), down];
+        let found = items(&hosts, "1\tremote-1\t~/x\n2\t\t~/y\n3\tgone\t~/z\n");
+        let notes: Vec<(String, &str)> = found[..3]
+            .iter()
+            .map(|item| (summary(item), item[7].lines().nth(1).unwrap().trim()))
+            .collect();
+        assert_eq!(
+            notes,
+            [
+                ("1|~/x|remote-1:x".to_string(), "unreachable"),
+                ("2|~/y|local:y".to_string(), "no session"),
+                ("3|~/z|gone:z".to_string(), "unknown host"),
+            ]
+        );
+        // an unknown host has no relay, which is how `pick` tells it
+        assert_eq!(found[2][..7], ["gone", "", "", "", "3", "", "~/z"]);
     }
 
     #[test]

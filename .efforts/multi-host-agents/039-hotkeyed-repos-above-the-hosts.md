@@ -30,7 +30,14 @@ number shifts as sessions come and go. Numbers run `1`…`9`; in the pins
 - `alt-p`, the in-sidebar pin, is gone. `M-Shift-N` is the only way to set
   or remove a number
 - The edge keys' next and previous numbered entry step through the hotkey
-  area in number order
+  area in number order; stepping onto a repo with no session starts one,
+  as `M-N` does
+- A hotkeyed repo on a host that does not answer shows `unreachable` in its
+  slot in place of `no session`
+- A number held for a host the hosts file no longer lists shows dimmed as
+  `host:repo`, `unknown host`, and counts as released: `M-N` on it starts
+  nothing and says `no host <name> for hotkey N` in tmux's message line, and
+  `M-Shift-N` of that number on another repo takes it as usual
 
 **Key interfaces:**
 - The pins file: `0` becomes a slot, so removal needs another encoding
@@ -51,6 +58,10 @@ number shifts as sessions come and go. Numbers run `1`…`9`; in the pins
 - [x] `M-Shift-0` gives `0`, listed last in the area, and `M-0` reaches it
 - [x] A hotkeyed repo whose sessions all end stays in its slot, dimmed,
       and `M-N` starts a session there
+- [x] Stepping with the edge keys onto a hotkey with no session starts one
+- [x] A hotkeyed repo on an unreachable host reads `unreachable`
+- [x] A hotkey on an unlisted host shows dimmed as `unknown host`; `M-N`
+      starts nothing, and `M-Shift-N` of its number on another repo takes it
 - [x] `alt-p` in the sidebar no longer pins, and the README's keys and
       keybindings tables say so
 

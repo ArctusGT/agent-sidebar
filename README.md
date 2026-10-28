@@ -185,7 +185,7 @@ These are the default keys, and the file below rebinds the ones it names.
 | `Cmd+Left` in a window's leftmost pane | move into the sidebar |
 | `Cmd+Up`, `Cmd+Down` in the sidebar | move its cursor |
 | `Cmd+Right` in the sidebar | as `Enter` |
-| `Cmd+Down` in a window's lowest pane, `Cmd+Up` in its top one | show the next or previous numbered entry, in number order; nothing past either end, or from a window with no numbered entry, and a number with no session is passed over |
+| `Cmd+Down` in a window's lowest pane, `Cmd+Up` in its top one | show the next or previous numbered entry, in number order; nothing past either end, or from a window with no numbered entry, and a number with no session starts one there, as `M-N` does |
 
 `M-` is Option. The keys the usual tmux holds (the edge keys at a window's
 edge) are its own, wired in as above. The rest are the frame's and the
@@ -209,7 +209,7 @@ An action the file leaves out keeps its default, so a file names only what it
 changes, and with no file every key is the default. A key moved off `M-1` is
 left unbound in the frame, so the usual tmux in the right pane receives it. A
 key is spelt as the program that binds it spells it: tmux's (`M-s`,
-`C-M-Up`) for the frame's actions, fzf's (`alt-p`, `ctrl-j`) for the
+`C-M-Up`) for the frame's actions, fzf's (`alt-n`, `ctrl-j`) for the
 sidebar's, where an action with several keys takes them comma separated, as
 a frame action does (`pin-1 M-z,M-S-z`). `#` starts a comment wherever it
 stands in a line, so the file cannot name a key with one, `M-#` and `M-S-#`
@@ -272,7 +272,7 @@ or 0, only when `M-Shift-N` gave it one, and then its whole group is listed in
 an area above the first host's heading, in number order (1 to 9, then 0),
 labelled `host:repo` with the host in its heading's colour (`local:` for the
 workstation). The number stays on the repo while it has no session: its slot
-shows dimmed, and `M-N` starts a session there on its host. The hotkeys live in
+shows dimmed (`unreachable` where its host does not answer), and `M-N` starts a session there on its host. A number held for a host the hosts file no longer lists shows dimmed as `host:repo`, `unknown host`; `M-N` there starts nothing and says so in tmux's message line, and `M-Shift-N` for that number on another repo takes it as usual. The hotkeys live in
 `${XDG_STATE_HOME:-~/.local/state}/claude-sidebar/pins`, one `number, ssh host (empty for the
 workstation), repo` line apiece, tab-separated, `0` a number like the others.
 

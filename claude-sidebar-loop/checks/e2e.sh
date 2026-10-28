@@ -261,14 +261,43 @@ check "pick 0 moves the client to pane b" test "$(client | cut -d' ' -f1)" = "$p
 # a's session ends: its repo stays in its slot with no pane, and pick 1 opens
 # a window running claude there
 rm "$run/state/claude-sessions/aaaaaaaa-0000-4000-8000-000000000001.json"
-slot_empty() { in_scratch "$SIDEBAR" rows | perl -0ne 'chomp; @f = split /\t/, $_, -1; exit 0 if $f[4] eq "1" && $f[1] eq "" && $f[3] eq ""; END { exit 1 if !defined $f[4] }' ; }
+slot_empty() { in_scratch "$SIDEBAR" rows | perl -0ne 'chomp; @f = split /\t/, $_, -1; $hit = 1 if $f[4] eq "1" && $f[1] eq "" && $f[3] eq ""; END { exit($hit ? 0 : 1) }'; }
 cmd kick
 wait_for "a's slot empty" 6 slot_empty
 check "a repo whose sessions ended stays in its slot with no pane" slot_empty
 windows=$(w list-panes -a -F '#{pane_start_command}' | grep -c '^claude')
 cmd pick 1
 started() { [[ $(w list-panes -a -F '#{pane_start_command}' | grep -c '^claude') -gt $windows ]]; }
+started_none() { [[ $(w list-panes -a -F '#{pane_start_command}' | grep -c '^claude') -eq $windows && $(wc -l <"$run/ssh-jumps") -eq $jumps ]]; }
 wait_for "claude started in a's repo" 6 started
 check "pick 1 on it starts claude there" started
+# the second display line of the item numbered $1, less its colours
+note_of() { in_scratch "$SIDEBAR" rows | perl -0ne 'BEGIN { $n = shift } chomp; @f = split /\t/, $_, -1;
+  if ($f[4] eq $n) { $f[7] =~ s/\e\[[0-9;]*m//g; print +(split /\n/, $f[7])[1] =~ s/^\s+//r; exit }' "$1"; }
+cmd pin-shown 0
+wait_for "0 taken away" 6 numbers_are "1 3 4"
+cmd pin-shown 2
+wait_for "2 given" 6 numbers_are "1 2 3 4"
+# a slot on an unreachable host says so, and one on a host the hosts file does
+# not list does too, and M-N there starts and opens nothing
+printf '6\tdown\t/r/d\n7\tghost\t/r/g\n' >>"$pins"
+cmd kick
+wait_for "the slots of 6 and 7" 6 numbers_are "1 2 3 4 6 7"
+check "a slot on an unreachable host reads unreachable" test "$(note_of 6)" = unreachable
+check "a slot on an unlisted host reads unknown host" test "$(note_of 7)" = "unknown host"
+windows=$(w list-panes -a -F '#{pane_start_command}' | grep -c '^claude')
+jumps=$(wc -l <"$run/ssh-jumps")
+cmd pick 7
+sleep 1
+check "M-7 on the unlisted host starts nothing" started_none
+# its number is released: M-Shift-7 on the repo on show takes it as usual
+cmd pick 2
+b_on_show() { perl -0ne 'BEGIN { $p = shift } chomp; @f = split /\t/, $_, -1; $hit = 1 if $f[1] eq $p && $f[5] eq "1"; END { exit($hit ? 0 : 1) }' "$pane_b" "$cache/rows.0"; }
+wait_for "b on show" 9 b_on_show
+cmd pin-shown 7
+no_ghost() { ! grep -q ghost "$pins"; }
+wait_for "7 off the unlisted host" 6 no_ghost
+check "M-Shift-7 on another repo takes it from the unlisted host" \
+  test "$(grep -c "^7	" "$pins"):$(grep -c ghost "$pins")" = 1:0
 echo "log:"; sed 's/^/  /' "$run/claude-sidebar.log" 2>/dev/null
 exit $fail

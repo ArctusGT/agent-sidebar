@@ -24,7 +24,9 @@
 #   rows              print the list once, as fzf reads it
 #   pick N            jump to the entry numbered N (the frame's M-1..9 and M-0),
 #                     as the running sidebar shows it; a hotkey's repo with no
-#                     session starts one there, as `new` does
+#                     session starts one there, as `new` does, and one on a host
+#                     the hosts file no longer lists says so in tmux's message
+#                     line and starts nothing
 #   pin-shown N       give hotkey N, 0 to 9 (Alt+Shift+0..9, in the usual
 #                     tmux), to the repo of the agent session on show, taking it
 #                     from any repo that held it; for the number the repo
@@ -615,15 +617,15 @@ from_frame() {
 # the first of panes $2 (space-separated) that is a numbered entry on ssh host
 # $1 (empty for this one), so a shell under Claude steps from its window's
 # entry; nothing past either end, or when no pane is one. The numbered entries
-# are the hotkey area in number order. A step passes over a hotkey with no
-# session, and starts none. Down the list rather than by number, as the held
+# are the hotkey area in number order, and a step onto a hotkey with no session
+# starts one, as `pick` does. Down the list rather than by number, as the held
 # numbers need not be consecutive. The panes, not the rows' entry on show,
 # which lags any change by up to a refresh, so a held key walks the list
 step() {
   local entry
   entry=$(perl -0ne 'BEGIN { ($h, $ps, $d) = splice @ARGV, 0, 3; @p = split " ", $ps }
     chomp; @f = split /\t/, $_, -1;
-    next if $f[4] eq "" || $f[3] eq "";
+    next if $f[4] eq "";
     push @n, $f[4];
     $at{$f[1]} = $#n if $f[0] eq $h;
     END { for (@p) { next unless exists $at{$_}; $i = $at{$_} + $d;
@@ -741,6 +743,11 @@ pick() { # $1 entry number, as the rows number the entries
   [[ -z $once ]] || rm -f "$once"
   if [[ -n $pane || -n $id ]]; then
     jump "$host" "$pane" "$relay" "$id"
+  elif [[ -n $host && -z $relay ]]; then
+    # a hotkey on a host the hosts file no longer lists: no relay, as a
+    # listed host always has one
+    tmux display-message "no host $host for hotkey $1"
+    return 0
   elif [[ -n $repo ]]; then
     # a hotkey's repo with no session
     new "$host" "$relay" "$repo"
