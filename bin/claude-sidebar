@@ -989,7 +989,7 @@ connect_filter() {
 }
 
 # fzf's own bindings in the picker, as `claude-sidebar picker-fzf ACTION DIR`,
-# DIR unused by `tab`, which print fzf actions for $FZF_QUERY. `change` sets search for the kind of
+# which print fzf actions for $FZF_QUERY (`tab` ignores DIR). `change` sets search for the kind of
 # query and reloads the items when the query enters or leaves `:connect`; `tab`
 # completes the query; `list` prints the items a reload shows, the aliases or
 # the sessions and repos, as the query last filed in DIR/query reads. Reloads
