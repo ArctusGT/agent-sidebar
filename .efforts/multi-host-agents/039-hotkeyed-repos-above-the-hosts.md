@@ -46,10 +46,10 @@ number shifts as sessions come and go. Numbers run `1`…`9`; in the pins
 - [x] Giving `1`, `2`, `4` and `7` to four repos across two hosts lists
       them above the hosts in that order, each with its coloured `host:`,
       and none under its host; `M-4` shows the third of them
-- [ ] `M-Shift-4` on the repo holding `4` removes it; `1`, `2` and `7` stay
+- [x] `M-Shift-4` on the repo holding `4` removes it; `1`, `2` and `7` stay
       on their repos
-- [ ] `M-Shift-0` gives `0`, listed last in the area, and `M-0` reaches it
-- [ ] A hotkeyed repo whose sessions all end stays in its slot, dimmed,
+- [x] `M-Shift-0` gives `0`, listed last in the area, and `M-0` reaches it
+- [x] A hotkeyed repo whose sessions all end stays in its slot, dimmed,
       and `M-N` starts a session there
 - [ ] `alt-p` in the sidebar no longer pins, and the README's keys and
       keybindings tables say so

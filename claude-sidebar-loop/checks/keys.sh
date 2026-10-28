@@ -27,6 +27,7 @@ ln -s "$SIDEBAR" "$run/home/.local/bin/claude-sidebar"
 # today's bindings the file covers, as the frame's conf bound them
 read -r -d '' today <<'TODAY'
 bind-key  -T root M-Space                   display-popup -E -h "85%" -w "90%" "\~/.local/bin/claude-sidebar slice-view"
+bind-key  -T root M-0                       run-shell -b "\~/.local/bin/claude-sidebar pick 0"
 bind-key  -T root M-1                       run-shell -b "\~/.local/bin/claude-sidebar pick 1"
 bind-key  -T root M-2                       run-shell -b "\~/.local/bin/claude-sidebar pick 2"
 bind-key  -T root M-3                       run-shell -b "\~/.local/bin/claude-sidebar pick 3"
@@ -47,7 +48,6 @@ TODAY
 # the sidebar's fzf binds as the script spelt them, each key list, then its action, in the order of `key_actions`
 read -r -d '' today_fzf <<'TODAY'
 enter,left-click:execute-silent(SELF jump {1} {2} {3} {4})+clear-query
-alt-p:execute(SELF pin {1} {7})
 alt-n:execute-silent(SELF new {1} {3})
 alt-o:execute(SELF pick-repo {1} {3})
 esc,ctrl-c,ctrl-g,ctrl-q:clear-query
@@ -92,10 +92,10 @@ table() { awk '/^key_actions=/ {f = 1; next} f && /^TABLE/ {exit} f && !/^key_ac
 check "no file: the frame binds each key of the table, and no other" \
   is "$(tmux_on chkkeys show -gqv @frame_keys | tr ' ' '\n' | sort | tr '\n' ' ')" "$(table frame | tr -s ', ' '\n' | sort | tr '\n' ' ')"
 # each of a pin's three names, the US shifted character among them, runs pin-shown
-chars='! @ # $ % ^ & * ('
+chars=') ! @ # $ % ^ & * ('
 b=$(bound)
-for i in $(seq 9); do
-  c=$(cut -d' ' -f"$i" <<<"$chars")
+for i in $(seq 0 9); do
+  c=$(cut -d' ' -f"$((i + 1))" <<<"$chars")
   for k in "M-$c" "M-S-$i" "M-S-$c"; do
     check "no file: pressing $k runs pin-shown $i" is "$(awk -v k="$k" '$4 == k {print $(NF-1), $NF}' <<<"$b")" "pin-shown $i\""
   done
@@ -185,11 +185,11 @@ check "reload with the file gone: today's keys again" is "$(bound_but_pins)" "$t
 # the sidebar's fzf binds
 rm -f "$keys_file"
 check "no file: the sidebar's fzf binds are today's" is "$(fzf_binds)" "${today_fzf//SELF/$SIDEBAR}"
-printf 'pin alt-x\nnew-session alt-n\nclear-query esc\npick-repo nope-key\njump\nbogus alt-z\npick-repo load\n' >"$keys_file"
+printf 'new-session alt-x\njump enter,left-click\nclear-query esc\npick-repo nope-key\njump\nbogus alt-z\npick-repo load\n' >"$keys_file"
 rm -f "$log"
 out=$(fzf_binds)
-check "a file: the pin moves" has "$out" '^alt-x:execute('
-check "a file: alt-p is unbound" is "$(grep -c '^alt-p' <<<"$out")" 0
+check "a file: new-session moves" has "$out" '^alt-x:execute-silent('
+check "a file: alt-n is unbound" is "$(grep -c '^alt-n' <<<"$out")" 0
 check "a file: clear-query takes Esc alone" has "$out" '^esc:clear-query$'
 check "a file: an invalid fzf key leaves its action on its default" has "$out" '^alt-o:execute('
 check "a file: an invalid fzf key is logged by line" has "$(logged)" 'keybindings:4: .*nope-key'
@@ -200,7 +200,7 @@ check "a file: an unknown action is left to the frame's log" is "$(grep -c bogus
 
 # a running sidebar: the file's keys reach its fzf, and a bad line does not stop it
 start_frame ""
-printf 'pin alt-x\npick-repo nope-key\n' >"$keys_file"
+printf 'new-session alt-x\npick-repo nope-key\n' >"$keys_file"
 pane=$(tmux_on chkkeys new-session -d -P -F '#{pane_id}' -s side -x 44 -y 30 \
   "env PATH='$run/bin:$PATH' TMPDIR='$run/' HOME='$run/home' XDG_STATE_HOME='$run/state' CLAUDE_SIDEBAR_HOSTS=/dev/null '$SIDEBAR'")
 sleep 2
