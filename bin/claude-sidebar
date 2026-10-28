@@ -94,8 +94,8 @@
 #                     back past `:connect` brings the sessions and repos back.
 #                     Tab completes the query: `:con` to `:connect `, and a
 #                     partial alias to the alias, or to the prefix the aliases
-#                     that match share. Any other
-#                     command is reported in tmux's message line
+#                     that match share. Any other command is reported in
+#                     tmux's message line
 #   picker-fzf        the picker's own fzf bindings call this; not for typing
 #   close-pane        close the active pane of the usual tmux's client in the
 #                     frame's right pane, as `kill-pane` there would, on the
@@ -984,13 +984,13 @@ connect_filter() {
   printf '%s' "${rest%"${rest##*[![:space:]]}"}"
 }
 
-# fzf's own bindings in the picker, as `claude-sidebar picker-fzf ACTION`, which
-# print fzf actions for $FZF_QUERY: `change` (with $1, the picker's scratch
-# directory) switches search off for a command and reloads the items while the
-# query enters or leaves `:connect`, and `tab` completes the query. `list`
-# is what that reload shows: the aliases or the sessions and repos, as the
-# query last filed in $1/query reads. Reloads run apart from the typing and can
-# end out of turn, so each shows the latest query's items, not its own
+# fzf's own bindings in the picker, as `claude-sidebar picker-fzf ACTION [DIR]`,
+# which print fzf actions for $FZF_QUERY. `change` sets search for the kind of
+# query and reloads the items when the query enters or leaves `:connect`; `tab`
+# completes the query; `list` prints the items a reload shows, the aliases or
+# the sessions and repos, as the query last filed in DIR/query reads. Reloads
+# run apart from the typing and can end out of turn, so each shows the latest
+# query's items, not the query that started it
 picker_fzf() { # $1 action, $2 scratch directory
   case $1 in
     change) picker_change "$2" ;;
@@ -1003,6 +1003,8 @@ picker_change() { # $1 scratch directory
   local reload
   printf '%s' "$FZF_QUERY" >"$1/query"
   reload=$(printf '%q ' "$self" picker-fzf list "$1")
+  # the marker $1/connect is kept while the query reads `:connect`, so that
+  # leaving it knows the items on screen are the aliases
   if is_connect_query "$FZF_QUERY"; then
     : >"$1/connect"
     printf 'disable-search+reload(%s)' "$reload"
@@ -1035,6 +1037,8 @@ picker_tab() {
   case $FZF_QUERY in
     ":connect "*)
       typed=$(connect_filter "$FZF_QUERY")
+      # the alias is the seventh field, the one fzf shows, after the six
+      # picker_alias_items leaves empty
       common=$(picker_alias_items "$FZF_QUERY" | cut -d$'\x1f' -f7 | longest_common_prefix)
       # only a prefix extends what was typed; the filter also matches inside
       [[ $common == "$typed"?* ]] && printf 'change-query(:connect %s)' "$common" ;;
@@ -1109,9 +1113,10 @@ connect_candidates() {
     read_config("$home/.ssh/config", 0)' "$HOME" "$1"
 }
 
-# `:connect`: add to the hosts file the host $1, the text after `:connect`, when
-# it is one of connect_candidates' aliases, and otherwise the alias on the item
-# $2 chosen in the picker. Neither is reported
+# `:connect`: add to the hosts file the host named by $1, the text after
+# `:connect`, when it is one of connect_candidates' aliases, and otherwise the
+# alias on the item $2 chosen in the picker. Nothing is added, and tmux's message
+# line says why, when neither is an alias
 picker_connect() { # $1 text after :connect, $2 chosen item
   local file aliases host
   file=$(hosts_file)
