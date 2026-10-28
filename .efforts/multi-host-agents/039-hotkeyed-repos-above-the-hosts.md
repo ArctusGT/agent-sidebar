@@ -51,7 +51,7 @@ number shifts as sessions come and go. Numbers run `1`…`9`; in the pins
 - [x] `M-Shift-0` gives `0`, listed last in the area, and `M-0` reaches it
 - [x] A hotkeyed repo whose sessions all end stays in its slot, dimmed,
       and `M-N` starts a session there
-- [ ] `alt-p` in the sidebar no longer pins, and the README's keys and
+- [x] `alt-p` in the sidebar no longer pins, and the README's keys and
       keybindings tables say so
 
 **Out of scope:**
