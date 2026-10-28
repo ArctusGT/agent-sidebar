@@ -2,11 +2,14 @@
 # Drive a throwaway sidebar end to end and check: no entry is numbered until a
 # repo holds a hotkey; a kick gathers at once; `pick N` jumps to entry N,
 # local and remote, with no tagged file, and with no sidebar running; a jump
-# made during a slow gather keeps fzf's cursor; an unreachable host shows
+# made during a slow gather keeps the cursor; an unreachable host shows
 # within one ssh ConnectTimeout while the other hosts
 # keep updating. @claude_wait on a session's window shows and clears its mark.
 # `pin-shown N` gives a hotkey to the repo on show and takes it away again, and
-# `pick N` on a hotkey with no session starts one.
+# `pick N` on a hotkey with no session starts one. The sidebar's own keys: it
+# shows no query line and no terminal cursor; j, k, the arrows and the wheel
+# move its cursor, Enter and a click show the entry, Esc focuses the right
+# pane, and other letters, and M-n, M-o and M-p, do nothing.
 #   e2e.sh        (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Two throwaway tmux servers: -L chke2e is the frame (a right pane attached
 # to the usual tmux, and the sidebar), -L chke2eu the usual tmux, reached
@@ -85,14 +88,29 @@ start="env PATH='$run/bin:$PATH' TMPDIR='$run/' HOME='$run/home' XDG_STATE_HOME=
 # the frame: its right pane a client of the usual tmux, on pane a
 f new-session -d -s frame -x 160 -y 50 "env -u TMUX -u TMUX_PANE $real_tmux -L chke2eu attach -t work"
 f set -p @frame_main 1
-f split-window -hbf -l 44 "$start"
+side=$(f split-window -hbf -l 44 -P -F '#{pane_id}' "$start")
+main=$(f list-panes -F '#{pane_id} #{@frame_main}' | awk '$2 == 1 {print $1}')
 frame_socket=$(f display -p '#{socket_path}')
 client() { w list-clients -F '#{pane_id} #{window_id}' | head -1; }
 # the sidebar's commands, as the frame's tmux hooks and keys run them
 cmd() { in_scratch env TMUX="$frame_socket,0,0" "$SIDEBAR" "$@"; }
-cursor() { # fzf's current item, from 1
-  curl -sf --unix-socket "$cache/fzf.sock" http://localhost | jq '.current.index + 1' 2>/dev/null
+# the sidebar's pane as drawn, and the item its pointer is on, from 1: the
+# item of rows.0 whose lines hold the screen line the pointer is on
+screen() { f capture-pane -p -t "$side"; }
+cursor() {
+  local row
+  row=$(screen | grep -n '^>' | head -1 | cut -d: -f1)
+  [[ -n $row ]] || return 0
+  perl -0ne 'BEGIN { $r = shift } chomp; @f = split /\t/, $_, 8; $line += 1 + ($f[7] =~ tr/\n//);
+    if ($r <= $line) { print $i + 1; exit } $i++' "$row" "$cache/rows.0"
 }
+# the screen line, from 1, an item's first line is drawn on
+line_of() { perl -0ne 'BEGIN { $n = shift } chomp; @f = split /\t/, $_, 8; if ($i++ == $n - 1) { print $line + 1; exit }
+  $line += 1 + ($f[7] =~ tr/\n//)' "$1" "$cache/rows.0"; }
+# input to the sidebar: keys by name, or bytes as a terminal sends them
+key() { f send-keys -t "$side" "$@"; }
+bytes() { f send-keys -l -t "$side" "$1"; }
+cursor_is() { [[ $(cursor) == "$1" ]]; }
 # the cache file's modification time to the fraction; GNU stat first, BSD after
 mtime() { stat -c %.9Y "$cache/rows.0" 2>/dev/null || stat -f %Fm "$cache/rows.0" 2>/dev/null; }
 wait_rows() { # $1 perl regex rows.0 must match, $2 seconds; prints the time it took
@@ -116,7 +134,6 @@ wait_for() {
 }
 # rows.0 written since $m was read
 rewritten() { local now; now=$(mtime); [[ -n $now && $now != "$m" ]]; }
-match_count() { curl -sf --unix-socket "$cache/fzf.sock" http://localhost | jq .matchCount; }
 
 wait_rows 'remote two' 10 >/dev/null || { echo "FAIL  timed out waiting for the first rows"; fail=1; }
 sleep 1.5
@@ -128,6 +145,7 @@ check "the hotkey area is first, a host's own repos' entries under its heading" 
 check "a remote repo's label is its host, in the host's colour" \
   grep -aqF $'\e[36mfake\e[39m:remote1' "$cache/rows.0"
 check "the right pane's entry on show" grep -q "^\[|$pane_a||1|1\]" <<<"$items"
+wait_for "the cursor on item 1" 3 cursor_is 1
 check "the cursor follows it to item 1" test "$(cursor)" = 1
 check "no tagged file in the cache" test ! -e "$cache/tagged"
 
@@ -143,27 +161,6 @@ check "a shell beside pane a keeps a's entry on show" \
   "$pane_a" "$cache/rows.0"
 w kill-pane -t "$shell"
 w select-pane -t "$pane_a"
-
-# a cursor left for the next reload is taken when rows load, not by a result
-# of a keystroke before them: a position is left, results come from a query
-# typed and cleared, and only then do rows load
-fzf_post() { curl -sf --unix-socket "$cache/fzf.sock" -X POST http://localhost -d "$1"; }
-count_is() { [[ $(match_count) == "$1" ]]; }
-count_not() { [[ $(match_count) != "$1" ]]; }
-cursor_is() { [[ $(cursor) == "$1" ]]; }
-cursor_taken() { [[ $(cursor) == 2 && ! -e $cache/cursor ]]; }
-fzf_post 'pos(3)'
-wait_for "the cursor on 3" 3 cursor_is 3
-echo 2 >"$cache/cursor"
-total=$(match_count)
-fzf_post 'change-query(x)'
-wait_for "the query to narrow the list" 3 count_not "$total"
-fzf_post 'change-query()'
-wait_for "the list whole again" 3 count_is "$total"
-check "a result of a typed query leaves the cursor left for a reload" test "$(cat "$cache/cursor" 2>/dev/null)" = 2
-fzf_post "reload-sync(cat '$cache/rows.0')"
-wait_for "the rows to load" 3 cursor_taken
-check "the rows loading take it" cursor_taken
 
 # @claude_wait on pane b's window shows the mark on b's entry only, and unset
 # clears it, each within a gather (a second) or two
@@ -196,13 +193,85 @@ check "a kick gathers at once (under 500 ms)" test "${took% ms}" -lt 500 2>/dev/
 cmd pick 2
 sleep 0.5
 check "pick 2 moves the right pane's client to pane b" test "$(client | cut -d' ' -f1)" = "$pane_b"
-check "and fzf's cursor to its item, 2" test "$(cursor)" = 2
+wait_for "the cursor on item 2" 3 cursor_is 2
+check "and the cursor to its item, 2" test "$(cursor)" = 2
 cmd pick 3
 sleep 1
 check "pick 3 moves the client to fake's relay window" test "$(client | cut -d' ' -f2)" = "$relay_window"
 check "and asks fake to show its pane %71" grep -q "pane='%71'" "$run/ssh-jumps"
-check "and fzf's cursor to item 3" test "$(cursor)" = 3
+wait_for "the cursor on item 3" 3 cursor_is 3
+check "and the cursor to item 3" test "$(cursor)" = 3
 check "still no tagged file" test ! -e "$cache/tagged"
+
+# the sidebar's own keys, with fake's %71 on show and the cursor on its item, 3
+check "the sidebar has no terminal cursor" test "$(f display -p -t "$side" '#{cursor_flag}')" = 0
+has_word() { [[ -n $2 && $1 == *"$2"* ]]; }
+# the last word of the first item's second line, which does not move with the
+# Clawd's frame, is on the screen's second line: the first item starts at
+# the top
+second_word=$(perl -0ne 'chomp; @f = split /\t/, $_, 8; $l = (split /\n/, $f[7])[1]; $l =~ s/\e\[[0-9;]*m//g; print $1 if $l =~ /(\S+)\s*$/; exit' "$cache/rows.0")
+second_line=$(screen | sed -n 2p)
+check "and no query line: the first item starts at the top" has_word "$second_line" "$second_word"
+client_on() { [[ $(client | cut -d' ' -f1) == "$1" ]]; }
+client_in() { [[ $(client | cut -d' ' -f2) == "$1" ]]; }
+main_active() { [[ $(f display -p -t "$main" '#{pane_active}') == 1 ]]; }
+claudes() { w list-panes -a -F '#{pane_start_command}' | grep -c '^claude'; }
+windows=$(claudes)
+jumps=$(wc -l <"$run/ssh-jumps")
+client_before=$(client)
+key x q z a M-n M-o M-p
+sleep 0.5
+check "letters, and M-n, M-o and M-p, change nothing in the sidebar" \
+  test "$(cursor):$(claudes):$(wc -l <"$run/ssh-jumps"):$(client)" = "3:$windows:$jumps:$client_before"
+key k
+wait_for "the cursor on item 2" 3 cursor_is 2
+key Down
+wait_for "the cursor on item 3" 3 cursor_is 3
+key j
+wait_for "the cursor on item 4" 3 cursor_is 4
+key Up
+wait_for "the cursor on item 3" 3 cursor_is 3
+check "j, k and the arrows move the cursor an item" cursor_is 3
+bytes $'\e[<64;3;3M'
+wait_for "the wheel up to item 2" 3 cursor_is 2
+bytes $'\e[<65;3;3M'
+wait_for "the wheel down to item 3" 3 cursor_is 3
+check "the wheel moves the cursor" cursor_is 3
+key k
+wait_for "the cursor on item 2" 3 cursor_is 2
+sleep 2.5
+check "a cursor moved by hand stays while the session on show does" cursor_is 2
+key Enter
+wait_for "the client on pane b" 4 client_on "$pane_b"
+check "Enter shows the entry under the cursor" test "$(client | cut -d' ' -f1)" = "$pane_b"
+check "and the cursor follows it, staying on 2" cursor_is 2
+bytes $'\e[<0;5;'"$(line_of 1)"M
+wait_for "the client on pane a" 4 client_on "$pane_a"
+check "a click on an entry shows it" test "$(client | cut -d' ' -f1)" = "$pane_a"
+wait_for "the cursor on item 1" 3 cursor_is 1
+bytes $'\e[<0;5;'"$(line_of 3)"M
+wait_for "the client on fake's relay window" 4 client_in "$relay_window"
+check "a click shows a remote entry through its relay" test "$(client | cut -d' ' -f2)" = "$relay_window"
+f select-pane -t "$side"
+check "the sidebar has the focus" test "$(f display -p -t "$side" '#{pane_active}')" = 1
+key Escape
+wait_for "the focus on the right pane" 3 main_active
+check "Esc puts the focus on the right pane" test "$(f display -p -t "$main" '#{pane_active}')" = 1
+
+# a pane resized while the rows stay as they are is drawn again within a
+# gather, the pointer's item, the last in the list, kept on screen: the
+# sidebar is shrunk by splitting a pane under it
+# no Clawd moving, or its ticks would draw the pane anyway
+state aaaaaaaa-0000-4000-8000-000000000001 "$pane_a" idle "$run/ra"
+state bbbbbbbb-0000-4000-8000-000000000002 "$pane_b" idle
+sleep 2.5
+for _ in $(seq 7); do key j; done
+wait_for "the cursor on the last item" 3 cursor_is 6
+pointer_shown() { screen | grep -q '^>'; }
+under=$(f split-window -v -d -P -F '#{pane_id}' -t "$side" -l 45 'sleep 3600')
+wait_for "the pointer in the shrunk pane" 3 pointer_shown
+check "a resized pane is drawn at its new size" pointer_shown
+f kill-pane -t "$under"
 
 # with no sidebar running: pick gathers once for itself
 env TMUX="$frame_socket,0,0" PATH="$run/bin:$PATH" TMPDIR="$run/nosidebar/" HOME="$run/home" \
@@ -211,7 +280,8 @@ sleep 0.5
 check "pick 1 with no sidebar moves the client to pane a" test "$(client | cut -d' ' -f1)" = "$pane_a"
 
 # a jump during a slow gather: the gather began with pane a on show and
-# ends after the jump to pane b; the cursor stays on b's item
+# ends after the jump to pane b; `pick` puts the cursor on b's item at once,
+# and the gather that saw a on show does not take it back
 hosts fake slow
 m=$(mtime); wait_for "a gather" 8 rewritten  # a gather done
 sleep 1.5                                                     # the next one under way, held by slow
@@ -219,13 +289,16 @@ w switch-client -t "$pane_a"; w select-pane -t "$pane_a"
 cmd kick
 sleep 3                                                       # rows show pane a, cursor on 1
 before=$(cursor)
+check "the cursor was on a's item, 1, before the jump" test "$before" = 1
 m=$(mtime); wait_for "a gather" 8 rewritten
 sleep 2                                                       # mid-gather again
 cmd pick 2
+sleep 0.3
 positions=""
 for _ in $(seq 40); do positions+="$(cursor) "; sleep 0.1; done
 echo "      cursor before $before, then every 100 ms: $positions"
-check "a jump during a gather keeps the cursor on its entry" test -z "$(tr ' ' '\n' <<<"$positions" | grep -vx 2 | grep .)"
+check "a jump during a gather puts the cursor on its entry at once, and it stays" \
+  test -z "$(tr ' ' '\n' <<<"$positions" | grep -vx 2 | grep .)"
 
 # an unreachable host: shown within one ConnectTimeout (3 s) of its first
 # gather, while the other hosts and this one keep updating

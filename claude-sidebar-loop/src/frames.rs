@@ -1,5 +1,5 @@
 //! The sidebar's frames, rendered from a gather's hosts (`gather`): one
-//! NUL-terminated fzf item per host heading or session, the same items in
+//! NUL-terminated item per host heading or session, the same items in
 //! every frame but for Clawd's pose.
 //!
 //! A session's item is its tab fields: ssh host, pane, relay session,
@@ -30,7 +30,7 @@ pub const FRAME_COUNT: usize = 48;
 
 /// what the frames are rendered for, besides the sessions
 pub struct View {
-    /// the columns an item's line has, past fzf's pointer and marker
+    /// the columns an item's line has, past the pane's gutter
     pub width: i64,
     /// the context percentage a context line turns red at
     pub warn: f64,
@@ -245,7 +245,7 @@ fn header(host: &Host, colour: &str) -> String {
     if host.down {
         item += &format!("  {}", paint("unreachable", RED));
     }
-    // a braille blank (U+2800), since fzf drops a trailing line of spaces
+    // a braille blank (U+2800) for the heading's second line
     item + "\n\u{2800}\0"
 }
 
@@ -341,7 +341,7 @@ impl Entry {
         let width = view.width - indent.chars().count() as i64;
         let context = context_line(session.used_pct.as_ref(), width, view);
         // reset at the end, or the dim of a background entry leaks into the
-        // entries fzf draws after it
+        // entries drawn after it
         let status_text = format!(
             "   {state} {age}{unseen_label}{subagents_label}{shells_label}{background_label}\n{indent}{dim}{context}{RESET}"
         );
@@ -569,9 +569,7 @@ const OCTANTS: &str = concat!(
 /// so it stops at the cell. A second colour in a cell that is not full is
 /// not drawn. Where `faint`, a cell turns faint off (22), draws its colours
 /// faded by hand, and turns faint back on, rather than leaving the dimming
-/// to SGR 2: faint dims only a foreground, and fzf draws its current line
-/// bold, under which Ghostty keeps faint on some glyphs and drops it from
-/// others, so a sprite dimmed by SGR 2 comes out patchy when selected
+/// to SGR 2, which dims only a foreground
 fn octant(pixels: [Option<&str>; 8], faint: bool) -> String {
     let lit: Vec<&str> = pixels.iter().flatten().copied().collect();
     let Some(&ink) = lit.first() else {

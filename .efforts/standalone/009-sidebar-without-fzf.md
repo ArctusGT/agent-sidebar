@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** The sidebar is drawn and driven by `claude-sidebar-loop` itself, with no fzf: no query line, the cursor moved by keys and the wheel, an entry jumped to by `enter` or a click
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [start-anywhere/003-pick-or-start-from-anywhere, multi-host-agents/039-hotkeyed-repos-above-the-hosts]
 
 **Current behavior:**
@@ -37,15 +37,15 @@ and 039's `M-Shift-N` take them over.
   sidebar's own
 
 **Acceptance criteria:**
-- [ ] The sidebar shows no query line and no terminal cursor when focused
-- [ ] `j`/`k`, the arrows and the wheel move the cursor and scroll the rows
-- [ ] `enter` on an entry, and a click on one, show its session in the
+- [x] The sidebar shows no query line and no terminal cursor when focused
+- [x] `j`/`k`, the arrows and the wheel move the cursor and scroll the rows
+- [x] `enter` on an entry, and a click on one, show its session in the
       right pane, locally and through a relay
-- [ ] `esc` in the sidebar puts focus on the right pane
-- [ ] Letters typed in the sidebar change nothing
-- [ ] After a jump from elsewhere the cursor moves to the session on show,
+- [x] `esc` in the sidebar puts focus on the right pane
+- [x] Letters typed in the sidebar change nothing
+- [x] After a jump from elsewhere the cursor moves to the session on show,
       and a cursor moved by hand stays while that session stays on show
-- [ ] `alt-n`, `alt-o` and `alt-p` are not bound, and the keybindings
+- [x] `alt-n`, `alt-o` and `alt-p` are not bound, and the keybindings
       file names none of them
 - [ ] **Maintainer:** On the Mac, the wheel and clicks work in the sidebar
       as they do in other panes

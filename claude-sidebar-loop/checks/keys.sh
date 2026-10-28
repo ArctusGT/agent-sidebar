@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Check the keybindings file: with none, the frame's root bindings and the
-# sidebar's fzf binds are today's; a file moving the entry jumps leaves
-# M-1..M-9 unbound and binds the new keys; a bad line is logged by its number
-# and the rest applies; a reload of the frame's config follows the file; a
-# running sidebar's fzf takes the file's keys, and survives a bad one.
+# Check the keybindings file: with none, the frame's root bindings are the
+# table's defaults, and the table names no sidebar action and no alt-n, alt-o
+# or alt-p; a file moving the entry jumps leaves M-1..M-9 unbound and binds
+# the new keys; a file naming an action the table lacks logs it, and a bad
+# line is logged by its number and the rest applies; a reload of the frame's
+# config follows the file; a running sidebar survives a bad line.
 #   keys.sh       (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # A throwaway tmux server, -L chkkeys, loads the repo's tmux/tmux-frame.conf
 # under a HOME of its own, whose ~/.local/bin/claude-sidebar is SIDEBAR, and
@@ -45,14 +46,6 @@ bind-key  -T root C-M-Left                  if-shell -F "#{!:#{@claude_sidebar}}
 bind-key  -T root C-M-Right                 if-shell -F "#{@claude_sidebar}" "send-keys Enter" "send-keys C-M-Right"
 TODAY
 
-# the sidebar's fzf binds as the script spelt them, each key list, then its action, in the order of `key_actions`
-read -r -d '' today_fzf <<'TODAY'
-enter,left-click:execute-silent(SELF jump {1} {2} {3} {4})+clear-query
-alt-n:execute-silent(SELF new {1} {3})
-alt-o:execute(SELF pick-repo {1} {3})
-esc,ctrl-c,ctrl-g,ctrl-q:clear-query
-TODAY
-
 # the frame's server, as the sidebar's environment has it
 frame_tmux() {
   env -u TMUX -u TMUX_PANE -u XDG_CONFIG_HOME PATH="$run/bin:$PATH" TMPDIR="$run/" HOME="$run/home" XDG_STATE_HOME="$run/state" \
@@ -80,7 +73,6 @@ bound() { tmux_on chkkeys list-keys -T root | grep -E ' "?(C-M|M)-[^ ]+ ' | grep
 # the lines of `bound` that are not a hotkey's
 bound_but_pin_shown() { bound | grep -v 'pin-shown'; }
 is() { [[ $1 == "$2" ]]; }
-fzf_binds() { in_scratch "$SIDEBAR" keys fzf; }
 has() { grep -q -- "$2" <<<"$1"; }
 logged() { cat "$log" 2>/dev/null; }
 
@@ -88,6 +80,7 @@ start_frame ""
 check "no file: the frame binds today's keys" is "$(bound_but_pin_shown)" "$today"
 check "no file: nothing is logged" is "$(logged)" ""
 # the table's rows, from the script itself: what each consumer binds by default
+table_consumers() { awk '/^key_actions=/ {f = 1; next} f && /^TABLE/ {exit} f' "$SIDEBAR" | awk -F'\t' 'NF {print $2}' | sort -u; }
 table() { awk '/^key_actions=/ {f = 1; next} f && /^TABLE/ {exit} f && !/^key_actions/' "$SIDEBAR" | awk -F'\t' -v c="$1" '$2 == c {print $3}' | tr '\n' ' '; }
 check "no file: the frame binds each key of the table, and no other" \
   is "$(tmux_on chkkeys show -gqv @frame_keys | tr ' ' '\n' | sort | tr '\n' ' ')" "$(table frame | tr -s ', ' '\n' | sort | tr '\n' ' ')"
@@ -100,8 +93,9 @@ for i in $(seq 0 9); do
     check "no file: pressing $k runs pin-shown $i" is "$(awk -v k="$k" '$4 == k {print $(NF-1), $NF}' <<<"$b")" "pin-shown $i\""
   done
 done
-check "no file: the sidebar binds each key of the table" \
-  is "$(fzf_binds | cut -d: -f1 | tr -s ', ' '\n' | sort | tr '\n' ' ')" "$(table fzf | tr -s ', ' '\n' | sort | tr '\n' ' ')"
+check "no file: the table has no action but the frame's" is "$(table_consumers)" frame
+check "no file: no key of the table is alt-n, alt-o or alt-p" \
+  is "$(grep -cE '(^|[ ,])(alt-[nop]|M-[nop])([ ,]|$)' <<<"$(table frame)")" 0
 
 start_frame "# the entry jumps, one key row up, and the close-pane action out of their way
 jump-1 M-q
@@ -182,29 +176,20 @@ rm -f "$keys_file"
 reload
 check "reload with the file gone: today's keys again" is "$(bound_but_pin_shown)" "$today"
 
-# the sidebar's fzf binds
-rm -f "$keys_file"
-check "no file: the sidebar's fzf binds are today's" is "$(fzf_binds)" "${today_fzf//SELF/$SIDEBAR}"
-printf 'new-session alt-x\njump enter,left-click\nclear-query esc\npick-repo nope-key\njump\nbogus alt-z\npick-repo load\n' >"$keys_file"
-rm -f "$log"
-out=$(fzf_binds)
-check "a file: new-session moves" has "$out" '^alt-x:execute-silent('
-check "a file: alt-n is unbound" is "$(grep -c '^alt-n' <<<"$out")" 0
-check "a file: clear-query takes Esc alone" has "$out" '^esc:clear-query$'
-check "a file: an invalid fzf key leaves its action on its default" has "$out" '^alt-o:execute('
-check "a file: an invalid fzf key is logged by line" has "$(logged)" 'keybindings:4: .*nope-key'
-check "a file: a missing fzf key is logged by line" has "$(logged)" 'keybindings:5: '
-check "a file: an fzf event is not a key, and is logged by line" has "$(logged)" 'keybindings:7: .*load'
-check "a file: an fzf event is not bound" is "$(grep -c '^load:' <<<"$out")" 0
-check "a file: an unknown action is left to the frame's log" is "$(grep -c bogus <<<"$(logged)")" 0
+# an action the table lacks is unknown to the frame's apply, and logged
+start_frame "new-session M-x
+pick-repo M-y
+jump enter"
+check "a file naming new-session is logged by line" has "$(logged)" 'keybindings:1: .*new-session'
+check "a file naming pick-repo is logged by line" has "$(logged)" 'keybindings:2: .*pick-repo'
+check "a file naming jump is logged by line" has "$(logged)" 'keybindings:3: .*jump'
+check "and binds none of their keys" is "$(bound | grep -cE ' M-[xy] ')" 0
 
-# a running sidebar: the file's keys reach its fzf, and a bad line does not stop it
+# a running sidebar survives a bad line in the file
 start_frame ""
-printf 'new-session alt-x\npick-repo nope-key\n' >"$keys_file"
-pane=$(tmux_on chkkeys new-session -d -P -F '#{pane_id}' -s side -x 44 -y 30 \
-  "env PATH='$run/bin:$PATH' TMPDIR='$run/' HOME='$run/home' XDG_STATE_HOME='$run/state' CLAUDE_SIDEBAR_HOSTS=/dev/null '$SIDEBAR'")
+printf 'jump-1 nope-key\nnew-session alt-x\n' >"$keys_file"
+tmux_on chkkeys new-session -d -P -F '#{pane_id}' -s side -x 44 -y 30 \
+  "env PATH='$run/bin:$PATH' TMPDIR='$run/' HOME='$run/home' XDG_STATE_HOME='$run/state' CLAUDE_SIDEBAR_HOSTS=/dev/null '$SIDEBAR'" >/dev/null
 sleep 2
-args=$(pgrep -f "fzf --read0" | while read -r p; do ps -o command= -p "$p"; done | grep "$run/")
-check "sidebar: fzf takes the moved key" has "$args" 'alt-x:execute'
-check "sidebar: fzf still lives with an invalid key in the file" has "$args" 'alt-o:execute'
+check "sidebar: it lives with a bad line in the file" is "$(pgrep -fc "claude-sidebar-loop $run")" 1
 exit $fail

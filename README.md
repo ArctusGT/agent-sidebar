@@ -181,10 +181,10 @@ These are the default keys, and the file below rebinds the ones it names.
 | key | does |
 |---|---|
 | click, or `Enter` in the sidebar | show that session in the right pane |
+| `Up`, `Down`, `k`, `j` or the wheel in the sidebar | move its cursor an entry |
+| `Esc` in the sidebar | move into the right pane |
 | `M-1` … `M-9`, `M-0` | the same for the entry numbered 1 to 9, and 0, the tenth; for a number held by a repo with no session, start one there, unless its host is no longer listed (see below) |
 | `M-Shift-1` … `M-Shift-9`, `M-Shift-0` | give that number to the repo of the session on show, so `M-N` comes back to it, taking it from any repo that held it; for the number that repo holds already, take it away |
-| `M-n` in the sidebar, on a host's heading or entry | start a new session in that host's home directory and show it in the right pane; a host that does not answer says so in tmux's message line and opens nothing |
-| `M-o` in the sidebar, on a host's heading or entry | pick one of that host's git repos, or `~`, and start a new session there as `M-n` does, in the tmux session named for it; `Esc` picks none, and a host that does not answer says so in tmux's message line and opens nothing |
 | `M-s` | move into the sidebar, and back out |
 | `M-w` | close the pane with focus: a float of the frame, or in the right pane the usual tmux's active pane, on its host where the window is an `ssh-tmux` relay (nothing, where the host has no `@relay_client`, which `ssh-tmux` sets there); in the sidebar nothing |
 | `Cmd+Left` in a window's leftmost pane | move into the sidebar |
@@ -194,7 +194,7 @@ These are the default keys, and the file below rebinds the ones it names.
 
 `M-` is Option. The keys the usual tmux holds (the edge keys at a window's
 edge) are its own, wired in as above. The rest are the frame's and the
-sidebar's, and the keybindings file can change them. `M-Shift-N` is the
+sidebar's; the keybindings file can change the frame's. `M-Shift-N` is the
 frame's too, bound under each name a terminal gives it: `M-!`, `M-S-1` and
 `M-S-!` for `1`, and likewise for 2 to 9 and `0` (`M-)`).
 
@@ -208,15 +208,13 @@ of a line a comment:
     jump-1 M-q
     jump-2 M-w
     close-pane M-p # M-w is jump-2's now
-    new-session alt-x
 
 An action the file leaves out keeps its default, so a file names only what it
 changes, and with no file every key is the default. A key moved off `M-1` is
 left unbound in the frame, so the usual tmux in the right pane receives it. A
-key is spelt as the program that binds it spells it: tmux's (`M-s`,
-`C-M-Up`) for the frame's actions, fzf's (`alt-n`, `ctrl-j`) for the
-sidebar's, where an action with several keys takes them comma separated, as
-a frame action does (`pin-1 M-z,M-S-z`). `#` starts a comment wherever it
+key is spelt as tmux spells it (`M-s`, `C-M-Up`), where an action with
+several keys takes them comma separated (`pin-1 M-z,M-S-z`). The sidebar's own
+keys (above) are fixed, and not in the file. `#` starts a comment wherever it
 stands in a line, so the file cannot name a key with one, `M-#` and `M-S-#`
 among them; they are `pin-3`'s defaults, and leaving it out of the file keeps
 them.
@@ -229,20 +227,16 @@ them.
 | `pin-1` … `pin-9`, `pin-0` | `M-!`, `M-S-1`, `M-S-!` … `M-(`, `M-S-9`, `M-S-(`, `M-)`, `M-S-0`, `M-S-)` | frame: give that number to the repo of the session on show, or take it away where it holds it, as `claude-sidebar pin-shown N` |
 | `cursor-up` | `C-M-Up` | frame: in the sidebar, move its cursor up; elsewhere the key passes on |
 | `cursor-down` | `C-M-Down` | frame: in the sidebar, move its cursor down; elsewhere the key passes on |
-| `cursor-enter` | `C-M-Right` | frame: in the sidebar, as `jump`; elsewhere the key passes on |
+| `cursor-enter` | `C-M-Right` | frame: in the sidebar, as `Enter`; elsewhere the key passes on |
 | `cursor-left` | `C-M-Left` | frame: in the sidebar, nothing; elsewhere the key passes on |
 | `picker` | `M-Space` | frame: open a picker in a float over any pane, to show a session or start one in a repo or a typed directory, on any host; `claude-sidebar --help` says how |
-| `jump` | `enter,left-click` | sidebar: show the entry under the cursor |
-| `new-session` | `alt-n` | sidebar: start a session in the host's home directory |
-| `pick-repo` | `alt-o` | sidebar: pick one of the host's repos to start a session in |
-| `clear-query` | `esc,ctrl-c,ctrl-g,ctrl-q` | sidebar: clear the filter, rather than close |
 
 The frame's mouse bindings (`M-MouseDrag1Pane`, `M-MouseDragEnd1Pane`,
 `M-MouseDown3Pane` and the wheel) only pass events on to the usual tmux or
-the mirror floats, and are not in the file, nor is fzf's `load` event.
+the mirror floats, and are not in the file.
 
 A line that names an unknown action, has no key or more than one, names an
-action a second time, gives a frame action several keys, names a key tmux or fzf rejects (an fzf event such as `load` is not a key), or takes a key an
+action a second time, gives a frame action several keys, names a key tmux rejects, or takes a key an
 earlier line has, is left out and logged naming the line, in
 `${TMPDIR:-/tmp}/claude-sidebar.log` (`(default)` in place of a line number, for a
 default that would not bind), and the action keeps its default; the

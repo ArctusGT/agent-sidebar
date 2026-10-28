@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Profile the CPU a running sidebar's loop and fzf take, as % of a core.
+# Profile the CPU a running sidebar's loop takes, as % of a core.
 #   profile.sh FIXTURE [SECONDS]
 # FIXTURE  still | working | waiting: 11 local sessions as state files, all
 #          idle or, for the other two, one in that state, each in a pane of
@@ -8,9 +8,8 @@
 # SIDEBAR and BINARY choose what runs, as in lib.sh. The binary runs under a
 # bash wrapper that, when stopped, prints `times` for it: its own CPU and
 # every process it spawned and waited for (tmux), over the loop's whole life,
-# its warm-up included; the first gather, which `claude-sidebar-loop rows`
-# makes before the loop starts, is not. "binary" is its own CPU over the
-# profiled window, from ps; "fzf" is fzf's. Prints the binary's path from its
+# its warm-up included. "binary" is its own CPU over the
+# profiled window, from ps. Prints the binary's path from its
 # process. A throwaway tmux server, -L chkprof, and its own TMPDIR; changes
 # nothing outside its temporary directory, and kills only its own server.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
@@ -53,14 +52,13 @@ cpu() { # cumulative CPU in seconds of process $1, from ps's [[dd-]hh:]mm:ss.cc
   ps -o time= -p "$1" 2>/dev/null |
     perl -ne '@p = reverse split /[:-]/; printf "%.3f", $p[0] + 60 * $p[1] + 3600 * ($p[2] // 0)'
 }
-fzf_pid() { pgrep -f "fzf --read0.*$run" | head -1; }
 bin_pid() { pgrep -f "^[^ ]*claude-sidebar-loop $run" | head -1; }
 
 sleep 5
 binary=$(lsof -a -p "$(bin_pid)" -d txt -Fn | sed -n 's/^n//p' | head -1)
-f0=$(cpu "$(fzf_pid)") b0=$(cpu "$(bin_pid)")
+b0=$(cpu "$(bin_pid)")
 sleep "$secs"
-f1=$(cpu "$(fzf_pid)") b1=$(cpu "$(bin_pid)")
+b1=$(cpu "$(bin_pid)")
 echo "$fixture, $secs s:"
 read -r wrapper wrapper_start <"$run/wrapper.pid"
 kill "$wrapper"
@@ -71,4 +69,3 @@ perl -e '($secs, $b0, $b1, $life, $binary, $file) = @ARGV; open F, $file; <F>; $
   printf "  %-9s %5.1f%%  (own, last %d s, from ps: %s)\n", "binary", 100 * ($b1 - $b0) / $secs, $secs, $binary;
   printf "  %-9s %5.1f%%  (binary and its tmux, over its %.0f s life)\n", "loops", 100 * $s / $life, $life' \
   "$secs" "$b0" "$b1" "$life" "$binary" "$run/times"
-perl -e 'printf "  %-9s %5.1f%%\n", "fzf", 100 * ($ARGV[2] - $ARGV[1]) / $ARGV[0]' "$secs" "$f0" "$f1"
