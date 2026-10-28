@@ -28,7 +28,7 @@ struct Item {
 
 impl Item {
     /// the item of one NUL-terminated record: a record short of its display
-    /// lines is one with none
+    /// lines is one with a single empty line
     fn parse(record: &[u8]) -> Item {
         let text = String::from_utf8_lossy(record);
         let parts: Vec<&str> = text.splitn(LINES_FIELD + 1, '\t').collect();
