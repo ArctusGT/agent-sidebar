@@ -378,7 +378,7 @@ check "remote-1 gone quiet: this host's repos are listed within half a second" t
 check "remote-1 gone quiet: remote-1's session is listed" shows 'remote-1  session  bbbbbbbb'
 check "remote-1 gone quiet: no item for remote-1's repos yet" not shows_re 'remote-1  (repo|unreachable)'
 check "remote-1 gone quiet: the spinner is on while the scan is out" spinning
-cursor_to 'remote-1  session  bbbbbbbb'
+cursor_to 'remote-1  session  bbbbbbbb' || { close_picker; exit 1; }
 typed '! pwd; sleep 3'
 wait_for "remote-1 marked" 8 shows 'remote-1  unreachable'
 elapsed=$(( (${EPOCHREALTIME/./} - ${t0/./}) / 1000 ))

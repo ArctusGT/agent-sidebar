@@ -768,27 +768,18 @@ pick() { # $1 entry number, as the rows number the entries
   [[ -S $cache/fzf.sock ]] && fzf_do "pos($(position 5 "$1"))"
 }
 
-# the picker's items, one per line, fields joined by \x1f (a tab would run
-# empty fields together): ssh host (empty for this one), relay session, pane,
-# session id, directory, then what is shown, which starts with the host's
-# heading. Written as they come, so fzf can show them: first every host's
-# sessions, per host in the sidebar's order, from the rows the sidebar's loop
-# gathers, then each host's repos, `~` first, as `repos` lists them, when that
-# host's scan returns; the scans run at once, so the quickest host is first. A
-# host the rows mark unreachable, or whose repos do not come, has one item of an
-# empty directory, shown grey and marked so. $1 is a directory for the scans'
-# files, which the caller removes
-picker_items() { # $1 scratch directory
-  local rows=$cache/rows.0 tmp=$1 parsed kind host relay pane id repo name i=-1 pending=0
-  local -a up=() hosts=() relays=() labels=()
-  # a heading is a row with no pane, session id or entry number (its fields:
-  # host, relay, label, then 1 where the host is unreachable); a placeholder,
-  # which has the number but no session, is left out. A host's sessions follow
-  # its heading, those of its hotkeyed repos too, which the rows list above the
-  # hosts. The rows' display lines carry the rest: a session's name is the
-  # second, after its picture's eight cells, and an entry indented under its
-  # repo's first starts with two spaces and a dim, which has no repo of its own
-  parsed=$(perl -CSD -0ne 'BEGIN { $, = "\x1f" } chomp; @f = split /\t/, $_, -1;
+# the sidebar's rows, as the picker reads them: a line per host, `H` then its
+# ssh host, relay session, heading and 1 where the rows mark it unreachable,
+# each followed by a line `S` per session: ssh host, relay session, pane, session
+# id, repo, name. Fields joined by \x1f. A heading is a row with no pane, session
+# id or entry number; a placeholder, which has the number but no session, is left
+# out. A host's sessions follow its heading, those of its hotkeyed repos too, which
+# the rows list above the hosts. The rows' display lines carry the rest: a
+# session's name is the second, after its picture's eight cells, and an entry
+# indented under its repo's first starts with two spaces and a dim, which has no
+# repo of its own
+picker_rows() {
+  perl -CSD -0ne 'BEGIN { $, = "\x1f" } chomp; @f = split /\t/, $_, -1;
     @l = split /\n/, $f[7]; s/\e\[[0-9;]*m//g for @l;
     if ($f[1] eq "" && $f[3] eq "") {
       if ($f[4] eq "") {
@@ -799,10 +790,22 @@ picker_items() { # $1 scratch directory
       $name = $l[1]; $name =~ s/^[\s\x{2580}-\x{259F}]+//;
       push @{$sessions{$f[0]}}, [$f[0], $f[2], $f[1], $f[3], $repo, $name]
     }
-    END { for $h (@heads) { print "H", @$h, "\n"; print "S", @$_, "\n" for @{$sessions{$h->[0]}} } }' "$rows")
-  # every host's heading, for a typed HEADING to be found in before its scan
-  # returns: host, relay, label, then 1 where the rows mark it unreachable
-  sed -n 's/^H.//p' <<<"$parsed" >"$tmp/heads"
+    END { for $h (@heads) { print "H", @$h, "\n"; print "S", @$_, "\n" for @{$sessions{$h->[0]}} } }' "$cache/rows.0"
+}
+
+# the picker's items, one per line, fields joined by \x1f (a tab would run
+# empty fields together): ssh host (empty for this one), relay session, pane,
+# session id, directory, then what is shown, which starts with the host's
+# heading. Written as they come, so fzf can show them: first every host's
+# sessions, per host in the sidebar's order, from the rows the sidebar's loop
+# gathers, then each host's repos, `~` first, as `repos` lists them, when that
+# host's scan returns; the scans run at once, so the quickest host is first. A
+# host the rows mark unreachable, or whose repos do not come, has one item of an
+# empty directory, shown grey and marked so. $1 is a directory for the scans'
+# files, which the caller removes, and $2 the rows as picker_rows prints them
+picker_items() { # $1 scratch directory, $2 picker_rows' output
+  local tmp=$1 parsed=$2 kind host relay pane id repo name i=-1 pending=0
+  local -a up=() hosts=() relays=() labels=()
   # each scan files its host's repos, or a mark that it failed, and then its
   # number on the fifo, which the end of this function reads
   mkfifo "$tmp/done"
@@ -851,20 +854,26 @@ picker_unreachable() { # $1 ssh host, $2 relay session, $3 heading
 
 # the picker: M-Space's float, as `picker` in --help says. fzf starts at once
 # and is fed as the hosts answer, which keeps its spinner turning until the last
-# has. Enter judges the text against what fzf has by then. A choice is acted on
+# has. Enter judges the text against what fzf has by then, but a HEADING in it
+# against $tmp/heads, which is filed before fzf starts. A choice is acted on
 # through the frame's tmux, so the float is gone before a session opens, and a
 # slow host does not hold it open: its scan is left to end on its own
 picker() {
-  local tmp out status query chosen host relay pane id dir shown heading path
+  local tmp rows out status query chosen host relay pane id dir shown heading path
   tmp=$(mktemp -d)
   trap "rm -rf '$tmp'" EXIT
+  # every host's heading is filed before fzf starts, so a HEADING typed at once,
+  # or while its host's scan is out, finds its host: host, relay, label, then 1
+  # where the rows mark it unreachable
+  rows=$(picker_rows)
+  sed -n 's/^H.//p' <<<"$rows" >"$tmp/heads"
   # a query starting with `!` is a command, not a filter: search is off, so
   # the cursor stays on an item whatever the command says
   out=$(fzf --delimiter $'\x1f' --with-nth 6 --ansi --layout reverse --no-sort --print-query \
     --prompt 'start or show> ' --with-shell 'bash -c' \
     --header 'enter: show or start   HEADING:PATH: new directory   ! COMMAND: run in the item'"'"'s directory' \
     --bind 'change:transform:case "$FZF_QUERY" in "!"*) echo disable-search ;; *) echo enable-search ;; esac' \
-    < <(picker_items "$tmp"))
+    < <(picker_items "$tmp" "$rows"))
   status=$?
   ((status == 0 || status == 1)) || return 0
   { read -r query; read -r chosen; } <<<"$out"
