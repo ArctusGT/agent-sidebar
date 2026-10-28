@@ -110,6 +110,8 @@ session_file() { # $1 state dir, $2 id, $3 pane, $4 cwd
 # a session that records no directory, so is in no repo
 none_pane=$(w new-window -d -P -F '#{pane_id}' -t work: 'sleep 3600')
 session_file "$run/home/state/claude-sessions" dddddddd-0000-4000-8000-000000000004 "$none_pane" ""
+# a session waiting on the Maintainer, for the yellow mark
+sed -i 's/"state":"idle"/"state":"waiting"/' "$run/home/state/claude-sessions/dddddddd-0000-4000-8000-000000000004.json"
 # hotkeys, which the rows list above the hosts: one repo with a session on each
 # host, and one with none
 mkdir -p "$run/home/state/claude-sidebar"
@@ -221,6 +223,14 @@ check "right pane: remote-1's repo is listed, marked remote-1" shows 'remote-1  
 check "right pane: remote-1's session is listed" shows 'remote-1  session  bbbbbbbb'
 check "hotkeyed repos: a repo's session is listed once, under its host" is "$(float_text | grep -c 'session  aaaaaaaa')" 1
 check "hotkeyed repos: a placeholder is no host, no item" not shows 'ghost'
+# an item's line as the terminal draws it, with its colours: the one holding $1.
+# The terminal here is not UTF-8, so a mark reads as `_`; only its colour is seen
+item_sgr() { o capture-pane -e -p -t o: | grep -F -- "$1"; }
+check "the heading of this host is in the sidebar's blue" grep -qF $'\e[34mlocal' <(item_sgr 'session  dddddddd')
+check "the heading of remote-1 is in the sidebar's second colour, cyan" grep -qF $'\e[36mremote-1' <(item_sgr 'repo     ~/work/gamma')
+check "a session waiting on the Maintainer has a yellow mark" grep -qF $'\e[33m_' <(item_sgr 'session  dddddddd')
+check "a repo with a session has a mark with no dim" not grep -qF $'\e[2m' <(item_sgr 'repo     ~/work/gamma')
+check "a repo with none has a dim mark" grep -qF $'\e[2m_' <(item_sgr 'repo     ~' | grep -v gamma)
 close_picker
 w select-window -t "$relay"
 f select-pane -t "$(f list-panes -F '#{@claude_sidebar} #{pane_id}' | awk '$1 == 1 {print $2}')"
@@ -398,7 +408,8 @@ echo "    picker with remote-1 gone quiet marked it in $elapsed ms"
 check "remote-1 gone quiet: it is marked within ssh's ConnectTimeout, with a margin" test "$elapsed" -lt 5000
 check "remote-1 gone quiet: the spinner is off once the scan is in" not spinning
 check "remote-1 gone quiet: the query is as typed" shows 'show> ! pwd; sleep 3'
-check "remote-1 gone quiet: its item is grey" grep -qF $'\e[2m' <(o capture-pane -e -p -t o: | grep 'remote-1  unreachable')
+check "remote-1 gone quiet: its heading keeps its colour, cyan" grep -qF $'\e[36mremote-1' <(item_sgr unreachable)
+check "remote-1 gone quiet: its item is grey" grep -qF $'\e[2m' <(o capture-pane -e -p -t o: | grep unreachable)
 rm -f "$run/mgmt-down"
 key Enter
 wait_for "pwd's answer in the float" 5 shows "$run/host/work/gamma" || close_picker
