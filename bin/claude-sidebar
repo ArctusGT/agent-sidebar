@@ -816,14 +816,14 @@ picker_rows() {
     @l = split /\n/, $f[7]; s/\e\[[0-9;]*m//g for @l;
     if ($f[1] eq "" && $f[3] eq "") {
       if ($f[4] eq "") {
-        $l[0] =~ s/\s+unreachable$//; $f[7] =~ /\e\[1;([0-9;]+)m/;
-        push @heads, [$f[0], $f[2], $l[0], ($f[7] =~ /unreachable/ ? 1 : 0), $1]
+        $l[0] =~ s/\s+unreachable$//; ($colour) = $f[7] =~ /\e\[1;([0-9;]+)m/;
+        push @heads, [$f[0], $f[2], $l[0], ($f[7] =~ /unreachable/ ? 1 : 0), $colour]
       }
     } else {
       $repo = $f[6] if $f[7] !~ /^  \e\[2m/;
       $name = $l[1]; $name =~ s/^[\s\x{2580}-\x{259F}\x{1CC00}-\x{1CEBF}\x{1FB00}-\x{1FBFF}]+//;
-      $l[2] =~ /(idle|working|waiting)/;
-      push @{$sessions{$f[0]}}, [$f[0], $f[2], $f[1], $f[3], $repo, $1, $name]
+      ($state) = $l[2] =~ /(idle|working|waiting)/;
+      push @{$sessions{$f[0]}}, [$f[0], $f[2], $f[1], $f[3], $repo, $state, $name]
     }
     END { for $h (@heads) { print "H", @$h, "\n"; print "S", @$_, "\n" for @{$sessions{$h->[0]}} } }' "$cache/rows.0"
 }
@@ -1071,6 +1071,7 @@ picker_path() {
 # marked down, or whose scan failed ($3/N.down, for its Nth line), opens nothing
 picker_start_typed() {
   local host relay label down colour n=0 found=0
+  # colour, the last field, is read so that it is not left in down
   while IFS=$'\x1f' read -r host relay label down colour; do
     if [[ $label == "$1" ]]; then
       found=1

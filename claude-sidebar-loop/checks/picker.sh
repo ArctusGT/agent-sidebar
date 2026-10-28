@@ -407,6 +407,7 @@ echo "    picker with remote-1 gone quiet marked it in $elapsed ms"
 check "remote-1 gone quiet: it is marked within ssh's ConnectTimeout, with a margin" test "$elapsed" -lt 5000
 check "remote-1 gone quiet: the spinner is off once the scan is in" not spinning
 check "remote-1 gone quiet: the query is as typed" shows 'show> ! pwd; sleep 3'
+check "remote-1 gone quiet: its heading keeps its colour, cyan" grep -qF $'\e[36mremote-1' <(item_sgr unreachable)
 check "remote-1 gone quiet: its item is grey" grep -qF $'\e[2m' <(o capture-pane -e -p -t o: | grep unreachable)
 rm -f "$run/mgmt-down"
 key Enter
