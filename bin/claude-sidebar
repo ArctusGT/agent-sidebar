@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# claude-sidebar [rows|pick N|pin-shown N|kick|edge|jump|attach|new|pick-repo|start|repos|slice-view|close-pane|keys]: list every Claude session on this host and
+# claude-sidebar [rows|pick N|pin-shown N|kick|edge|jump|attach|new|pick-repo|start|repos|picker|close-pane|keys]: list every Claude session on this host and
 # on each host the hosts file lists, grouped by host, and jump to one. With
 # no argument, runs the list in fzf; Enter or a click jumps, alt-n starts a
 # session in the home directory of the host whose heading or entry the cursor
@@ -61,17 +61,25 @@
 #                     tmux's message line
 #   start [DIR]       print the pane of a new window running `claude` in DIR:
 #                     `~` (the default), a path from `~` as `repos` prints it,
-#                     or an absolute one. In the tmux session named for DIR as
-#                     `attach` names a repo's, created if absent
+#                     or an absolute one, made first if missing. In the tmux
+#                     session named for DIR as `attach` names a repo's,
+#                     created if absent
 #   repos             print the git repos under the home directory, one path
 #                     from `~` per line, `~` itself first: to four directories
 #                     down, hidden directories skipped
-#   slice-view        the kit's slice-view, as the frame's M-Space runs it in a
-#                     float: on the repo of the agent session the sidebar has
-#                     on show, on that session's host (over ssh where it is
-#                     another); refused where none is. A refusal, such as no
-#                     .efforts or a tool missing on the host, stays up until
-#                     a key
+#   picker            the frame's M-Space float: pick a session to show or a
+#                     repo to start one in, from any host the sidebar lists.
+#                     Every host's sessions and repos (`~` first) are listed,
+#                     each marked with its host's heading. Text that matches
+#                     no item, written HEADING:PATH or as a PATH for this host
+#                     (from `~` or absolute), starts a session in that
+#                     directory on that host, as `start` does; other text
+#                     that matches none is refused as not a path. Text typed as
+#                     `! COMMAND` runs COMMAND in this float, in the directory
+#                     of the item under the cursor on its host, and the float
+#                     closes when it exits. A host that did not answer is
+#                     marked unreachable, and picking or typing for it opens
+#                     nothing; Esc opens nothing
 #   close-pane        close the active pane of the usual tmux's client in the
 #                     frame's right pane, as `kill-pane` there would, on the
 #                     host where that window is an ssh-tmux relay. The frame's
@@ -184,11 +192,11 @@ attach() { # $1 session id
 # the pane of a new window running `claude` in directory $1 on this host: `~`
 # (the default), a path under it written from `~` as `repos` prints it, or an
 # absolute path. In the tmux session named for the directory as `attach` names
-# a repo's, created if absent; fails for a directory that is not there
+# a repo's, created if absent; fails where `mkdir -p` does
 start() { # $1 directory
   local dir=${1:-\~}
   [[ $dir == '~' || $dir == '~/'* ]] && dir=$HOME${dir#\~}
-  [[ -d $dir ]] || return 1
+  [[ -d $dir ]] || mkdir -p "$dir" || return 1
   open_in "$(tmux_session_for "$dir")" -P -F '#{pane_id}' -c "$dir" claude
 }
 
@@ -304,7 +312,7 @@ cursor-down	frame	C-M-Down	if -F '#{@claude_sidebar}' 'send-keys Down' 'send-key
 cursor-enter	frame	C-M-Right	if -F '#{@claude_sidebar}' 'send-keys Enter' 'send-keys @KEY@'
 cursor-left	frame	C-M-Left	if -F '#{!:#{@claude_sidebar}}' 'send-keys @KEY@'
 close-pane	frame	M-w	if -F '#{pane_floating_flag}' 'kill-pane' { if -F '#{@frame_main}' { run-shell -b '~/.local/bin/claude-sidebar close-pane' } }
-slice-view	frame	M-Space	display-popup -E -w 90% -h 85% '~/.local/bin/claude-sidebar slice-view'
+picker	frame	M-Space	display-popup -E -w 90% -h 85% '~/.local/bin/claude-sidebar picker'
 jump	fzf	enter,left-click	execute-silent(@SELF@ jump {1} {2} {3} {4})+clear-query
 new-session	fzf	alt-n	execute-silent(@SELF@ new {1} {3})
 pick-repo	fzf	alt-o	execute(@SELF@ pick-repo {1} {3})
@@ -758,33 +766,157 @@ pick() { # $1 entry number, as the rows number the entries
   [[ -S $cache/fzf.sock ]] && fzf_do "pos($(position 5 "$1"))"
 }
 
-# the kit's slice view in the float the frame's key opens, on the repo of the
-# agent session on show in the frame's right pane, run on that session's host:
-# over ssh where it is another. Quitting the view closes the float, and a
-# refusal (no session on show, one in no repo, no .efforts in its repo, a
-# command missing on its host, the host out of reach) leaves its message up
-# until a key
-slice_view() {
-  local entry host repo quoted status=0
-  entry=$(shown)
-  IFS=$'\x1f' read -r host repo <<<"$entry"
-  if [[ -z $entry ]]; then
-    echo "slice-view: no agent session on show"
-    status=1
-  elif [[ -z $repo ]]; then
-    echo "slice-view: the agent session on show is in no repo"
-    status=1
-  elif [[ -n $host ]]; then
-    # the repo quoted for the host's shell; %q escapes a leading ~ as \~,
-    # which is unescaped so that it expands to the host's home
-    quoted=$(printf %q "$repo")
-    host_ssh -t "$host" slice-view "${quoted/#\\\~/\~}" || status=$?
-  else
-    "$HOME/.local/bin/slice-view" "${repo/#\~/$HOME}" || status=$?
+# the picker's items, one per line, fields joined by \x1f (a tab would run
+# empty fields together): ssh host (empty for this one), relay session, pane,
+# session id, directory, then what is shown, which starts with the host's
+# heading. Per host, in the sidebar's order: its sessions, from the rows the
+# sidebar's loop gathers, then its repos, `~` first, as `repos` lists them,
+# asked of every host at once. A host the rows mark unreachable, or whose
+# repos do not come, has one item of an empty directory, marked so
+picker_items() {
+  local rows=$cache/rows.0 tmp parsed kind host relay pane id repo name label n=0 i
+  local -a up=() hosts=() relays=() labels=()
+  tmp=$(mktemp -d)
+  # a heading is a row with no pane, session id or entry number (its fields:
+  # host, relay, label, then 1 where the host is unreachable); a placeholder,
+  # which has the number but no session, is left out. A host's sessions follow
+  # its heading, those of its hotkeyed repos too, which the rows list above the
+  # hosts. The rows' display lines carry the rest: a session's name is the
+  # second, after its picture's eight cells, and an entry indented under its
+  # repo's first starts with two spaces and a dim, which has no repo of its own
+  parsed=$(perl -CSD -0ne 'BEGIN { $, = "\x1f" } chomp; @f = split /\t/, $_, -1;
+    @l = split /\n/, $f[7]; s/\e\[[0-9;]*m//g for @l;
+    if ($f[1] eq "" && $f[3] eq "") {
+      if ($f[4] eq "") {
+        $l[0] =~ s/\s+unreachable$//; push @heads, [$f[0], $f[2], $l[0], ($f[7] =~ /unreachable/ ? 1 : 0)]
+      }
+    } else {
+      $repo = $f[6] if $f[7] !~ /^  \e\[2m/;
+      $name = $l[1]; $name =~ s/^[\s\x{2580}-\x{259F}]+//;
+      push @{$sessions{$f[0]}}, [$f[0], $f[2], $f[1], $f[3], $repo, $name]
+    }
+    END { for $h (@heads) { print "H", @$h, "\n"; print "S", @$_, "\n" for @{$sessions{$h->[0]}} } }' "$rows")
+  while IFS=$'\x1f' read -r kind host relay label unreachable; do
+    [[ $kind == H ]] || continue
+    hosts[n]=$host relays[n]=$relay labels[n]=$label up[n]=$((1 - unreachable))
+    if ((up[n])); then
+      { repos_on "$host" >"$tmp/$n" 2>/dev/null || : >"$tmp/$n.down"; } &
+    fi
+    n=$((n + 1))
+  done <<<"$parsed"
+  wait
+  i=-1
+  # the repos of host i, or its mark
+  flush() {
+    ((i >= 0)) || return 0
+    if ((up[i])) && [[ ! -e $tmp/$i.down ]]; then
+      while IFS= read -r repo; do
+        printf '%s\x1f%s\x1f\x1f\x1f%s\x1f%s  repo     %s\n' "${hosts[i]}" "${relays[i]}" "$repo" "${labels[i]}" "$repo"
+      done <"$tmp/$i"
+    else
+      printf '%s\x1f%s\x1f\x1f\x1f\x1f%s  unreachable\n' "${hosts[i]}" "${relays[i]}" "${labels[i]}"
+    fi
+  }
+  while IFS=$'\x1f' read -r kind host relay pane id repo name; do
+    if [[ $kind == H ]]; then
+      flush
+      i=$((i + 1))
+    elif ((up[i])); then
+      printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s  session  %s  %s\n' "$host" "$relay" "$pane" "$id" "${repo:-~}" \
+        "${labels[i]}" "$name" "${repo:-no repo}"
+    fi
+  done <<<"$parsed"
+  flush
+  rm -rf "$tmp"
+}
+
+# the picker: M-Space's float, as `picker` in --help says. A choice is acted on
+# through the frame's tmux, so the float is gone before a session opens and a
+# slow host does not hold it open
+picker() {
+  local items out status query chosen host relay pane id dir shown heading path
+  items=$(picker_items)
+  # a query starting with `!` is a command, not a filter: search is off, so
+  # the cursor stays on an item whatever the command says
+  out=$(fzf --delimiter $'\x1f' --with-nth 6 --layout reverse --no-sort --print-query \
+    --prompt 'start or show> ' --with-shell 'bash -c' \
+    --header 'enter: show or start   HEADING:PATH: new directory   ! COMMAND: run in the item'"'"'s directory' \
+    --bind 'change:transform:case "$FZF_QUERY" in "!"*) echo disable-search ;; *) echo enable-search ;; esac' \
+    <<<"$items")
+  status=$?
+  ((status == 0 || status == 1)) || return 0
+  { read -r query; read -r chosen; } <<<"$out"
+  query=${query#"${query%%[![:space:]]*}"}
+  query=${query%"${query##*[![:space:]]}"}
+  # no item matched: the text is a directory to start in, or says it is not one
+  if ((status == 1)); then
+    IFS=$'\x1f' read -r heading path < <(picker_path "$query")
+    if [[ -n $heading ]]; then
+      picker_start_typed "$heading" "$path" "$items"
+    else
+      tmux display-message "not a path: write HEADING:PATH, or a path from ~ or /"
+    fi
+    return 0
   fi
-  # 130 is fzf's esc or ctrl-c, the view's own way out
-  ((status == 0 || status == 130)) && return
-  read -rsn1 -p 'any key closes'
+  [[ -n $chosen ]] || return 0
+  IFS=$'\x1f' read -r host relay pane id dir shown <<<"$chosen"
+  if [[ -z $dir ]]; then
+    tmux display-message "${shown%%  *} is unreachable: nothing opened"
+  elif [[ $query == '!'* ]]; then
+    picker_run "$host" "$dir" "${query#!}"
+  else
+    picker_open "$host" "$relay" "$pane" "$id" "$dir"
+  fi
+}
+
+# the heading and path of text $1 written HEADING:PATH or as a PATH, which is
+# on this host (`local`), joined by \x1f; nothing for any other text
+picker_path() {
+  case $1 in
+    /* | '~' | '~/'*) printf 'local\x1f%s\n' "$1" ;;
+    *:/* | *:'~' | *:'~/'*) printf '%s\x1f%s\n' "${1%%:*}" "${1#*:}" ;;
+  esac
+}
+
+# start a session in directory $2 on the host headed $1, which the picker's
+# items $3 name
+picker_start_typed() {
+  local host relay pane id dir shown found=0
+  while IFS=$'\x1f' read -r host relay pane id dir shown; do
+    if [[ ${shown%%  *} == "$1" ]]; then
+      found=1
+      break
+    fi
+  done <<<"$3"
+  if ((!found)); then
+    tmux display-message "no host headed $1"
+  elif [[ -z $dir ]]; then
+    tmux display-message "$1 is unreachable: nothing opened"
+  else
+    picker_open "$host" "$relay" '' '' "$2"
+  fi
+}
+
+# run command $3 in directory $2 on ssh host $1 (empty for this one)
+picker_run() {
+  local quoted
+  if [[ -n $1 ]]; then
+    quoted=$(printf %q "$2")
+    host_ssh -t "$1" "cd ${quoted/#\\\~/\~} && $3"
+  else
+    (cd "${2/#\~/$HOME}" && sh -c "$3")
+  fi
+}
+
+# show the session of pane $3 or id $4, or start one in directory $5 (as `start`
+# takes it), on ssh host $1 with relay session $2, as `jump` and `new` do, run by
+# the frame's tmux
+picker_open() { # $1 ssh host, $2 relay session, $3 pane, $4 session id, $5 directory
+  if [[ -n $3$4 ]]; then
+    tmux run-shell -b "$(printf '%q ' "$self" jump "$1" "$3" "$2" "$4")"
+  else
+    tmux run-shell -b "$(printf '%q ' "$self" new "$1" "$2" "$5")"
+  fi
 }
 
 case $1 in
@@ -799,7 +931,7 @@ case $1 in
   pick-repo) pick_repo "$2" "$3" ;;
   start) start "$2" ;;
   repos) repos ;;
-  slice-view) slice_view ;;
+  picker) picker ;;
   close-pane) close_pane ;;
   keys) case $2 in frame) keys_frame ;; fzf) keys_fzf ;; *) "$self" --help >&2; exit 2 ;; esac ;;
   "")

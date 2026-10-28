@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** `M-Space` in the frame opens a picker in a float from any pane listing every host's sessions and git repos; a pick jumps to the session or starts one, a typed directory that does not exist yet is made on its host and started in, and `! COMMAND` runs a command in the float in the picked item's directory
-**Status:** ready-for-agent
+**Status:** ready-for-closure
 **blocked-by:** [start-anywhere/002-new-session-in-a-repo-on-any-host]
 
 **Current behavior:**
@@ -25,7 +25,10 @@ wanted (slice-view/001 closed undelivered).
   repo or `~` starts a new session there, as `alt-o` does
 - Text typed that matches no item, written as `HEADING:PATH` or as a
   path for this host, starts a session in that directory on that host,
-  making it and its parents first if missing
+  making it and its parents first if missing. "Matches" is fzf's own
+  fuzzy match over the items, so a new directory name that fuzzy-matches
+  an existing item opens that item instead; type a name matching nothing
+  to make one
 - A host that does not answer is marked unreachable in the picker and
   does not hold up the other hosts' items; picking anything on it reports
   in tmux's message line and opens nothing
@@ -46,20 +49,20 @@ wanted (slice-view/001 closed undelivered).
 - How a typed new directory names its host
 
 **Acceptance criteria:**
-- [ ] From the frame's right pane, with focus in any window, the key
+- [x] From the frame's right pane, with focus in any window, the key
       opens the picker listing the Mac's and remote-1's sessions and repos,
       each marked with its host
-- [ ] The keybindings file names no `slice-view` action, and
+- [x] The keybindings file names no `slice-view` action, and
       `claude-sidebar slice-view` is not a command
-- [ ] Picking a remote-1 session from it shows that session in the right
+- [x] Picking a remote-1 session from it shows that session in the right
       pane through remote-1's relay
-- [ ] Picking a repo on either host starts a session there, grouped under
+- [x] Picking a repo on either host starts a session there, grouped under
       that repo in the sidebar
-- [ ] Typing a directory that does not exist, on remote-1 and on the Mac,
+- [x] Typing a directory that does not exist, on remote-1 and on the Mac,
       makes it and starts a session in it, listed in the sidebar
-- [ ] Typing `! pwd` with the cursor on a repo, on the Mac and on remote-1,
+- [x] Typing `! pwd` with the cursor on a repo, on the Mac and on remote-1,
       shows that repo's directory in the float, which closes when it exits
-- [ ] With remote-1 unreachable, the picker opens with the Mac's items and
+- [x] With remote-1 unreachable, the picker opens with the Mac's items and
       remote-1 marked unreachable within ssh's ConnectTimeout, and picking
       or typing for remote-1 opens nothing anywhere
 
