@@ -804,7 +804,6 @@ picker_items() { # $1 scratch directory
   # number on the fifo, which the end of this function reads
   mkfifo "$tmp/done"
   exec 3<>"$tmp/done"
-  i=-1
   while IFS=$'\x1f' read -r kind host relay pane id repo name; do
     if [[ $kind == H ]]; then
       i=$((i + 1))
@@ -826,12 +825,18 @@ picker_items() { # $1 scratch directory
     if [[ -e $tmp/$i.down ]]; then
       picker_unreachable "${hosts[i]}" "${relays[i]}" "${labels[i]}"
     else
-      while IFS= read -r repo; do
-        printf '%s\x1f%s\x1f\x1f\x1f%s\x1f%s  repo     %s\n' "${hosts[i]}" "${relays[i]}" "$repo" "${labels[i]}" "$repo"
-      done <"$tmp/$i"
+      picker_repo_items "${hosts[i]}" "${relays[i]}" "${labels[i]}" <"$tmp/$i"
     fi
   done
   exec 3<&-
+}
+
+# an item for each repo path read from stdin, which a host's scan listed
+picker_repo_items() { # $1 ssh host, $2 relay session, $3 heading
+  local repo
+  while IFS= read -r repo; do
+    printf '%s\x1f%s\x1f\x1f\x1f%s\x1f%s  repo     %s\n' "$1" "$2" "$repo" "$3" "$repo"
+  done
 }
 
 # the item for a host that did not answer: no directory, shown grey
