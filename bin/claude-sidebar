@@ -804,7 +804,17 @@ picker_rows() {
 # prints them
 picker_items() { # $1 scratch directory, $2 picker_rows' output
   local tmp=$1 parsed=$2 kind host relay pane id repo state name i=-1 pending=0 mark
-  local -a up=() hosts=() relays=() labels=() colours=()
+  local heads=0 names=0
+  local -a up=() hosts=() relays=() labels=() shown=()
+  # the widest heading and session name, which every item is padded to, so the
+  # kinds, names and paths each start in one column
+  while IFS=$'\x1f' read -r kind host relay pane id repo state name; do
+    if [[ $kind == H ]]; then
+      ((${#pane} <= heads)) || heads=${#pane}
+    elif ((${#name} > names)); then
+      names=${#name}
+    fi
+  done <<<"$parsed"
   # each scan files its host's repos, or a mark that it failed, and then its
   # number on the fifo, which the end of this function reads
   mkfifo "$tmp/done"
@@ -815,7 +825,7 @@ picker_items() { # $1 scratch directory, $2 picker_rows' output
       # a heading's fields come as: host, relay, label, then 1 where unreachable
       # and the colour's SGR parameters, which come in the field read as repo
       hosts[i]=$host relays[i]=$relay labels[i]=$pane up[i]=$((1 - id))
-      colours[i]=$'\e['$repo'm'
+      shown[i]=$(printf '\e[%sm%-*s\e[0m' "$repo" "$heads" "$pane")
       # the repos this host has a session in, which picker_repo_items marks
       : >"$tmp/$i.live"
       if ((up[i])); then
@@ -824,21 +834,21 @@ picker_items() { # $1 scratch directory, $2 picker_rows' output
         { repos_on "${hosts[i]}" 3>&- >"$tmp/$i" 2>/dev/null || : >"$tmp/$i.down"; echo "$i" >&3; } >/dev/null 2>&1 &
         pending=$((pending + 1))
       else
-        picker_unreachable "${hosts[i]}" "${relays[i]}" "${labels[i]}" "${colours[i]}"
+        picker_unreachable "${hosts[i]}" "${relays[i]}" "${labels[i]}" "${shown[i]}"
       fi
     elif ((up[i])); then
       mark=$(picker_session_mark "$state")
       [[ -z $repo ]] || echo "$repo" >>"$tmp/$i.live"
-      printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s  %s%s%s  session  %s  %s\n' "$host" "$relay" "$pane" "$id" "${repo:-~}" \
-        "${labels[i]}" "$mark" "${colours[i]}" "${labels[i]}" $'\e[0m' "$name" "${repo:-no repo}"
+      printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s  %s  session  %-*s  %s\n' "$host" "$relay" "$pane" "$id" "${repo:-~}" \
+        "${labels[i]}" "$mark" "${shown[i]}" "$names" "$name" "${repo:-no repo}"
     fi
   done <<<"$parsed"
   while ((pending-- > 0)); do
     read -r -u 3 i
     if [[ -e $tmp/$i.down ]]; then
-      picker_unreachable "${hosts[i]}" "${relays[i]}" "${labels[i]}" "${colours[i]}"
+      picker_unreachable "${hosts[i]}" "${relays[i]}" "${labels[i]}" "${shown[i]}"
     else
-      picker_repo_items "${hosts[i]}" "${relays[i]}" "${labels[i]}" "${colours[i]}" "$tmp/$i.live" <"$tmp/$i"
+      picker_repo_items "${hosts[i]}" "${relays[i]}" "${labels[i]}" "${shown[i]}" "$tmp/$i.live" <"$tmp/$i"
     fi
   done
   exec 3<&-
@@ -855,7 +865,7 @@ picker_session_mark() {
 
 # an item for each repo path read from stdin, which a host's scan listed; $5 is
 # the file of the repos the host has a session in
-picker_repo_items() { # $1 ssh host, $2 relay session, $3 heading, $4 colour, $5 repos with a session
+picker_repo_items() { # $1 ssh host, $2 relay session, $3 heading, $4 heading as shown, $5 repos with a session
   local repo mark
   while IFS= read -r repo; do
     if grep -qxF -- "$repo" "$5"; then
@@ -863,13 +873,13 @@ picker_repo_items() { # $1 ssh host, $2 relay session, $3 heading, $4 colour, $5
     else
       mark=$'\e[2m\e[0m'
     fi
-    printf '%s\x1f%s\x1f\x1f\x1f%s\x1f%s\x1f%s  %s%s\e[0m  repo     %s\n' "$1" "$2" "$repo" "$3" "$mark" "$4" "$3" "$repo"
+    printf '%s\x1f%s\x1f\x1f\x1f%s\x1f%s\x1f%s  %s  repo     %s\n' "$1" "$2" "$repo" "$3" "$mark" "$4" "$repo"
   done
 }
 
 # the item for a host that did not answer: no directory, shown grey
-picker_unreachable() { # $1 ssh host, $2 relay session, $3 heading, $4 its colour
-  printf '%s\x1f%s\x1f\x1f\x1f\x1f%s\x1f\e[2m󰅖  %s%s\e[0m\e[2m  unreachable\e[0m\n' "$1" "$2" "$3" "$4" "$3"
+picker_unreachable() { # $1 ssh host, $2 relay session, $3 heading, $4 heading as shown
+  printf '%s\x1f%s\x1f\x1f\x1f\x1f%s\x1f\e[2m󰅖  %s\e[2m  unreachable\e[0m\n' "$1" "$2" "$3" "$4"
 }
 
 # the picker: M-Space's float, as `picker` in --help says. fzf starts at once

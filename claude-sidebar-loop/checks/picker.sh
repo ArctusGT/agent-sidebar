@@ -173,7 +173,7 @@ spinning() { float_text | grep -E '[0-9]+/[0-9]+ ' | head -1 | grep -qE '^ *[xâ”
 # holds $1, found on the float; fails loudly where no line does
 cursor_to() {
   local at downs
-  at=$(float_text | grep -E '(local|remote-1)  (session|repo|unreachable)' | grep -nF -- "$1" | head -1 | cut -d: -f1)
+  at=$(float_text | grep -E '(local|remote-1) +(session|repo|unreachable)' | grep -nF -- "$1" | head -1 | cut -d: -f1)
   [[ -n $at ]] || { echo "FAIL  no item line holds '$1'"; fail=1; return 1; }
   for ((downs = 1; downs < at; downs++)); do key Down; done
 }
@@ -216,12 +216,15 @@ check "claude-sidebar slice-view is refused with the usage, status 2" not_a_comm
 
 # --- the listing, from the right pane and from the sidebar
 open
-check "right pane: this host's repo is listed, marked local" shows 'local  repo     ~/Play/alpha'
-check "right pane: this host's home is listed" shows 'local  repo     ~'
-check "right pane: this host's session is listed" shows 'local  session  aaaaaaaa'
+check "right pane: this host's repo is listed, marked local" shows 'local   repo     ~/Play/alpha'
+check "right pane: this host's home is listed" shows 'local   repo     ~'
+check "right pane: this host's session is listed" shows 'local   session  aaaaaaaa'
 check "right pane: remote-1's repo is listed, marked remote-1" shows 'remote-1  repo     ~/work/gamma'
 check "right pane: remote-1's session is listed" shows 'remote-1  session  bbbbbbbb'
 check "hotkeyed repos: a repo's session is listed once, under its host" is "$(float_text | grep -c 'session  aaaaaaaa')" 1
+# the column of $2 on the float's line holding $1
+column_of() { float_text | grep -F -- "$1" | head -1 | awk -v s="$2" '{ print index($0, s) }'; }
+check "the kinds start in one column, whatever the heading" is "$(column_of 'bbbbbbbb' session)" "$(column_of 'repo     ~/Play/alpha' repo)"
 check "hotkeyed repos: a placeholder is no host, no item" not shows 'ghost'
 # an item's line as the terminal draws it, with its colours: the one holding $1.
 # The terminal here is not UTF-8, so a mark reads as `_`; only its colour is seen
@@ -282,7 +285,7 @@ w select-window -t "$here_pane"
 sessions_before=$(w list-panes -a -F x | wc -l)
 alpha_before=$(group_size '' '~/Play/alpha')
 open
-typed 'local  repo     ~/Play/alpha'
+typed 'local   repo     ~/Play/alpha'
 key Enter
 wait_for "a new session on this host" 8 more_panes w "$sessions_before"
 wait_for "the new session listed under its repo" 8 group_is '' '~/Play/alpha' $((alpha_before + 1))
@@ -340,16 +343,16 @@ for_item() { # $1 the item's line, $2 where pwd must say
   wait_for "pwd's answer in the float" 5 shows "$2" || { close_picker; return 1; }
   wait_for "the float to close when the command exits" 6 float_gone
 }
-check "! pwd on this host's repo shows its directory" for_item 'local  repo     ~/Play/alpha' "$run/home/Play/alpha"
+check "! pwd on this host's repo shows its directory" for_item 'local   repo     ~/Play/alpha' "$run/home/Play/alpha"
 check "! pwd on remote-1's repo shows its directory" for_item 'remote-1  repo     ~/work/gamma' "$run/host/work/gamma"
-check "! pwd on a session in no repo shows the home directory" for_item 'local  session  dddddddd' "$run/home"
+check "! pwd on a session in no repo shows the home directory" for_item 'local   session  dddddddd' "$run/home"
 
 # --- remote-1 answers slowly: this host's items are there at once, remote-1's repos
 # follow, and Esc while its scan is out closes the float without waiting for it
 refresh_rows
 touch "$run/mgmt-slow"
 press
-wait_for "this host's repos" 8 shows 'local  repo     ~/Play/alpha'
+wait_for "this host's repos" 8 shows 'local   repo     ~/Play/alpha'
 check "remote-1 slow: its repos are not listed yet" not shows 'remote-1  repo'
 check "remote-1 slow: the spinner is on" spinning
 wait_for "remote-1's repos" 8 shows 'remote-1  repo     ~/work/gamma'
@@ -363,7 +366,7 @@ mkdir "$run/aside"
 mv "$run/host/state/claude-sessions/"*.json "$run/aside"
 refresh_rows
 press
-wait_for "this host's repos" 8 shows 'local  repo     ~/Play/alpha'
+wait_for "this host's repos" 8 shows 'local   repo     ~/Play/alpha'
 check "remote-1 slow: its scan is still out as the directory is typed" spinning
 check "remote-1 slow: no item of remote-1 is listed to find the host by" not shows_re 'remote-1  (session|repo)'
 typed 'remote-1:~/work/pending'
@@ -374,7 +377,7 @@ wait_for "the session listed in it" 10 group_is remote-1 '~/work/pending' 1
 mv "$run/aside/"*.json "$run/host/state/claude-sessions"
 refresh_rows
 press
-wait_for "this host's repos" 8 shows 'local  repo     ~/Play/alpha'
+wait_for "this host's repos" 8 shows 'local   repo     ~/Play/alpha'
 t0=$EPOCHREALTIME
 key Escape
 wait_for "the picker to close" 3 not picker_up
@@ -392,7 +395,7 @@ refresh_rows
 touch "$run/mgmt-down"
 t0=$EPOCHREALTIME
 press
-wait_for "this host's repos" 8 shows 'local  repo     ~/Play/alpha'
+wait_for "this host's repos" 8 shows 'local   repo     ~/Play/alpha'
 elapsed=$(( (${EPOCHREALTIME/./} - ${t0/./}) / 1000 ))
 echo "    picker with remote-1 gone quiet listed this host's repos in $elapsed ms"
 check "remote-1 gone quiet: this host's repos are listed within half a second" test "$elapsed" -lt 500
@@ -425,7 +428,7 @@ wait_for "remote-1 marked" 8 shows 'remote-1  unreachable'
 elapsed=$(( (${EPOCHREALTIME/./} - ${t0/./}) / 1000 ))
 echo "    picker with remote-1 marked down opened in $elapsed ms"
 check "remote-1 down: the picker opens at once" test "$elapsed" -lt 2000
-check "remote-1 down: this host's items are listed" shows 'local  repo     ~/Play/alpha'
+check "remote-1 down: this host's items are listed" shows 'local   repo     ~/Play/alpha'
 check "remote-1 down: remote-1 is marked unreachable in the picker" shows 'remote-1  unreachable'
 before=$(panes)
 typed 'remote-1  unreachable'
