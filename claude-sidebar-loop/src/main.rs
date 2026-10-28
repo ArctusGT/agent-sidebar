@@ -2,6 +2,7 @@
 
 mod frames;
 mod gather;
+mod item;
 mod json;
 mod pins;
 mod screen;
@@ -12,6 +13,7 @@ mod term;
 
 use frames::{FRAME_COUNT, View};
 use gather::Host;
+use item::{Frame, Item};
 use screen::{GUTTER, Screen};
 use serve::{Gather, Serve, Sidebar};
 use std::fs::{self, OpenOptions};
@@ -26,13 +28,14 @@ use std::time::{Duration, Instant, SystemTime};
 const USAGE: &str = "\
 claude-sidebar-loop CACHE: gather the sidebar's sessions every second, or
 at once on a line through the fifo CACHE/kick, render each gather's frames
-into CACHE/rows.0 on, a file a frame, and draw them on the terminal it
-runs in, the sidebar's pane, 8 frames a second while a Clawd moves. It owns
-that terminal: Up, Down, k, j and the wheel move the cursor, Enter or a click
+into CACHE/rows.0 on, a file a frame, and draw them on the terminal it runs
+in, the sidebar's pane, 8 frames a second while a Clawd moves. A line
+`pos N` through the fifo puts the cursor on item N, from 1. The loop owns
+the terminal: Up, Down, k, j and the wheel move the cursor, Enter or a click
 runs `claude-sidebar jump` for the entry (CLAUDE_SIDEBAR_SELF, the script's
-path), Esc focuses the frame's right pane, and other keys do nothing. Once it
-has written the first gather's rows it makes CACHE/ready. claude-sidebar starts it; it runs
-until killed or its terminal closes.
+path), Esc focuses the frame's right pane, and other keys do nothing. Once
+it has written the first gather's rows it makes CACHE/ready.
+claude-sidebar starts it; it runs until killed or its terminal closes.
 claude-sidebar-loop rows: gather once and print the list, as it is drawn.
 claude-sidebar-loop sessions: print this host's sessions, as claude-sessions
 does.
@@ -49,9 +52,6 @@ by it, from ${XDG_STATE_HOME:-~/.local/state}/claude-sidebar/pins, which
 
 /// 8 frames a second
 const TICK: Duration = Duration::from_millis(125);
-
-/// how often `resizing` looks at the terminal's size
-const RESIZE_EVERY: Duration = Duration::from_millis(200);
 
 /// how long `gathering` waits for a kick after a gather before the next
 const GATHER_EVERY: Duration = Duration::from_secs(1);
@@ -74,7 +74,7 @@ fn main() {
         }
         "rows" => {
             let rows = render(&gather::gather(), 1, warn_level());
-            if let Err(err) = io::stdout().write_all(&rows[0]) {
+            if let Err(err) = io::stdout().write_all(&rows[0].bytes) {
                 eprintln!("claude-sidebar-loop: {err}");
                 std::process::exit(1);
             }
@@ -91,7 +91,8 @@ fn main() {
 /// takes the terminal and runs the loop on it until the terminal closes:
 /// gathering, input, resizing and the pane
 fn run(cache: Cache, warn: f64) {
-    let kicks = match kicks(&cache.dir) {
+    let (send, events) = mpsc::channel();
+    let kicks = match kicks(&cache.dir, send.clone()) {
         Ok(kicks) => kicks,
         Err(err) => {
             eprintln!("claude-sidebar-loop: {}/kick: {err}", cache.dir.display());
@@ -105,41 +106,23 @@ fn run(cache: Cache, warn: f64) {
             std::process::exit(1);
         }
     };
-    let (send, events) = mpsc::channel();
     let gathering_cache = cache.clone();
     let gathering_send = send.clone();
     thread::spawn(move || gathering(&gathering_cache, warn, &kicks, &gathering_send));
-    let inputs_send = send.clone();
     thread::spawn(move || {
         term::read_inputs(|input| {
-            let _ = inputs_send.send(Event::Input(input));
+            let _ = send.send(Event::Input(input));
         });
-        let _ = inputs_send.send(Event::Closed);
+        let _ = send.send(Event::Closed);
     });
-    thread::spawn(move || resizing(&send));
     let dir = cache.dir.clone();
     serve(Serve::new(Pane::new(cache)), &events, &dir);
     drop(terminal);
 }
 
-/// sends a `Resize` whenever the terminal's size changes, as it is looked at
-fn resizing(send: &Sender<Event>) {
-    let mut last = term::size();
-    loop {
-        thread::sleep(RESIZE_EVERY);
-        let now = term::size();
-        if now != last {
-            last = now;
-            if send.send(Event::Resize).is_err() {
-                return;
-            }
-        }
-    }
-}
-
 /// the first `count` frames of a gather's `hosts`, for this terminal, now,
 /// a context line red at `warn` percent
-fn render(hosts: &[Host], count: usize, warn: f64) -> Vec<Vec<u8>> {
+fn render(hosts: &[Host], count: usize, warn: f64) -> Vec<Frame> {
     let view = View {
         width: line_width(),
         warn,
@@ -150,7 +133,7 @@ fn render(hosts: &[Host], count: usize, warn: f64) -> Vec<Vec<u8>> {
     };
     frames::render(hosts, &view, count)
         .into_iter()
-        .map(String::into_bytes)
+        .map(|rows| Frame::new(rows.into_bytes()))
         .collect()
 }
 
@@ -192,7 +175,7 @@ fn serve(mut serve: Serve<Pane>, events: &Receiver<Event>, dir: &Path) {
             }
             Some(Event::Tick) => serve.tick(),
             Some(Event::Input(input)) => serve.sidebar().input(input),
-            Some(Event::Resize) => serve.sidebar().resize(),
+            Some(Event::Cursor(position)) => serve.sidebar().move_cursor(position),
             Some(Event::Closed) | None => return,
         }
     }
@@ -201,7 +184,8 @@ fn serve(mut serve: Serve<Pane>, events: &Receiver<Event>, dir: &Path) {
 enum Event {
     Gather(Gather),
     Input(Input),
-    Resize,
+    /// `claude-sidebar` puts the cursor on item `.0`, from 1
+    Cursor(usize),
     /// the terminal has ended
     Closed,
     /// made by `next_event`, never sent
@@ -242,11 +226,12 @@ fn next_event(
     Some(Event::Tick)
 }
 
-/// the kicks `claude-sidebar kick` sends, a line each, through the fifo
-/// `kick` in the cache `dir`, as they come. Opened read and write, so the
-/// fifo always has a writer and a read waits for a line rather than seeing
-/// end of file
-fn kicks(dir: &Path) -> io::Result<Receiver<()>> {
+/// the lines `claude-sidebar` sends through the fifo `kick` in the cache
+/// `dir`, as they come: a line `pos N` is sent on `events` as the cursor's
+/// move to item N, and any other line is a kick, which the receiver returned
+/// has. Opened read and write, so the fifo always has a writer and a read
+/// waits for a line rather than seeing end of file
+fn kicks(dir: &Path, events: Sender<Event>) -> io::Result<Receiver<()>> {
     let file = OpenOptions::new()
         .read(true)
         .write(true)
@@ -254,7 +239,15 @@ fn kicks(dir: &Path) -> io::Result<Receiver<()>> {
     let (send, receive) = mpsc::channel();
     thread::spawn(move || {
         for line in BufReader::new(file).lines() {
-            if line.is_err() || send.send(()).is_err() {
+            let Ok(line) = line else {
+                return;
+            };
+            let position = line.strip_prefix("pos ").and_then(|n| n.trim().parse().ok());
+            let sent = match position {
+                Some(position) => events.send(Event::Cursor(position)).is_ok(),
+                None => send.send(()).is_ok(),
+            };
+            if !sent {
                 return;
             }
         }
@@ -297,11 +290,11 @@ fn drained(kicks: &Receiver<()>) -> bool {
 
 /// each of `frames` to its `rows.N` in `dir`, replaced whole, as
 /// `claude-sidebar`'s `step`, `shown` and `pick` read them
-fn write_rows(dir: &Path, frames: &[Vec<u8>]) -> Result<(), String> {
-    for (k, rows) in frames.iter().enumerate() {
+fn write_rows(dir: &Path, frames: &[Frame]) -> Result<(), String> {
+    for (k, frame) in frames.iter().enumerate() {
         let path = rows_path(dir, k);
         let new = dir.join(format!("rows.{k}.new"));
-        fs::write(&new, rows)
+        fs::write(&new, &frame.bytes)
             .and_then(|_| fs::rename(&new, &path))
             .map_err(|err| format!("{}: {err}", path.display()))?;
     }
@@ -367,7 +360,12 @@ impl Pane {
         }
     }
 
+    /// draws the screen at the pane's height now, so it follows a resize at
+    /// the next draw
     fn draw(&mut self) {
+        if let Some((rows, _)) = term::size() {
+            self.screen.rows = rows;
+        }
         let bytes = self.screen.draw();
         if bytes == self.drawn {
             return;
@@ -377,14 +375,6 @@ impl Pane {
             eprintln!("claude-sidebar-loop: drawing: {err}");
         }
         self.drawn = bytes;
-    }
-
-    fn resize(&mut self) {
-        if let Some((rows, _)) = term::size() {
-            self.screen.rows = rows;
-            self.drawn.clear();
-            self.draw();
-        }
     }
 
     fn input(&mut self, input: Input) {
@@ -443,8 +433,8 @@ impl Sidebar for Pane {
         self.cache.moving()
     }
 
-    fn show(&mut self, rows: &[u8]) {
-        self.screen.set_rows(rows);
+    fn show(&mut self, items: &[Item]) {
+        self.screen.set_items(items);
         self.draw();
     }
 
@@ -515,9 +505,24 @@ mod tests {
         write_rows(dir.path(), &frames).unwrap();
         assert_eq!(frames.len(), FRAME_COUNT);
         for (k, rows) in frames.iter().enumerate() {
-            assert_eq!(&fs::read(rows_path(dir.path(), k)).unwrap(), rows);
+            assert_eq!(&fs::read(rows_path(dir.path(), k)).unwrap(), &rows.bytes);
         }
-        assert!(String::from_utf8_lossy(&frames[0]).contains("local"));
+        assert!(String::from_utf8_lossy(&frames[0].bytes).contains("local"));
+    }
+
+    #[test]
+    fn a_pos_line_through_the_fifo_moves_the_cursor_and_is_no_kick() {
+        let dir = tempdir::Dir::new();
+        let fifo = dir.path().join("kick");
+        let status = Command::new("mkfifo").arg(&fifo).status().unwrap();
+        assert!(status.success());
+        let (send, events) = mpsc::channel();
+        let kicks = kicks(dir.path(), send).unwrap();
+        fs::write(&fifo, "\npos 3\npos x\n").unwrap();
+        assert!(matches!(events.recv().unwrap(), Event::Cursor(3)));
+        assert!(kicks.recv().is_ok());
+        assert!(kicks.recv().is_ok());
+        assert!(kicks.try_recv().is_err());
     }
 
     #[test]

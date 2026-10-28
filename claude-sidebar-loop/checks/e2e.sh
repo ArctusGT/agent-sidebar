@@ -205,9 +205,12 @@ check "still no tagged file" test ! -e "$cache/tagged"
 
 # the sidebar's own keys, with fake's %71 on show and the cursor on its item, 3
 check "the sidebar has no terminal cursor" test "$(f display -p -t "$side" '#{cursor_flag}')" = 0
-first_item=$(perl -0ne 'chomp; @f = split /\t/, $_, 8; ($l) = split /\n/, $f[7]; $l =~ s/\e\[[0-9;]*m//g; $l =~ s/^\s+|\s+$//g; print $l; exit' "$cache/rows.0")
-first_line=$(screen | head -1 | sed 's/^[> ]*//; s/ *$//')
-check "and no query line: its first line is the first item's" test "$first_line" = "$first_item"
+has_word() { [[ -n $2 && $1 == *"$2"* ]]; }
+# the last word of the first item's second line, which does not move with the
+# Clawd's frame, is on the screen's second line: the first item starts at the top
+second_word=$(perl -0ne 'chomp; @f = split /\t/, $_, 8; $l = (split /\n/, $f[7])[1]; $l =~ s/\e\[[0-9;]*m//g; print $1 if $l =~ /(\S+)\s*$/; exit' "$cache/rows.0")
+second_line=$(screen | sed -n 2p)
+check "and no query line: the first item starts at the top" has_word "$second_line" "$second_word"
 client_on() { [[ $(client | cut -d' ' -f1) == "$1" ]]; }
 client_in() { [[ $(client | cut -d' ' -f2) == "$1" ]]; }
 main_active() { [[ $(f display -p -t "$main" '#{pane_active}') == 1 ]]; }
@@ -261,8 +264,8 @@ sleep 0.5
 check "pick 1 with no sidebar moves the client to pane a" test "$(client | cut -d' ' -f1)" = "$pane_a"
 
 # a jump during a slow gather: the gather began with pane a on show and
-# ends after the jump to pane b; the gather that saw a on show does not take
-# the cursor back to a's item, and the next one, which sees b, moves it to b's
+# ends after the jump to pane b; `pick` puts the cursor on b's item at once,
+# and the gather that saw a on show does not take it back
 hosts fake slow
 m=$(mtime); wait_for "a gather" 8 rewritten  # a gather done
 sleep 1.5                                                     # the next one under way, held by slow
@@ -270,14 +273,16 @@ w switch-client -t "$pane_a"; w select-pane -t "$pane_a"
 cmd kick
 sleep 3                                                       # rows show pane a, cursor on 1
 before=$(cursor)
+check "the cursor was on a's item, 1, before the jump" test "$before" = 1
 m=$(mtime); wait_for "a gather" 8 rewritten
 sleep 2                                                       # mid-gather again
 cmd pick 2
+sleep 0.3
 positions=""
-for _ in $(seq 50); do positions+="$(cursor) "; sleep 0.1; done
+for _ in $(seq 40); do positions+="$(cursor) "; sleep 0.1; done
 echo "      cursor before $before, then every 100 ms: $positions"
-check "a jump during a gather leaves the cursor on a's until a gather sees b, then on b's" \
-  test "$(tr ' ' '\n' <<<"$positions" | grep . | uniq | tr '\n' ' ')" = "1 2 "
+check "a jump during a gather puts the cursor on its entry at once, and it stays" \
+  test -z "$(tr ' ' '\n' <<<"$positions" | grep -vx 2 | grep .)"
 
 # an unreachable host: shown within one ConnectTimeout (3 s) of its first
 # gather, while the other hosts and this one keep updating

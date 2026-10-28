@@ -31,8 +31,9 @@ const LEFT_PRESS: usize = 0;
 
 /// the inputs in `bytes`, one read of the terminal: keys, and mouse reports
 /// as SGR gives them, `CSI < button ; column ; row M`. Other letters, and any
-/// other byte, are dropped. A lone escape is Esc; a sequence this does not
-/// know is skipped whole, and one cut short by the end of the read ends the
+/// other byte, are dropped. An escape ending the read is Esc, and one with
+/// a byte after it is Alt and that key, which does nothing; a sequence this
+/// does not know is skipped whole, and one cut short by the end of the read ends the
 /// parse
 pub fn parse(bytes: &[u8]) -> Vec<Input> {
     let mut inputs = Vec::new();
@@ -51,10 +52,7 @@ pub fn parse(bytes: &[u8]) -> Vec<Input> {
                 inputs.extend(csi(&bytes[i + 2..end], bytes[end]));
                 i = end;
             }
-            ESC if bytes[i + 1] == b'O' => {
-                inputs.extend(csi(&[], bytes.get(i + 2).copied().unwrap_or(0)));
-                i += 2;
-            }
+            // Alt and a key, as a terminal sends them: dropped with its key
             ESC => i += 1,
             _ => {}
         }
@@ -64,7 +62,7 @@ pub fn parse(bytes: &[u8]) -> Vec<Input> {
 }
 
 /// the input of a control sequence with parameter bytes `params` and final
-/// byte `last`; the `ESC O` form of an arrow has none
+/// byte `last`
 fn csi(params: &[u8], last: u8) -> Option<Input> {
     match (params, last) {
         ([], b'A') => Some(Input::Up),
@@ -185,8 +183,13 @@ mod tests {
     #[test]
     fn keys_move_the_cursor_and_enter_and_escape_are_themselves() {
         assert_eq!(parse(b"\x1b[A\x1b[Bkj\r"), [Up, Down, Up, Down, Enter]);
-        assert_eq!(parse(b"\x1bOA\x1bOB"), [Up, Down]);
         assert_eq!(parse(b"\x1b"), [Esc]);
+    }
+
+    #[test]
+    fn alt_and_a_key_is_not_esc_and_the_key() {
+        assert!(parse(b"\x1bn\x1bj").is_empty());
+        assert_eq!(parse(b"\x1bn\x1b"), [Esc]);
     }
 
     #[test]

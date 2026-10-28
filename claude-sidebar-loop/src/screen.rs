@@ -2,10 +2,10 @@
 //! host heading or session, and the cursor among them. Pure state and the
 //! bytes that draw it; `term` is what writes them to a terminal.
 //!
-//! An item is as `frames` renders it: tab fields (ssh host, pane, relay
-//! session, session id, ...), the last of which holds the display lines. An
-//! item stays whole on screen, from its first line, which carries the
-//! cursor's pointer, to its last.
+//! An item (`item`) stays whole on screen, from its first line, which
+//! carries the cursor's pointer, to its last.
+
+use crate::item::{Item, Target};
 
 /// SGR for the cursor's item: a background on every line of it, held across
 /// the resets the item's own colours end with
@@ -14,38 +14,6 @@ const CURSOR_BACKGROUND: &str = "\x1b[48;5;236m";
 /// the columns before an item's lines, where the pointer goes. `frames`
 /// renders lines this much narrower than the pane
 pub const GUTTER: usize = 2;
-
-/// the fields `jump` takes of an item: ssh host, pane, relay session, session id
-pub type Target = [String; 4];
-
-/// the tab field (from 0) holding an item's display lines, the last one
-const LINES_FIELD: usize = 7;
-
-struct Item {
-    target: Target,
-    lines: Vec<String>,
-}
-
-impl Item {
-    /// the item of one NUL-terminated record: a record short of its display
-    /// lines is one with a single empty line
-    fn parse(record: &[u8]) -> Item {
-        let text = String::from_utf8_lossy(record);
-        let parts: Vec<&str> = text.splitn(LINES_FIELD + 1, '\t').collect();
-        let field = |n: usize| parts.get(n).unwrap_or(&"").to_string();
-        let lines = parts
-            .get(LINES_FIELD)
-            .map_or_else(|| vec![String::new()], |lines| lines.split('\n').map(String::from).collect());
-        Item {
-            target: [field(0), field(1), field(2), field(3)],
-            lines,
-        }
-    }
-
-    fn height(&self) -> usize {
-        self.lines.len().max(1)
-    }
-}
 
 pub struct Screen {
     items: Vec<Item>,
@@ -67,14 +35,9 @@ impl Screen {
         }
     }
 
-    /// shows `records`, NUL-terminated items; the cursor stays on its place in
-    /// the list, kept within it
-    pub fn set_rows(&mut self, records: &[u8]) {
-        self.items = records
-            .split(|&b| b == 0)
-            .filter(|record| !record.is_empty())
-            .map(Item::parse)
-            .collect();
+    /// shows `items`; the cursor stays on its place in the list, kept within it
+    pub fn set_items(&mut self, items: &[Item]) {
+        self.items = items.to_vec();
         self.cursor = self.cursor.min(self.items.len().saturating_sub(1));
     }
 
@@ -180,8 +143,13 @@ fn held_background(line: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::item::Frame;
 
-    /// an item of `n` lines: host `h{k}`, no pane, no relay, id `id{k}`
+    fn parse(rows: &str) -> Vec<Item> {
+        Frame::new(rows.as_bytes().to_vec()).items
+    }
+
+    /// the record of an item of `lines` lines: host `h{k}`, no pane, no relay, id `id{k}`
     fn item(k: usize, lines: usize) -> String {
         let text = (0..lines)
             .map(|l| format!("item {k} line {l}"))
@@ -192,7 +160,7 @@ mod tests {
 
     fn screen(items: &[usize], rows: usize) -> Screen {
         let mut screen = Screen::new(rows);
-        screen.set_rows(items.iter().enumerate().map(|(k, &n)| item(k, n)).collect::<String>().as_bytes());
+        screen.set_items(&parse(&items.iter().enumerate().map(|(k, &n)| item(k, n)).collect::<String>()));
         screen
     }
 
@@ -232,7 +200,7 @@ mod tests {
     fn new_rows_keep_the_cursor_in_the_list() {
         let mut screen = screen(&[1, 1, 1], 10);
         screen.set_cursor(3);
-        screen.set_rows(item(0, 1).as_bytes());
+        screen.set_items(&parse(&item(0, 1)));
         assert_eq!(screen.cursor, 0);
     }
 

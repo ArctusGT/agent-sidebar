@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Check the keybindings file: with none, the frame's root bindings are
-# today's, and the table names no sidebar action and no alt-n, alt-o or
-# alt-p; a file moving the entry jumps leaves M-1..M-9 unbound and binds the
-# new keys; a file naming the sidebar's old actions logs them, and a bad line
-# is logged by its number and the rest applies; a reload of the frame's config
+# Check the keybindings file: with none, the frame's root bindings are the
+# table's defaults, and the table names no sidebar action and no alt-n, alt-o
+# or alt-p; a file moving the entry jumps leaves M-1..M-9 unbound and binds
+# the new keys; a file naming an action the table lacks logs it, and a bad
+# line is logged by its number and the rest applies; a reload of the frame's config
 # follows the file; a running sidebar survives a bad line.
 #   keys.sh       (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # A throwaway tmux server, -L chkkeys, loads the repo's tmux/tmux-frame.conf
@@ -176,7 +176,7 @@ rm -f "$keys_file"
 reload
 check "reload with the file gone: today's keys again" is "$(bound_but_pin_shown)" "$today"
 
-# the sidebar's old actions are unknown to the frame's apply, and logged
+# an action the table lacks is unknown to the frame's apply, and logged
 start_frame "new-session M-x
 pick-repo M-y
 jump enter"

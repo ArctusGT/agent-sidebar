@@ -548,16 +548,20 @@ claim() {
   done
 }
 
-# wake a running sidebar's gathering through the fifo $cache/kick, opened
+# send line $1 to a running sidebar's loop through the fifo $cache/kick, opened
 # read and write, so a sidebar gone and its fifo left behind cannot hang a
-# tmux hook on the open
-kick() {
+# tmux hook on the open. An empty line wakes its gathering; `pos N` puts its
+# cursor on item N, from 1
+tell_loop() { # $1 line
   local fd
   [[ -p $cache/kick ]] || return 0
   exec {fd}<>"$cache/kick"
-  echo >&"$fd"
+  echo "$1" >&"$fd"
   exec {fd}>&-
 }
+
+# wake a running sidebar's gathering
+kick() { tell_loop ""; }
 
 # the usual tmux's Cmd+Left/Up/Down bindings call this at a window's edge, and
 # always in an ssh-tmux window, whose edges are the host's
@@ -717,18 +721,21 @@ set_hotkey() { # $1 number, $2 ssh host, $3 repo
 }
 
 pick() { # $1 entry number, as the rows number the entries
-  local host pane relay id repo
+  local host pane relay id repo place
   # the running sidebar's list, so N is the number on screen; with none
   # running, a gather of its own
   local rows=$cache/rows.0 once=
   [[ -f $rows ]] || { once=$(mktemp) && rows=$once && claude-sidebar-loop rows >"$rows"; }
   # the host, pane, relay, session id and repo (fields 1 to 4 and 7) of the
-  # item whose entry number (field 5) is N; joined by \x1f, as read would run
-  # empty tab fields together
-  IFS=$'\x1f' read -r host pane relay id repo < <(perl -0ne 'BEGIN { $n = shift }
+  # item whose entry number (field 5) is N, and its place in the list, from 1;
+  # joined by \x1f, as read would run empty tab fields together
+  IFS=$'\x1f' read -r host pane relay id repo place < <(perl -0ne 'BEGIN { $n = shift }
     chomp; @f = split /\t/, $_, -1;
-    if ($f[4] ne "" && $f[4] eq $n) { print join("\x1f", @f[0 .. 3, 6]), "\n"; exit }' "$1" "$rows")
-  [[ -z $once ]] || rm -f "$once"
+    if ($f[4] ne "" && $f[4] eq $n) { print join("\x1f", @f[0 .. 3, 6], $.), "\n"; exit }' "$1" "$rows")
+  if [[ -n $once ]]; then
+    rm -f "$once"
+    place=
+  fi
   if [[ -n $pane || -n $id ]]; then
     jump "$host" "$pane" "$relay" "$id"
   elif [[ -n $host && -z $relay ]]; then
@@ -742,6 +749,8 @@ pick() { # $1 entry number, as the rows number the entries
   else
     return 0
   fi
+  # the cursor to the entry now, not at the gather that sees it on show
+  [[ -z $place ]] || tell_loop "pos $place"
 }
 
 # the sidebar's rows, as the picker reads them: a line per host, `H` then its

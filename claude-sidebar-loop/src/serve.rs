@@ -7,14 +7,16 @@
 //! right pane's session did, or that session's place in the list, so it is
 //! not taken from an entry being browsed to.
 
+use crate::item::{Frame, Item};
+
 /// The sidebar's cache, as `Serve` reads it, and its pane.
 pub trait Sidebar {
     /// the value `jumped` holds, which each jump in the frame replaces
     fn jumped(&self) -> String;
     /// whether a jump is moving the right pane's client now
     fn moving(&self) -> bool;
-    /// shows `rows`, the items of one frame, with the cursor where it was
-    fn show(&mut self, rows: &[u8]);
+    /// shows `items`, those of one frame, with the cursor where it was
+    fn show(&mut self, items: &[Item]);
     /// moves the cursor to item `position`, from 1
     fn move_cursor(&mut self, position: usize);
 }
@@ -26,8 +28,8 @@ pub struct Gather {
     /// whether a kick came during it, so what it saw on show may already be
     /// gone
     pub moved: bool,
-    /// the rows of each frame: NUL-terminated items of tab fields
-    pub frames: Vec<Vec<u8>>,
+    /// the frames, each the rows as bytes and as items
+    pub frames: Vec<Frame>,
 }
 
 /// the session on show in the frame's right pane: its item's position in
@@ -35,20 +37,14 @@ pub struct Gather {
 #[derive(PartialEq)]
 struct Shown {
     position: usize,
-    id: Vec<u8>,
+    id: String,
 }
-
-/// the tab field (from 0) holding 1 on the item the frame's right pane shows
-const SHOWN_FIELD: usize = 5;
-
-/// the tab field (from 0) holding an item's session id
-const ID_FIELD: usize = 3;
 
 pub struct Serve<S> {
     sidebar: S,
     frame: usize,
     /// the latest gather's frames
-    frames: Vec<Vec<u8>>,
+    frames: Vec<Frame>,
     /// for each frame, whether it is the same as the frame before it
     /// (frame 0 as the last)
     repeats: Vec<bool>,
@@ -59,7 +55,7 @@ pub struct Serve<S> {
     /// the value `jumped` had when the latest gather began
     since: String,
     /// the rows the pane shows, less the session on show, while none moves
-    last_rows: Option<Vec<u8>>,
+    last_rows: Option<Vec<Item>>,
     /// the session on show the cursor was last moved to, and its position:
     /// a session taking the place of the one before it, as one selected
     /// from under its repo's first entry does, is a move all the same
@@ -90,7 +86,7 @@ impl<S: Sidebar> Serve<S> {
     pub fn gathered(&mut self, gather: Gather) {
         let count = gather.frames.len();
         self.repeats = (0..count)
-            .map(|k| gather.frames[k] == gather.frames[(k + count - 1) % count])
+            .map(|k| gather.frames[k].items == gather.frames[(k + count - 1) % count].items)
             .collect();
         self.frames = gather.frames;
         self.since = gather.since;
@@ -100,7 +96,7 @@ impl<S: Sidebar> Serve<S> {
         // rows changed other than in the session on show
         self.pane_has_rows = !self.animating();
         let target = self.follow_target();
-        let rows = without_shown(&self.frames[self.frame]);
+        let rows = without_shown(&self.frames[self.frame].items);
         let reload = self.pane_has_rows && self.last_rows.as_ref() != Some(&rows);
         self.update(reload.then_some(self.frame), target);
         if reload {
@@ -130,7 +126,7 @@ impl<S: Sidebar> Serve<S> {
             return None;
         }
         self.follow_pending = false;
-        let shown = shown(&self.frames[0])?;
+        let shown = shown(&self.frames[0].items)?;
         (Some(&shown) != self.last_shown.as_ref()
             && self.sidebar.jumped() == self.since
             && !self.sidebar.moving())
@@ -141,7 +137,7 @@ impl<S: Sidebar> Serve<S> {
     /// if any, after the rows when both
     fn update(&mut self, reload_frame: Option<usize>, target: Option<Shown>) {
         if let Some(frame) = reload_frame {
-            self.sidebar.show(&self.frames[frame]);
+            self.sidebar.show(&self.frames[frame].items);
         }
         if let Some(shown) = target {
             self.sidebar.move_cursor(shown.position);
@@ -155,42 +151,25 @@ impl<S: Sidebar> Serve<S> {
     }
 }
 
-/// `rows` with the session-on-show field emptied in every item, so that a
-/// move of the session on show is not a change to the rows
-fn without_shown(rows: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(rows.len());
-    for item in rows.split_inclusive(|&b| b == 0) {
-        let mut tabs = item
-            .iter()
-            .enumerate()
-            .filter(|&(_, &b)| b == b'\t')
-            .map(|(i, _)| i);
-        match (tabs.nth(SHOWN_FIELD - 1), tabs.next()) {
-            (Some(start), Some(end)) => {
-                out.extend_from_slice(&item[..=start]);
-                out.extend_from_slice(&item[end..]);
-            }
-            _ => out.extend_from_slice(item),
-        }
-    }
-    out
+/// `items` with none marked as on show, so that a move of the session on show
+/// is not a change to the rows
+fn without_shown(items: &[Item]) -> Vec<Item> {
+    items
+        .iter()
+        .map(|item| Item {
+            shown: false,
+            ..item.clone()
+        })
+        .collect()
 }
 
-/// the session on show in `rows`, if one is
-fn shown(rows: &[u8]) -> Option<Shown> {
-    let (index, item) = rows
-        .split(|&b| b == 0)
-        .enumerate()
-        .find(|(_, item)| field(item, SHOWN_FIELD) == Some(b"1"))?;
+/// the session on show in `items`, if one is
+fn shown(items: &[Item]) -> Option<Shown> {
+    let index = items.iter().position(|item| item.shown)?;
     Some(Shown {
         position: index + 1,
-        id: field(item, ID_FIELD)?.to_vec(),
+        id: items[index].target[3].clone(),
     })
-}
-
-/// tab field `n` (from 0) of `item`
-fn field(item: &[u8], n: usize) -> Option<&[u8]> {
-    item.split(|&b| b == b'\t').nth(n)
 }
 
 #[cfg(test)]
@@ -214,12 +193,11 @@ mod tests {
         fn moving(&self) -> bool {
             self.moving
         }
-        fn show(&mut self, rows: &[u8]) {
-            let on_show = String::from_utf8_lossy(rows)
-                .split('\0')
-                .find(|item| item.split('\t').nth(SHOWN_FIELD) == Some("1"))
-                .and_then(|item| item.rsplit('\t').next())
-                .map(String::from)
+        fn show(&mut self, items: &[Item]) {
+            let on_show = items
+                .iter()
+                .find(|item| item.shown)
+                .map(|item| item.lines.join("\n"))
                 .unwrap_or_default();
             self.sent.push(format!("show {on_show}"));
         }
@@ -272,7 +250,7 @@ mod tests {
         Gather {
             since: since.into(),
             moved: false,
-            frames,
+            frames: frames.into_iter().map(Frame::new).collect(),
         }
     }
 
@@ -394,17 +372,15 @@ mod tests {
     #[test]
     fn shown_counts_items_from_one() {
         let rows = [item(1, false, "a"), item(2, false, "b"), item(3, true, "c")].concat();
-        let on_show = shown(rows.as_bytes()).unwrap();
-        assert_eq!((on_show.position, on_show.id), (3, b"id3".to_vec()));
-        assert!(shown(item(1, false, "a").as_bytes()).is_none());
+        let on_show = shown(&Frame::new(rows.into_bytes()).items).unwrap();
+        assert_eq!((on_show.position, on_show.id), (3, "id3".to_string()));
+        assert!(shown(&Frame::new(item(1, false, "a").into_bytes()).items).is_none());
     }
 
     #[test]
-    fn without_shown_empties_only_that_field() {
-        let rows = format!("{}header\0", item(1, true, "a\tb"));
-        assert_eq!(
-            without_shown(rows.as_bytes()),
-            b"\t%1\t\tid1\t1\t\t\ta\tb\0header\0"
-        );
+    fn without_shown_unmarks_only_the_session_on_show() {
+        let on_show = Frame::new(rows("x")).items;
+        let none = [item(1, false, "a"), item(2, false, "x"), item(3, false, "c")].concat();
+        assert_eq!(without_shown(&on_show), Frame::new(none.into_bytes()).items);
     }
 }

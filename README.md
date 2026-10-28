@@ -212,10 +212,9 @@ of a line a comment:
 An action the file leaves out keeps its default, so a file names only what it
 changes, and with no file every key is the default. A key moved off `M-1` is
 left unbound in the frame, so the usual tmux in the right pane receives it. A
-key is spelt as tmux spells it (`M-s`,
-`C-M-Up`), where an action with several keys takes them comma separated
-(`pin-1 M-z,M-S-z`). The sidebar's own keys (above) are fixed, and not in the
-file. `#` starts a comment wherever it
+key is spelt as tmux spells it (`M-s`, `C-M-Up`), where an action with
+several keys takes them comma separated (`pin-1 M-z,M-S-z`). The sidebar's own
+keys (above) are fixed, and not in the file. `#` starts a comment wherever it
 stands in a line, so the file cannot name a key with one, `M-#` and `M-S-#`
 among them; they are `pin-3`'s defaults, and leaving it out of the file keeps
 them.
