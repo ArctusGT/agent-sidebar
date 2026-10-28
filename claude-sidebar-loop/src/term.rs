@@ -100,10 +100,12 @@ impl Terminal {
         };
         let saved = stty(&["-g"])?;
         stty(&["raw", "-echo"])?;
+        // from here the terminal is raw, and Drop puts it back
+        let terminal = Terminal { saved };
         let mut out = io::stdout();
         out.write_all(ENTER.as_bytes())?;
         out.flush()?;
-        Ok(Terminal { saved })
+        Ok(terminal)
     }
 }
 

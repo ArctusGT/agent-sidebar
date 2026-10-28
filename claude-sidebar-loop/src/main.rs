@@ -31,8 +31,8 @@ runs in, the sidebar's pane, 8 frames a second while a Clawd moves. It owns
 that terminal: Up, Down, k, j and the wheel move the cursor, Enter or a click
 runs `claude-sidebar jump` for the entry (CLAUDE_SIDEBAR_SELF, the script's
 path), Esc focuses the frame's right pane, and other keys do nothing. Once it
-holds the terminal it makes CACHE/ready. claude-sidebar starts it; it runs
-until killed.
+has written the first gather's rows it makes CACHE/ready. claude-sidebar starts it; it runs
+until killed or its terminal closes.
 claude-sidebar-loop rows: gather once and print the list, as it is drawn.
 claude-sidebar-loop sessions: print this host's sessions, as claude-sessions
 does.
@@ -112,9 +112,6 @@ fn run(cache: Cache, warn: f64) {
         let _ = inputs_send.send(Event::Closed);
     });
     thread::spawn(move || resizing(&send));
-    if let Err(err) = fs::write(cache.dir.join("ready"), "") {
-        eprintln!("claude-sidebar-loop: {}/ready: {err}", cache.dir.display());
-    }
     let dir = cache.dir.clone();
     serve(Serve::new(Pane::new(cache)), &events, &dir);
     drop(terminal);
@@ -176,11 +173,16 @@ fn line_width() -> i64 {
 /// when the terminal closes
 fn serve(mut serve: Serve<Pane>, events: &Receiver<Event>, dir: &Path) {
     let mut next_tick = Instant::now();
+    let mut ready = false;
     loop {
         match next_event(serve.animating(), &mut next_tick, events) {
             Some(Event::Gather(gather)) => {
                 if let Err(err) = write_rows(dir, &gather.frames) {
                     eprintln!("claude-sidebar-loop: {err}");
+                }
+                // once rows.0 is there for `step` and `pick` to read
+                if !ready {
+                    ready = fs::write(dir.join("ready"), "").is_ok();
                 }
                 serve.gathered(gather)
             }
@@ -288,7 +290,7 @@ fn drained(kicks: &Receiver<()>) -> bool {
 }
 
 /// each of `frames` to its `rows.N` in `dir`, replaced whole, as
-/// `reload-sync` and `claude-sidebar`'s `step` and `position` read them
+/// `claude-sidebar`'s `step`, `shown` and `pick` read them
 fn write_rows(dir: &Path, frames: &[Vec<u8>]) -> Result<(), String> {
     for (k, rows) in frames.iter().enumerate() {
         let path = rows_path(dir, k);
@@ -351,10 +353,10 @@ struct Pane {
 
 impl Pane {
     fn new(cache: Cache) -> Pane {
-        let (rows, cols) = term::size().unwrap_or((24, 80));
+        let (rows, _) = term::size().unwrap_or((24, 80));
         Pane {
             cache,
-            screen: Screen::new(rows, cols),
+            screen: Screen::new(rows),
             drawn: Vec::new(),
         }
     }
@@ -372,9 +374,8 @@ impl Pane {
     }
 
     fn resize(&mut self) {
-        if let Some((rows, cols)) = term::size() {
+        if let Some((rows, _)) = term::size() {
             self.screen.rows = rows;
-            self.screen.cols = cols;
             self.drawn.clear();
             self.draw();
         }

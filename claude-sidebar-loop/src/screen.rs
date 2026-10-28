@@ -53,17 +53,15 @@ pub struct Screen {
     /// the first item on show, from 0
     top: usize,
     pub rows: usize,
-    pub cols: usize,
 }
 
 impl Screen {
-    pub fn new(rows: usize, cols: usize) -> Screen {
+    pub fn new(rows: usize) -> Screen {
         Screen {
             items: Vec::new(),
             cursor: 0,
             top: 0,
             rows,
-            cols,
         }
     }
 
@@ -139,11 +137,11 @@ impl Screen {
         self.fit();
         let mut out = String::new();
         let mut y = 0;
-        for (i, item) in self.items.iter().enumerate().skip(self.top) {
+        'items: for (i, item) in self.items.iter().enumerate().skip(self.top) {
             let on_cursor = i == self.cursor;
             for (k, line) in item.lines.iter().enumerate() {
                 if y == self.rows {
-                    break;
+                    break 'items;
                 }
                 y += 1;
                 out += &format!("\x1b[{y};1H");
@@ -156,7 +154,8 @@ impl Screen {
                     out += pointer;
                     out += line;
                 }
-                out += "\x1b[0m\x1b[K";
+                // the erase before the reset, so the cursor's background fills the line
+                out += if on_cursor { "\x1b[K\x1b[0m" } else { "\x1b[0m\x1b[K" };
             }
         }
         for line in y + 1..=self.rows {
@@ -190,7 +189,7 @@ mod tests {
     }
 
     fn screen(items: &[usize], rows: usize) -> Screen {
-        let mut screen = Screen::new(rows, 40);
+        let mut screen = Screen::new(rows);
         screen.set_rows(items.iter().enumerate().map(|(k, &n)| item(k, n)).collect::<String>().as_bytes());
         screen
     }
@@ -241,7 +240,7 @@ mod tests {
         screen.move_by(1);
         let drawn = text(&mut screen);
         assert!(drawn.contains(&format!("\x1b[3;1H{CURSOR_BACKGROUND}\x1b[31m>\x1b[39m item 1 line 0")));
-        assert!(drawn.contains(&format!("\x1b[4;1H{CURSOR_BACKGROUND}  item 1 line 1")));
+        assert!(drawn.contains(&format!("\x1b[4;1H{CURSOR_BACKGROUND}  item 1 line 1\x1b[K\x1b[0m")));
         assert!(drawn.contains("\x1b[1;1H  item 0 line 0\x1b[0m\x1b[K"));
         assert_eq!(drawn.matches('>').count(), 1);
     }
