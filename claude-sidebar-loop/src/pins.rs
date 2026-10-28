@@ -11,14 +11,14 @@ use std::path::PathBuf;
 /// keyboard's row runs
 const AREA_ORDER: [usize; 10] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0];
 
-/// the (ssh host, repo) holding each hotkey, by number; a number is held by
-/// one repo, the last of the file's lines naming it
+/// the (ssh host, repo) holding each hotkey, by number; a number with more
+/// than one line in the file takes the later
 #[derive(Default)]
 pub struct Pins([Option<(String, String)>; 10]);
 
 impl Pins {
-    /// the pins file's, none where there is no file; a line that is not a
-    /// number 0 to 9 and two fields is passed over
+    /// the hotkeys of the pins file, none where there is no file; a line that
+    /// is not a number 0 to 9 and two fields is passed over
     pub fn read() -> Pins {
         Pins::parse(&fs::read_to_string(path()).unwrap_or_default())
     }
@@ -31,7 +31,7 @@ impl Pins {
         pins
     }
 
-    /// every pin as (number, ssh host, repo), in the order of the hotkey area
+    /// every hotkey as (number, ssh host, repo), in the order of the hotkey area
     pub fn slots(&self) -> impl Iterator<Item = (usize, &str, &str)> {
         AREA_ORDER.into_iter().filter_map(|number| {
             let (host, repo) = self.0[number].as_ref()?;

@@ -77,21 +77,21 @@ settled() {
 # every M- or C-M- key of the root table but the mouse's. list-keys quotes a
 # key tmux would read as something else (`M-#`, `M-$`), which is taken off
 bound() { tmux_on chkkeys list-keys -T root | grep -E ' "?(C-M|M)-[^ ]+ ' | grep -v Mouse | sed -E 's/^(bind-key +-T root) "([^ ]+)"/\1 \2/'; }
-# the lines of `bound` that are not a pin's
-bound_but_pins() { bound | grep -v 'pin-shown'; }
+# the lines of `bound` that are not a hotkey's
+bound_but_pin_shown() { bound | grep -v 'pin-shown'; }
 is() { [[ $1 == "$2" ]]; }
 fzf_binds() { in_scratch "$SIDEBAR" keys fzf; }
 has() { grep -q -- "$2" <<<"$1"; }
 logged() { cat "$log" 2>/dev/null; }
 
 start_frame ""
-check "no file: the frame binds today's keys" is "$(bound_but_pins)" "$today"
+check "no file: the frame binds today's keys" is "$(bound_but_pin_shown)" "$today"
 check "no file: nothing is logged" is "$(logged)" ""
 # the table's rows, from the script itself: what each consumer binds by default
 table() { awk '/^key_actions=/ {f = 1; next} f && /^TABLE/ {exit} f && !/^key_actions/' "$SIDEBAR" | awk -F'\t' -v c="$1" '$2 == c {print $3}' | tr '\n' ' '; }
 check "no file: the frame binds each key of the table, and no other" \
   is "$(tmux_on chkkeys show -gqv @frame_keys | tr ' ' '\n' | sort | tr '\n' ' ')" "$(table frame | tr -s ', ' '\n' | sort | tr '\n' ' ')"
-# each of a pin's three names, the US shifted character among them, runs pin-shown
+# each of a hotkey's three names, the US shifted character among them, runs pin-shown
 chars=') ! @ # $ % ^ & * ('
 b=$(bound)
 for i in $(seq 0 9); do
@@ -180,7 +180,7 @@ check "reload: the old key is unbound" is "$(grep -c ' M-q ' <<<"$b")" 0
 check "reload: the default of the moved action is unbound" is "$(grep -cE ' M-1 .*pick 1' <<<"$b")" 0
 rm -f "$keys_file"
 reload
-check "reload with the file gone: today's keys again" is "$(bound_but_pins)" "$today"
+check "reload with the file gone: today's keys again" is "$(bound_but_pin_shown)" "$today"
 
 # the sidebar's fzf binds
 rm -f "$keys_file"

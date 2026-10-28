@@ -93,7 +93,7 @@ pub fn render(hosts: &[Host], view: &View, frames: usize) -> Vec<String> {
     let clawd = Clawd::new();
     let mut out = vec![String::new(); frames];
     for (number, ssh_host, repo) in view.pins.slots() {
-        // a pin on a host the hosts file no longer lists has nowhere to show
+        // a hotkey on a host the hosts file no longer lists has nowhere to show
         let Some((at, host)) = hosts
             .iter()
             .enumerate()
@@ -118,7 +118,7 @@ pub fn render(hosts: &[Host], view: &View, frames: usize) -> Vec<String> {
         for frame in &mut out {
             frame.push_str(&item);
         }
-        let unpinned: Vec<&Session> = host
+        let unhotkeyed: Vec<&Session> = host
             .sessions
             .iter()
             .filter(|s| {
@@ -127,7 +127,7 @@ pub fn render(hosts: &[Host], view: &View, frames: usize) -> Vec<String> {
                     .is_some_and(|repo| view.pins.holds(&host.ssh_host, repo))
             })
             .collect();
-        for group in unpinned.chunk_by(|a, b| a.repo == b.repo) {
+        for group in unhotkeyed.chunk_by(|a, b| a.repo == b.repo) {
             render_group(group, host, None, "", view, &clawd, &mut out);
         }
     }
@@ -871,8 +871,8 @@ impl Clawd {
 mod tests {
     use super::*;
 
-    /// a host `label` (also its ssh host, and its relay, but for the
-    /// workstation's `local`) with a session in each of `repos`
+    /// a host named `label`, whose ssh host and relay are `label` but empty
+    /// for the workstation's `local`, with a session in each of `repos`
     fn host_of(label: &str, repos: &[&str]) -> Host {
         let ssh = if label == "local" { "" } else { label };
         let sessions = repos
@@ -896,9 +896,9 @@ mod tests {
         }
     }
 
-    /// the items of `hosts`' frame 0 rendered with the pins file text
-    /// `pins`, each as its tab fields, the display lines, less their
-    /// colours, last
+    /// the items of frame 0 of `hosts`, rendered with the pins file text
+    /// `pins`, each split into its tab fields, with its display lines (field
+    /// 7) stripped of their colour codes
     fn items(hosts: &[Host], pins: &str) -> Vec<Vec<String>> {
         let view = View {
             width: 20,

@@ -615,9 +615,9 @@ from_frame() {
 # the first of panes $2 (space-separated) that is a numbered entry on ssh host
 # $1 (empty for this one), so a shell under Claude steps from its window's
 # entry; nothing past either end, or when no pane is one. The numbered entries
-# are the hotkey area, in number order, but for a hotkey with no session, which
-# a step passes over: it starts none. Down the list rather than by number, as
-# the numbers held need not run on. The panes, not the rows' entry on show,
+# are the hotkey area in number order. A step passes over a hotkey with no
+# session, and starts none. Down the list rather than by number, as the held
+# numbers need not be consecutive. The panes, not the rows' entry on show,
 # which lags any change by up to a refresh, so a held key walks the list
 step() {
   local entry
@@ -698,13 +698,13 @@ pin_shown() { # $1 hotkey
     tmux display-message "no repo on show to give a hotkey"
     return 0
   fi
-  set_pin "$1" "$host" "$repo"
+  set_hotkey "$1" "$host" "$repo"
 }
 
 # give hotkey $1 to repo $3 on ssh host $2 (empty for this one), taking it from
-# any repo that held it; where this repo holds it already, take it away. A
-# hotkey is a line of the pins file, so a repo with none has no line
-set_pin() { # $1 number, $2 ssh host, $3 repo
+# any repo that held it; where this repo already holds hotkey $1, take it away.
+# A hotkey is a line of the pins file, so a repo with none has no line
+set_hotkey() { # $1 number, $2 ssh host, $3 repo
   local pins=${XDG_STATE_HOME:-$HOME/.local/state}/claude-sidebar/pins
   mkdir -p "${pins%/*}"
   [[ -f $pins ]] || : >"$pins"

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Drive a throwaway sidebar end to end and check: no entry is numbered until a
 # repo holds a hotkey; a kick gathers at once; `pick N` jumps to entry N,
-# local and remote, with no tagged file, and with no sidebar running; a jump made during a slow gather keeps fzf's cursor; an
-# unreachable host shows within one ssh ConnectTimeout while the other hosts
+# local and remote, with no tagged file, and with no sidebar running; a jump
+# made during a slow gather keeps fzf's cursor; an unreachable host shows
+# within one ssh ConnectTimeout while the other hosts
 # keep updating. @claude_wait on a session's window shows and clears its mark.
 # `pin-shown N` gives a hotkey to the repo on show and takes it away again, and
 # `pick N` on a hotkey with no session starts one.
@@ -72,9 +73,9 @@ w set-environment -g PATH "$run/bin:$PATH"
 state aaaaaaaa-0000-4000-8000-000000000001 "$pane_a" idle "$run/ra"
 state bbbbbbbb-0000-4000-8000-000000000002 "$pane_b" idle
 w select-pane -t "$pane_a"
-# with no pins, nothing is numbered
+# with no hotkeys, nothing is numbered
 numbered() { perl -0ne 'chomp; @f = split /\t/, $_, -1; print "$f[4] " if $f[4] ne ""' "$@"; }
-check "with no pins no entry is numbered" test -z "$(in_scratch "$SIDEBAR" rows | numbered)"
+check "with no hotkeys no entry is numbered" test -z "$(in_scratch "$SIDEBAR" rows | numbered)"
 # a's, b's, and fake's two repos hold 1 to 4
 pins=$run/state/claude-sidebar/pins
 mkdir -p "${pins%/*}"
