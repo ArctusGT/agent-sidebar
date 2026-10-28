@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** `M-w` in the frame closes the pane that has focus, as Super+W closes a window on Omarchy: a float of the frame if one has focus, otherwise the right pane's active pane in the usual tmux
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** [standalone/005-keybindings-from-a-user-file]
 
 **Current behavior:**
@@ -40,7 +40,7 @@ zsh and readline take it as copy-region.
       remote-1's tmux
 - [x] With the right pane focused on a pane running Claude, beside
       another, `M-w` closes nothing and says so
-- [ ] **Maintainer:** On linux-ws, `M-w` on a focused Claude pane beside
+- [x] **Maintainer:** On linux-ws, `M-w` on a focused Claude pane beside
       another leaves Claude running and shows "Claude runs here: not closed"
 - [x] With the sidebar focused, `M-w` closes nothing, and closing the last
       pane of a usual-tmux window leaves the frame open
