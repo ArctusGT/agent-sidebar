@@ -29,11 +29,11 @@ file and draws each session's clawd.
 - The sidebar's host colours (`frames.rs`), shared rather than copied
 
 **Acceptance criteria:**
-- [ ] Each item's heading is drawn in its host's sidebar colour
-- [ ] Sessions and repos carry different marks
-- [ ] A session waiting on the Maintainer is marked as the sidebar marks it
-- [ ] A repo with a running session is marked apart from one without
-- [ ] Typing a host's name, a repo path or `HEADING:PATH` matches as before
+- [x] Each item's heading is drawn in its host's sidebar colour
+- [x] Sessions and repos carry different marks
+- [x] A session waiting on the Maintainer is marked as the sidebar marks it
+- [x] A repo with a running session is marked apart from one without
+- [x] Typing a host's name, a repo path or `HEADING:PATH` matches as before
 - [ ] **Maintainer:** On the Mac, sessions, repos and hosts read apart
       without reading the words
 
