@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A query starting with `:` in the `M-Space` picker is a command; `:connect` lists the `Host` entries of `~/.ssh/config` the sidebar does not list, and picking one adds it to the sidebar's hosts file so the sidebar gathers from it
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
@@ -32,15 +32,15 @@ adds a host.
   how the loop picks up a changed hosts file
 
 **Acceptance criteria:**
-- [ ] `:connect` lists an ssh config's concrete `Host` aliases, including
+- [x] `:connect` lists an ssh config's concrete `Host` aliases, including
       one from an `Include`d file, and leaves out wildcards and hosts the
       hosts file already has
-- [ ] Picking one appends a `[[host]]` table that the loop reads, and the
+- [x] Picking one appends a `[[host]]` table that the loop reads, and the
       sidebar shows its heading from the next gather
-- [ ] A hosts file's existing tables and comments are left as they were
-- [ ] `:nope` reports an unknown command and changes nothing; Esc adds
+- [x] A hosts file's existing tables and comments are left as they were
+- [x] `:nope` reports an unknown command and changes nothing; Esc adds
       nothing
-- [ ] `/tmp/x` typed with no match still starts a session in `/tmp/x`
+- [x] `/tmp/x` typed with no match still starts a session in `/tmp/x`
 - [ ] **Maintainer:** On the Mac, `:connect` adds a host from the Mac's
       ssh config and the sidebar lists it
 
