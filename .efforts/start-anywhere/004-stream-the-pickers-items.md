@@ -32,13 +32,13 @@ them.
   which is what drives the spinner
 
 **Acceptance criteria:**
-- [ ] With a host that hangs past ConnectTimeout, the picker shows the
+- [x] With a host that hangs past ConnectTimeout, the picker shows the
       local sessions and repos within half a second of `M-Space`
-- [ ] The hanging host's repos, or its unreachable item, appear once its
+- [x] The hanging host's repos, or its unreachable item, appear once its
       scan returns or times out, with the cursor and query left as they were
-- [ ] fzf's spinner is on while a scan is out and off once all are in
-- [ ] A failed host's item is greyed and picking it opens nothing
-- [ ] picker.sh's existing cases pass
+- [x] fzf's spinner is on while a scan is out and off once all are in
+- [x] A failed host's item is greyed and picking it opens nothing
+- [x] picker.sh's existing cases pass
 - [ ] **Maintainer:** On the Mac, `M-Space` opens with sessions at once and
       remote-1's repos fill in after
 
