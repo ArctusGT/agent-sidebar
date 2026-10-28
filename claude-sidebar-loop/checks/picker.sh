@@ -524,14 +524,25 @@ check "Tab completes a unique partial alias" query_is ':connect build.lab'
 key Escape
 wait_for "the float to close" 3 float_gone
 # several matches complete to what they share
-printf 'Host shared-aa\nHost shared-ab\nHost pre-two pre\nHost zzz2ab zzz2abc\n' >>"$run/home/.ssh/conf.d/lab.conf"
+printf 'Host shared-aa\nHost shared-ab\nHost pre-two pre\nHost zzz2ab zzz2abc\nHost lone-cnc\n' >>"$run/home/.ssh/conf.d/lab.conf"
 open
 typed ':connect sh'
 key Tab
 wait_for "the shared prefix" 5 query_is ':connect shared-a'
 check "Tab completes several aliases to their shared prefix" query_is ':connect shared-a'
-# aliases matching inside, whose shared prefix is not the typed text, are left
+# one alias matching inside, in any case, is completed to
 for _ in $(seq 8); do key BSpace; done
+typed_more ':connect ' cnc
+key Tab
+wait_for "the alias completed" 5 query_is ':connect lone-cnc'
+check "Tab completes a unique alias matched inside the text" query_is ':connect lone-cnc'
+for _ in $(seq 8); do key BSpace; done
+typed_more ':connect ' LONE-C
+key Tab
+wait_for "the alias completed" 5 query_is ':connect lone-cnc'
+check "Tab completes a unique alias matched in another case" query_is ':connect lone-cnc'
+for _ in $(seq 8); do key BSpace; done
+# aliases matching inside, whose shared prefix is not the typed text, are left
 typed_more ':connect ' 2ab
 key Tab
 sleep 0.5
