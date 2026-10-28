@@ -933,7 +933,8 @@ connect_candidates() {
   perl -e 'use strict; my ($home, $hosts) = @ARGV; my (%have, %seen);
     if (open my $h, "<", $hosts) { while (<$h>) { $have{$1} = 1 if /^\s*ssh *= *"([^"]*)"/ } }
     sub read_config { my ($file, $depth) = @_;
-      return if $depth > 8 or !open my $fh, "<", $file;
+      return if $depth > 8;
+      open my $fh, "<", $file or return;
       while (my $line = <$fh>) {
         $line =~ s/#.*//;
         if ($line =~ /^\s*Include(?:\s+|\s*=\s*)(.+)/i) {
@@ -944,7 +945,8 @@ connect_candidates() {
           }
         } elsif ($line =~ /^\s*Host(?:\s+|\s*=\s*)(.+)/i) {
           for my $alias (split " ", $1) {
-            next if $alias =~ /[*?!]/ or $have{$alias} or $seen{$alias}++;
+            next if $alias =~ /[*?!]/ or $have{$alias};
+            next if $seen{$alias}++;
             print "$alias\n";
           }
         }
@@ -956,16 +958,16 @@ connect_candidates() {
 # `:connect`: pick one of the ssh config's hosts the hosts file lacks, and
 # append it to the file. Esc in the list adds nothing
 picker_connect() {
-  local file aliases alias
+  local file aliases host
   file=$(hosts_file)
   aliases=$(connect_candidates "$file")
   if [[ -z $aliases ]]; then
     tmux display-message "no host in ~/.ssh/config that the sidebar lacks"
     return 0
   fi
-  # Esc and ctrl-c leave alias empty
-  alias=$(fzf --layout reverse --prompt 'connect> ' --header 'enter: add the host to the sidebar   esc: cancel' <<<"$aliases")
-  [[ -z $alias ]] || picker_add_host "$file" "$alias"
+  # Esc and ctrl-c leave host empty
+  host=$(fzf --layout reverse --prompt 'connect> ' --header 'enter: add the host to the sidebar   esc: cancel' <<<"$aliases")
+  [[ -z $host ]] || picker_add_host "$file" "$host"
 }
 
 # append a [[host]] table for ssh alias $2 to hosts file $1, after what is there,
@@ -974,13 +976,12 @@ picker_connect() {
 # alias holding a quote or backslash would break the table, so is refused
 picker_add_host() { # $1 hosts file, $2 ssh alias
   local file=$1 base=${2//[.:]/-} name taken n=1
-  local reserved=local # the heading of this host
   if [[ $2 == *['"\\']* ]]; then
     tmux display-message "$2 holds a quote or backslash: add it to the hosts file by hand"
     return 0
   fi
   name=$base
-  taken=$(sed -n 's/^[[:space:]]*name *= *"\([^"]*\)".*/\1/p' "$file" 2>/dev/null; echo "$reserved")
+  taken=$(sed -n 's/^[[:space:]]*name *= *"\([^"]*\)".*/\1/p' "$file" 2>/dev/null; echo local) # the sidebar's own host is headed `local`
   while grep -qxF -- "$name" <<<"$taken"; do
     n=$((n + 1))
     name=$base-$n
@@ -988,8 +989,13 @@ picker_add_host() { # $1 hosts file, $2 ssh alias
   mkdir -p "$(dirname "$file")"
   # appended through a symlink, as the file may be one into a dotfiles repo; a
   # last line with no newline gets one, and a blank line comes before the table
-  { [[ ! -s $file ]] || { [[ -z $(tail -c1 "$file") ]] || echo; echo; }
-    printf '[[host]]\nname = "%s"\nssh = "%s"\n' "$name" "$2"; } >>"$file"
+  {
+    if [[ -s $file ]]; then
+      [[ -z $(tail -c1 "$file") ]] || echo
+      echo
+    fi
+    printf '[[host]]\nname = "%s"\nssh = "%s"\n' "$name" "$2"
+  } >>"$file"
   tmux display-message "added $2 to the sidebar as $name"
 }
 
