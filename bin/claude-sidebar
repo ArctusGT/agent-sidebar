@@ -927,8 +927,9 @@ hosts_file() {
 
 # the concrete `Host` aliases of ~/.ssh/config and the files it `Include`s, one
 # per line, in the order read, with none the hosts file $1 has as an `ssh`.
-# Wildcard patterns (`*`, `?`, `!`) are left out. An Include is relative to ~/.ssh unless it
-# starts with `/` or `~`, and may be a glob; a file that is not there is skipped
+# Wildcard patterns (`*`, `?`, `!`) are left out. An Include is relative to
+# ~/.ssh unless it starts with `/` or `~`, and may be a glob; a file that is not
+# there is skipped
 connect_candidates() {
   perl -e 'use strict; my ($home, $hosts) = @ARGV; my (%have, %seen);
     if (open my $h, "<", $hosts) { while (<$h>) { $have{$1} = 1 if /^\s*ssh *= *"([^"]*)"/ } }
