@@ -93,9 +93,10 @@
 #                     the sidebar lists from its next gather, and deleting
 #                     back past `:connect` brings the sessions and repos back.
 #                     Tab completes the query: `:con` to `:connect `, and a
-#                     partial alias to the alias, or to the prefix the aliases
-#                     that match share. Any other command is reported in
-#                     tmux's message line
+#                     partial alias to the one alias the list leaves, wherever
+#                     in it the text matched, or else to the prefix the aliases
+#                     left share. Any other command is reported in tmux's
+#                     message line
 #   picker-fzf ACTION DIR
 #                     the picker's own fzf bindings call this, with ACTION one of
 #                     change, tab or list and DIR the picker's scratch
@@ -987,8 +988,8 @@ connect_filter() {
   printf '%s' "${rest%"${rest##*[![:space:]]}"}"
 }
 
-# fzf's own bindings in the picker, as `claude-sidebar picker-fzf ACTION [DIR]`,
-# which print fzf actions for $FZF_QUERY. `change` sets search for the kind of
+# fzf's own bindings in the picker, as `claude-sidebar picker-fzf ACTION DIR`,
+# DIR unused by `tab`, which print fzf actions for $FZF_QUERY. `change` sets search for the kind of
 # query and reloads the items when the query enters or leaves `:connect`; `tab`
 # completes the query; `list` prints the items a reload shows, the aliases or
 # the sessions and repos, as the query last filed in DIR/query reads. Reloads
