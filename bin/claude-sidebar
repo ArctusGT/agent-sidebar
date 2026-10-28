@@ -80,7 +80,13 @@
 #                     of the item under the cursor on its host, and the float
 #                     closes when it exits. A host that did not answer is
 #                     marked unreachable, in grey, and picking or typing for
-#                     it opens nothing; Esc opens nothing
+#                     it opens nothing; Esc opens nothing. Text starting with
+#                     `:` is a command: `:connect` lists the `Host` aliases of
+#                     ~/.ssh/config (and the files it `Include`s) that the
+#                     hosts file does not have, and the one picked is
+#                     appended to the hosts file as a [[host]] table, which
+#                     the sidebar lists from its next gather; any other
+#                     command is reported in tmux's message line
 #   close-pane        close the active pane of the usual tmux's client in the
 #                     frame's right pane, as `kill-pane` there would, on the
 #                     host where that window is an ssh-tmux relay. The frame's
@@ -867,18 +873,22 @@ picker() {
   # where the rows mark it unreachable
   rows=$(picker_rows)
   sed -n 's/^H.//p' <<<"$rows" >"$tmp/heads"
-  # a query starting with `!` is a command, not a filter: search is off, so
-  # the cursor stays on an item whatever the command says
+  # a query starting with `!` or `:` is a command, not a filter: search is off,
+  # so the cursor stays on an item whatever the command says
   out=$(fzf --delimiter $'\x1f' --with-nth 6 --ansi --layout reverse --no-sort --print-query \
     --prompt 'start or show> ' --with-shell 'bash -c' \
-    --header 'enter: show or start   HEADING:PATH: new directory   ! COMMAND: run in the item'"'"'s directory' \
-    --bind 'change:transform:case "$FZF_QUERY" in "!"*) echo disable-search ;; *) echo enable-search ;; esac' \
+    --header 'enter: show or start   HEADING:PATH: new directory   ! COMMAND: run in the item'"'"'s directory   :connect: add a host' \
+    --bind 'change:transform:case "$FZF_QUERY" in "!"* | ":"*) echo disable-search ;; *) echo enable-search ;; esac' \
     < <(picker_items "$tmp" "$rows"))
   status=$?
   ((status == 0 || status == 1)) || return 0
   { read -r query; read -r chosen; } <<<"$out"
   query=${query#"${query%%[![:space:]]*}"}
   query=${query%"${query##*[![:space:]]}"}
+  if [[ $query == :* ]]; then
+    picker_command "${query#:}"
+    return 0
+  fi
   # no item matched: the text is a directory to start in, or says it is not one
   if ((status == 1)); then
     IFS=$'\x1f' read -r heading path < <(picker_path "$query")
@@ -898,6 +908,84 @@ picker() {
   else
     picker_open "$host" "$relay" "$pane" "$id" "$dir"
   fi
+}
+
+# the picker's command $1, which followed a `:`. Esc in a command's own list, and
+# a command that is not one, change nothing
+picker_command() {
+  local name=${1#"${1%%[![:space:]]*}"}
+  case $name in
+    connect) picker_connect ;;
+    *) tmux display-message "unknown command :$name: try :connect" ;;
+  esac
+}
+
+# the hosts file, where the loop reads it (see `gather.rs`)
+hosts_file() {
+  printf '%s\n' "${CLAUDE_SIDEBAR_HOSTS:-${XDG_CONFIG_HOME:-$HOME/.config}/claude-sidebar/hosts.toml}"
+}
+
+# the concrete `Host` aliases of ~/.ssh/config and the files it `Include`s, one
+# per line, in the order read, with none the hosts file $1 has as an `ssh`.
+# Wildcard patterns (`*`, `?`, `!`) are left out, and so is a pattern a quote or
+# backslash would break in the table. An Include is relative to ~/.ssh unless it
+# starts with `/` or `~`, and may be a glob; a file that is not there is skipped
+ssh_aliases() {
+  perl -e 'use strict; my ($home, $hosts) = @ARGV; my (%have, %seen);
+    if (open my $h, "<", $hosts) { while (<$h>) { $have{$1} = 1 if /^\s*ssh *= *"([^"]*)"/ } }
+    sub read_config { my ($file, $depth) = @_;
+      return if $depth > 8 or !open my $fh, "<", $file;
+      while (my $line = <$fh>) {
+        $line =~ s/#.*//;
+        if ($line =~ /^\s*Include(?:\s+|\s*=\s*)(.+)/i) {
+          for my $pat (split " ", $1) {
+            $pat =~ s/^~/$home/;
+            $pat = "$home/.ssh/$pat" unless $pat =~ m{^/};
+            read_config($_, $depth + 1) for glob $pat;
+          }
+        } elsif ($line =~ /^\s*Host(?:\s+|\s*=\s*)(.+)/i) {
+          for my $alias (split " ", $1) {
+            next if $alias =~ /[*?!"\\]/ or $have{$alias} or $seen{$alias}++;
+            print "$alias\n";
+          }
+        }
+      }
+    }
+    read_config("$home/.ssh/config", 0)' "$HOME" "$1"
+}
+
+# `:connect`: pick one of the ssh config's hosts the hosts file lacks, and
+# append it to the file. Esc in the list adds nothing
+picker_connect() {
+  local file aliases alias
+  file=$(hosts_file)
+  aliases=$(ssh_aliases "$file")
+  if [[ -z $aliases ]]; then
+    tmux display-message "no host in ~/.ssh/config that the sidebar lacks"
+    return 0
+  fi
+  # Esc and ctrl-c leave alias empty
+  alias=$(fzf --layout reverse --prompt 'connect> ' --header 'enter: add the host to the sidebar   esc: cancel' <<<"$aliases")
+  [[ -z $alias ]] || picker_add_host "$file" "$alias"
+}
+
+# append a [[host]] table for ssh alias $2 to hosts file $1, after what is there,
+# which is left as it is. Its name is the alias with `.` and `:` made `-`, and
+# a number after it where another host, or `local`, already has the name
+picker_add_host() { # $1 hosts file, $2 ssh alias
+  local file=$1 name n=1 taken
+  name=${2//[.:]/-}
+  taken=$(sed -n 's/^[[:space:]]*name *= *"\([^"]*\)".*/\1/p' "$file" 2>/dev/null; echo local)
+  while grep -qxF -- "$name" <<<"$taken"; do
+    n=$((n + 1))
+    name=${2//[.:]/-}-$n
+  done
+  mkdir -p "$(dirname "$file")"
+  # appended through a symlink, as the file may be one into a dotfiles repo; a
+  # last line with no newline gets one, and a blank line comes before the table
+  { [[ ! -s $file ]] || { [[ -z $(tail -c1 "$file") ]] || echo; echo; }
+    printf '[[host]]\nname = "%s"\nssh = "%s"\n' "$name" "$2"; } >>"$file"
+  tmux display-message "added $2 to the sidebar as $name"
 }
 
 # the heading and path of text $1 written HEADING:PATH or as a PATH, which is

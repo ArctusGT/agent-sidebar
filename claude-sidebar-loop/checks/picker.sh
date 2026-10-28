@@ -6,7 +6,10 @@
 # cursor item's directory on its host; a host that does not answer is marked and
 # opens nothing; and the keybindings file has no `slice-view`. The float is up
 # with this host's repos and every host's sessions at once, remote-1's repos
-# follow as its scan returns, and fzf's spinner turns until the last has.
+# follow as its scan returns, and fzf's spinner turns until the last has. `:connect`
+# lists the ssh config's hosts the hosts file lacks (an Include followed, wildcards
+# left out) and appends the one picked to it, a symlink, leaving its comments;
+# `:nope` and Esc change nothing.
 #   picker.sh     (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Four throwaway tmux servers: -L chkpickf is the frame, loading the repo's
 # tmux/tmux-frame.conf under a HOME of its own, -L chkpickw the usual tmux its
@@ -419,4 +422,57 @@ wait_for "the message of typing for it" 3 message_shows 'remote-1 is unreachable
 check "remote-1 down: typing for it opens nothing" is "$(panes)" "$before"
 check "remote-1 down: typing for it makes no directory" not test -e "$run/host/work/never"
 rm -f "$run/mgmt-down"
+
+# --- `:` commands. The hosts file is a symlink, as dotfiles' is, holding
+# comments and a table with no newline at its end; the ssh config has an
+# Include, wildcards, and a host the hosts file already has
+mkdir -p "$run/dotfiles" "$run/home/.ssh/conf.d"
+printf '# the hosts\n[[host]]\nname = "remote-1"  # kept\nssh = "remote-1"' >"$run/dotfiles/hosts.toml"
+ln -sf "$run/dotfiles/hosts.toml" "$run/hosts.toml"
+cp "$run/dotfiles/hosts.toml" "$run/hosts.before"
+printf 'Include conf.d/*.conf\nHost *\n  User x\nHost remote-1 direct\n  HostName 1.2.3.4\n' >"$run/home/.ssh/config"
+printf 'Host build.lab\nHost *.corp w?ld !neg\n' >"$run/home/.ssh/conf.d/lab.conf"
+hosts_unchanged() { cmp -s "$run/dotfiles/hosts.toml" "$run/hosts.before"; }
+open
+typed ':connect'
+key Enter
+wait_for "the :connect list" 5 shows 'connect>'
+check ":connect lists a host of the ssh config" shows 'direct'
+check ":connect lists a host of an Included file" shows 'build.lab'
+check ":connect leaves out a host the hosts file has" not shows_re '^ *[x│] *remote-1'
+check ":connect leaves out wildcard patterns" not shows_re '[*?!]'
+key Escape
+wait_for "the float to close" 3 float_gone
+check "Esc in :connect adds nothing" hosts_unchanged
+open
+typed ':nope'
+key Enter
+wait_for "the message" 3 message_shows 'unknown command :nope'
+check ":nope adds nothing" hosts_unchanged
+wait_for "the message to clear" 3 not message_shows 'unknown command'
+open
+typed ':connect'
+key Enter
+wait_for "the :connect list" 5 shows 'connect>'
+typed_in_list() { o send-keys -t o: -l "$1"; wait_for "'$1' typed" 3 shows "connect> $1"; }
+typed_in_list 'build'
+key Enter
+wait_for "the host appended" 5 grep -q 'ssh = "build.lab"' "$run/dotfiles/hosts.toml"
+check "the pick is appended with a name without a dot" grep -qxF 'name = "build-lab"' "$run/dotfiles/hosts.toml"
+check "the hosts file is still a symlink" test -L "$run/hosts.toml"
+check "the existing tables and comments are as they were" cmp -s <(head -c "$(stat -c %s "$run/hosts.before")" "$run/dotfiles/hosts.toml") "$run/hosts.before"
+check "the loop's next gather lists the host's heading" grep -qa 'build-lab' <(env_for "$run/home" "$run/bin:$PATH" claude-sidebar-loop rows)
+open
+typed ':connect'
+key Enter
+wait_for "the :connect list" 5 shows 'connect>'
+check ":connect no longer lists the host added" not shows 'build.lab'
+key Escape
+wait_for "the float to close" 3 float_gone
+# an absolute path that matches nothing is still a directory to start in
+open
+typed "$run/abs/x"
+key Enter
+wait_for "the directory" 8 test -d "$run/abs/x"
+check "an absolute path matching no item starts a session in it" test -d "$run/abs/x"
 exit $fail
