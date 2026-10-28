@@ -775,7 +775,8 @@ picker_items() {
   local -a up=() hosts=() relays=() labels=()
   [[ -f $rows ]] || { once=$(mktemp) && rows=$once && claude-sidebar-loop rows >"$rows"; }
   tmp=$(mktemp -d)
-  # a heading is a row with neither pane nor session id; the rows' display
+  # a heading is a row with neither pane nor session id (its fields: host, relay,
+  # label, then 1 where the host is unreachable); the rows' display
   # lines carry the rest: a session's name is the second, after its picture's
   # eight cells, and an entry indented under its repo's first starts with two
   # spaces and a dim, which has no repo of its own
@@ -789,9 +790,9 @@ picker_items() {
       print "S", $f[0], $f[2], $f[1], $f[3], $repo, $name, "\n"
     }' "$rows")
   [[ -z $once ]] || rm -f "$once"
-  while IFS=$'\x1f' read -r kind host relay label pane; do
+  while IFS=$'\x1f' read -r kind host relay label unreachable; do
     [[ $kind == H ]] || continue
-    hosts[n]=$host relays[n]=$relay labels[n]=$label up[n]=$((1 - pane))
+    hosts[n]=$host relays[n]=$relay labels[n]=$label up[n]=$((1 - unreachable))
     if ((up[n])); then
       { repos_on "$host" >"$tmp/$n" 2>/dev/null || : >"$tmp/$n.down"; } &
     fi
