@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** The sidebar is drawn and driven by `claude-sidebar-loop` itself, with no fzf: no query line, the cursor moved by keys and the wheel, an entry jumped to by `enter` or a click
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** [start-anywhere/003-pick-or-start-from-anywhere, multi-host-agents/039-hotkeyed-repos-above-the-hosts]
 
 **Current behavior:**
@@ -47,7 +47,7 @@ and 039's `M-Shift-N` take them over.
       and a cursor moved by hand stays while that session stays on show
 - [x] `alt-n`, `alt-o` and `alt-p` are not bound, and the keybindings
       file names none of them
-- [ ] **Maintainer:** On the Mac, the wheel and clicks work in the sidebar
+- [x] **Maintainer:** On the Mac, the wheel and clicks work in the sidebar
       as they do in other panes
 
 **Out of scope:**
