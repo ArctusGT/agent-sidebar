@@ -21,7 +21,7 @@ pub enum Input {
 /// the inputs in `bytes`, one read of the terminal: keys, and mouse reports
 /// as SGR gives them, `CSI < button ; column ; row M`. Anything else,
 /// letters included, is dropped. A lone escape is Esc; a sequence this does
-/// not know is skipped whole
+/// not know is skipped whole, and one cut short by the end of the read ends it
 pub fn parse(bytes: &[u8]) -> Vec<Input> {
     let mut inputs = Vec::new();
     let mut i = 0;
@@ -99,9 +99,9 @@ impl Terminal {
             }
         };
         let saved = stty(&["-g"])?;
-        stty(&["raw", "-echo"])?;
-        // from here the terminal is raw, and Drop puts it back
+        // from here Drop puts the terminal back
         let terminal = Terminal { saved };
+        stty(&["raw", "-echo"])?;
         let mut out = io::stdout();
         out.write_all(ENTER.as_bytes())?;
         out.flush()?;
@@ -151,11 +151,13 @@ pub fn read_inputs(mut each: impl FnMut(Input)) {
         return;
     };
     let mut buf = [0; 256];
-    while let Ok(n) = tty.read(&mut buf) {
-        if n == 0 {
-            return;
+    loop {
+        match tty.read(&mut buf) {
+            Ok(0) => return,
+            Ok(n) => parse(&buf[..n]).into_iter().for_each(&mut each),
+            Err(err) if err.kind() == io::ErrorKind::Interrupted => {}
+            Err(_) => return,
         }
-        parse(&buf[..n]).into_iter().for_each(&mut each);
     }
 }
 

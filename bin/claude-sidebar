@@ -533,7 +533,7 @@ jump() { # $1 ssh host, $2 pane, $3 relay session, $4 session id
 }
 
 # runs in the background of a starting sidebar: points the link at its cache
-# once its loop holds the terminal (`ready`), so a sidebar whose loop fails to
+# once its loop has written the first gather's rows (`ready`), so a sidebar whose loop fails to
 # start never takes the link; and again whenever the link is gone, as another sidebar's exit takes
 # it. A real directory at the link, which a sidebar of an earlier version kept
 # there as its cache, is left to that sidebar to remove on exit

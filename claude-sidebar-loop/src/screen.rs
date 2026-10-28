@@ -28,15 +28,13 @@ impl Item {
     /// lines is one with none
     fn parse(record: &[u8]) -> Item {
         let text = String::from_utf8_lossy(record);
-        let mut fields = text.splitn(8, '\t');
-        let mut field = || fields.next().unwrap_or_default().to_string();
-        let (host, pane, relay, id) = (field(), field(), field(), field());
-        let lines = text
-            .splitn(8, '\t')
-            .nth(7)
+        let parts: Vec<&str> = text.splitn(8, '\t').collect();
+        let field = |n: usize| parts.get(n).unwrap_or(&"").to_string();
+        let lines = parts
+            .get(7)
             .map_or_else(Vec::new, |lines| lines.split('\n').map(String::from).collect());
         Item {
-            target: [host, pane, relay, id],
+            target: [field(0), field(1), field(2), field(3)],
             lines,
         }
     }

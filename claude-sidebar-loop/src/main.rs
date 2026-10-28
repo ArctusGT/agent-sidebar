@@ -383,18 +383,21 @@ impl Pane {
 
     fn input(&mut self, input: Input) {
         match input {
-            Input::Up => self.screen.move_by(-1),
-            Input::Down => self.screen.move_by(1),
-            Input::Enter => return self.jump(),
-            Input::Esc => return focus_right_pane(),
+            Input::Up => self.step(-1),
+            Input::Down => self.step(1),
+            Input::Enter => self.jump(),
+            Input::Esc => focus_right_pane(),
             Input::Click { row } => {
                 if self.screen.click(row) {
                     self.draw();
                     self.jump();
                 }
-                return;
             }
         }
+    }
+
+    fn step(&mut self, delta: isize) {
+        self.screen.move_by(delta);
         self.draw();
     }
 

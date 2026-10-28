@@ -143,9 +143,9 @@ impl<S: Sidebar> Serve<S> {
         if let Some(frame) = reload_frame {
             self.sidebar.show(&self.frames[frame]);
         }
-        if let Some(shown) = &target {
+        if let Some(shown) = target {
             self.sidebar.move_cursor(shown.position);
-            self.last_shown = target;
+            self.last_shown = Some(shown);
         }
     }
 
@@ -178,21 +178,19 @@ fn without_shown(rows: &[u8]) -> Vec<u8> {
 
 /// the session on show in `rows`, if one is
 fn shown(rows: &[u8]) -> Option<Shown> {
-    let position = position(rows, SHOWN_FIELD, b"1")?;
-    let item = rows.split(|&b| b == 0).nth(position - 1)?;
-    let id = item.split(|&b| b == b'\t').nth(ID_FIELD)?;
+    let (index, item) = rows
+        .split(|&b| b == 0)
+        .enumerate()
+        .find(|(_, item)| field(item, SHOWN_FIELD) == Some(b"1"))?;
     Some(Shown {
-        position,
-        id: id.to_vec(),
+        position: index + 1,
+        id: field(item, ID_FIELD)?.to_vec(),
     })
 }
 
-/// the position in the list, from 1, of the first item whose tab field
-/// `field` (from 0) is `value`
-fn position(rows: &[u8], field: usize, value: &[u8]) -> Option<usize> {
-    rows.split(|&b| b == 0)
-        .position(|item| item.split(|&b| b == b'\t').nth(field) == Some(value))
-        .map(|i| i + 1)
+/// tab field `n` (from 0) of `item`
+fn field(item: &[u8], n: usize) -> Option<&[u8]> {
+    item.split(|&b| b == b'\t').nth(n)
 }
 
 #[cfg(test)]
@@ -394,11 +392,11 @@ mod tests {
     }
 
     #[test]
-    fn position_counts_items_from_one() {
+    fn shown_counts_items_from_one() {
         let rows = [item(1, false, "a"), item(2, false, "b"), item(3, true, "c")].concat();
-        assert_eq!(position(rows.as_bytes(), SHOWN_FIELD, b"1"), Some(3));
-        assert_eq!(position(rows.as_bytes(), 4, b"2"), Some(2));
-        assert_eq!(position(rows.as_bytes(), 4, b"9"), None);
+        let on_show = shown(rows.as_bytes()).unwrap();
+        assert_eq!((on_show.position, on_show.id), (3, b"id3".to_vec()));
+        assert!(shown(item(1, false, "a").as_bytes()).is_none());
     }
 
     #[test]
