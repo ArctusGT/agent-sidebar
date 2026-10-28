@@ -827,7 +827,7 @@ picker_items() {
 # through the frame's tmux, so the float is gone before a session opens and a
 # slow host does not hold it open
 picker() {
-  local items out status query chosen host relay pane id dir shown heading path cmd quoted
+  local items out status query chosen host relay pane id dir shown
   items=$(picker_items)
   # a query starting with `!` is a command, not a filter: search is off, so
   # the cursor stays on an item whatever the command says
@@ -839,34 +839,9 @@ picker() {
   status=$?
   ((status == 0 || status == 1)) || return 0
   { read -r query; read -r chosen; } <<<"$out"
+  # no item matched: the query is a directory
   if ((status == 1)); then
-    # matches no item: a directory, written HEADING:PATH or PATH
-    query=${query#"${query%%[![:space:]]*}"}
-    query=${query%"${query##*[![:space:]]}"}
-    case $query in
-      [/~]*) heading=local path=$query ;;
-      *:[/~]*) heading=${query%%:*} path=${query#*:} ;;
-      *)
-        tmux display-message "not a path: write HEADING:PATH, or a path from ~ or /"
-        return 0 ;;
-    esac
-    chosen=
-    while IFS=$'\x1f' read -r host relay pane id dir shown; do
-      if [[ ${shown%%  *} == "$heading" ]]; then
-        chosen=$host$'\x1f'$relay$'\x1f'$pane$'\x1f'$id$'\x1f'$dir$'\x1f'$shown
-        break
-      fi
-    done <<<"$items"
-    if [[ -z $chosen ]]; then
-      tmux display-message "no host headed $heading"
-      return 0
-    fi
-    IFS=$'\x1f' read -r host relay pane id dir shown <<<"$chosen"
-    if [[ -z $dir ]]; then
-      tmux display-message "$heading is unreachable: nothing opened"
-      return 0
-    fi
-    picker_open "$host" "$relay" '' '' "$path"
+    picker_start_typed "$query" "$items"
     return 0
   fi
   [[ -n $chosen ]] || return 0
@@ -874,15 +849,48 @@ picker() {
   if [[ -z $dir ]]; then
     tmux display-message "${shown%%  *} is unreachable: nothing opened"
   elif [[ $query == '!'* ]]; then
-    cmd=${query#!}
-    if [[ -n $host ]]; then
-      quoted=$(printf %q "$dir")
-      host_ssh -t "$host" "cd ${quoted/#\\\~/\~} && $cmd"
-    else
-      (cd "${dir/#\~/$HOME}" && sh -c "$cmd")
-    fi
+    picker_run "$host" "$dir" "${query#!}"
   else
     picker_open "$host" "$relay" "$pane" "$id" "$dir"
+  fi
+}
+
+# start a session in the directory typed as $1, written HEADING:PATH or PATH
+# (PATH alone is on this host), on the host headed so in $2, the picker's items
+picker_start_typed() {
+  local query=$1 items=$2 heading path host relay pane id dir shown found=0
+  query=${query#"${query%%[![:space:]]*}"}
+  query=${query%"${query##*[![:space:]]}"}
+  case $query in
+    [/~]*) heading=local path=$query ;;
+    *:[/~]*) heading=${query%%:*} path=${query#*:} ;;
+    *)
+      tmux display-message "not a path: write HEADING:PATH, or a path from ~ or /"
+      return 0 ;;
+  esac
+  while IFS=$'\x1f' read -r host relay pane id dir shown; do
+    if [[ ${shown%%  *} == "$heading" ]]; then
+      found=1
+      break
+    fi
+  done <<<"$items"
+  if ((!found)); then
+    tmux display-message "no host headed $heading"
+  elif [[ -z $dir ]]; then
+    tmux display-message "$heading is unreachable: nothing opened"
+  else
+    picker_open "$host" "$relay" '' '' "$path"
+  fi
+}
+
+# run command $3 in directory $2 on ssh host $1 (empty for this one)
+picker_run() {
+  local quoted
+  if [[ -n $1 ]]; then
+    quoted=$(printf %q "$2")
+    host_ssh -t "$1" "cd ${quoted/#\\\~/\~} && $3"
+  else
+    (cd "${2/#\~/$HOME}" && sh -c "$3")
   fi
 }
 
