@@ -1,27 +1,27 @@
 #!/usr/bin/env bash
-# claude-sidebar [rows|pick N|pin-shown N|kick|edge|jump|attach|new|pick-repo|start|repos|picker|close-pane|keys]: list every Claude session on this host and
+# claude-sidebar [rows|pick N|pin-shown N|kick|edge|jump|attach|new|start|repos|picker|close-pane|keys]: list every Claude session on this host and
 # on each host the hosts file lists, grouped by host, and jump to one. With
-# no argument, runs the list in fzf; Enter or a click jumps, alt-n starts a
-# session in the home directory of the host whose heading or entry the cursor
-# is on, and alt-o picks one of that host's git repos, or `~`, to start a
-# session in. The repos holding a hotkey, 1 to 9 and 0, are listed first,
+# no argument, shows the list in the terminal it runs in, which
+# `claude-sidebar-loop` draws and reads (see its --help): Up, Down, k, j and
+# the wheel move the cursor, Enter or a click jumps, Esc focuses the frame's
+# right pane. Sessions are started from the picker. The repos holding a hotkey, 1 to 9 and 0, are listed first,
 # above the hosts, each labelled with its host.
 # A background loop, `claude-sidebar-loop`, built from the repo's crate of
 # that name, keeps the list in a cache: it gathers it every second, or at once
-# on a kick, so fzf never waits on a host, renders its frames and shows them
-# in fzf, 8 a second while a Clawd moves. `tmux-frame`
+# on a kick, so the list never waits on a host, renders its frames and draws
+# them, 8 a second while a Clawd moves. `tmux-frame`
 # runs the sidebar as the frame's left pane: a jump moves the frame's right
-# pane, and fzf's cursor follows the session on show there however it changed.
+# pane, and the cursor follows the session on show there however it changed.
 # Run elsewhere, a jump moves the usual tmux's most recent client.
 # Keeps its cache in a directory of its own, ${TMPDIR:-/tmp}/claude-sidebar.PID,
-# which ${TMPDIR:-/tmp}/claude-sidebar links to once the sidebar's fzf listens,
-# for `pick`, `kick`, `jump` and `edge` to find the running sidebar by. A
-# sidebar starting or exiting beside another never removes the other's
-# files. The link names the last to start, so a `jump` from the fzf of an
+# which ${TMPDIR:-/tmp}/claude-sidebar links to once the sidebar's loop holds
+# the terminal, for `pick`, `kick`, `jump` and `edge` to find the running
+# sidebar by. A sidebar starting or exiting beside another never removes the
+# other's files. The link names the last to start, so a `jump` from an
 # earlier one acts on the cache of the one the link names. The background
 # loop's errors, and the keybindings file's, go to
 # ${TMPDIR:-/tmp}/claude-sidebar.log rather than over the list.
-#   rows              print the list once, as fzf reads it
+#   rows              print the list once, as the sidebar draws it
 #   pick N            jump to the entry numbered N (the frame's M-1..9 and M-0),
 #                     as the running sidebar shows it; a hotkey's repo with no
 #                     session starts one there, as `new` does, and one on a host
@@ -54,11 +54,6 @@
 #                     there, then show it as `jump` does. A host that does not
 #                     answer is reported in tmux's message line, and nothing is
 #                     opened
-#   pick-repo HOST SESSION
-#                     pick one of HOST's repos, as its `repos` lists them, in
-#                     fzf, and start a session there as `new` does; Esc opens
-#                     nothing, and a host that does not answer is reported in
-#                     tmux's message line
 #   start [DIR]       print the pane of a new window running `claude` in DIR:
 #                     `~` (the default), a path from `~` as `repos` prints it,
 #                     or an absolute one, made first if missing. In the tmux
@@ -95,16 +90,13 @@
 #                     M-w runs it, from the right pane only. The last pane of
 #                     a session's only window is left, as closing it would
 #                     end the usual tmux's client, and the frame with it
-#   keys frame|fzf    apply the keybindings file: `frame` binds the frame's keys
-#                     in the tmux it runs under (the frame's conf calls it, and
-#                     a reload of that conf calls it again); `fzf` prints the
-#                     sidebar's fzf binds, one `keys:action` per line, which
-#                     the sidebar starts fzf with. The file is
+#   keys frame        apply the keybindings file: bind the frame's keys in the
+#                     tmux it runs under (the frame's conf calls it, and a
+#                     reload of that conf calls it again). The file is
 #                     claude-sidebar/keybindings in ${XDG_CONFIG_HOME:-~/.config},
 #                     one `action key` per line, `#` to the end of a line a
 #                     comment; an action it leaves out keeps its default. Keys
-#                     are spelt as the consumer spells them: tmux's for the
-#                     frame, fzf's for the sidebar (a list of them, comma
+#                     are spelt as tmux spells them (a list of them, comma
 #                     separated, for an action with several). The actions and
 #                     their defaults and commands are `key_actions`, below. A
 #                     bad line is logged, naming it, and the rest applies
@@ -248,25 +240,10 @@ repos_on() { # $1 ssh host
   fi
 }
 
-# pick one of ssh host $1's repos in fzf and start a session there, as `new`
-# does; run from the sidebar's fzf, which hands over its terminal. Esc picks
-# none and opens nothing; a host that does not answer is reported in tmux's
-# message line
-pick_repo() { # $1 ssh host, $2 relay session
-  local host=$1 relay=$2 name=${1:-this host} list dir
-  printf '\nrepos on %s...' "$name"
-  if ! list=$(repos_on "$host"); then
-    tmux display-message "no repos: $name did not list them"
-    return 0
-  fi
-  dir=$(fzf --layout reverse --no-sort --prompt "$name> " <<<"$list") || return 0
-  new "$host" "$relay" "$dir"
-}
-
 # start a session in directory $3 (as `start` takes it; empty for `~`) on ssh
 # host $1 (empty for this one) and show it. The host makes the window first, so
 # one that does not answer leaves no relay window behind. In the background, as
-# jump's remote part is, so a host gone quiet does not hold up fzf
+# jump's remote part is, so a host gone quiet does not hold up the caller
 new() { # $1 ssh host, $2 relay session, $3 directory
   local host=$1 relay=$2 dir=$3
   {
@@ -292,13 +269,12 @@ open_in() { # $1 tmux session, then new-window's arguments
   fi
 }
 
-# every action the keybindings file can name: its consumer (`frame` for the
-# frame's tmux, `fzf` for the sidebar's), its default key, and its command, all
-# tab-separated. A frame command is tmux's own syntax, as `bind -n KEY` takes
-# it; an fzf command is an fzf action. A key column may list several keys,
-# comma separated, for either consumer. @KEY@ is the key bound, which a frame
-# command that passes the key on needs (each of several in turn), and @SELF@
-# this script. A new action is
+# every action the keybindings file can name: its consumer (`frame`, the
+# frame's tmux), its default key, and its command, all tab-separated. A
+# frame command is tmux's own syntax, as `bind -n KEY` takes it. A key column
+# may list several keys, comma separated. @KEY@ is the key bound, which a
+# command that passes the key on needs (each of several in turn). The
+# sidebar's own keys are not here: `claude-sidebar-loop` reads them. A new action is
 # a row here and nothing else; a row short of a field is refused whole
 key_actions=$(cat <<'TABLE'
 sidebar-toggle	frame	M-s	if -F '#{@claude_sidebar}' 'select-pane -t "{right}"' 'select-pane -t "{left}"'
@@ -328,10 +304,6 @@ cursor-enter	frame	C-M-Right	if -F '#{@claude_sidebar}' 'send-keys Enter' 'send-
 cursor-left	frame	C-M-Left	if -F '#{!:#{@claude_sidebar}}' 'send-keys @KEY@'
 close-pane	frame	M-w	if -F '#{pane_floating_flag}' 'kill-pane' { if -F '#{@frame_main}' { run-shell -b '~/.local/bin/claude-sidebar close-pane' } }
 picker	frame	M-Space	display-popup -E -w 90% -h 85% '~/.local/bin/claude-sidebar picker'
-jump	fzf	enter,left-click	execute-silent(@SELF@ jump {1} {2} {3} {4})+clear-query
-new-session	fzf	alt-n	execute-silent(@SELF@ new {1} {3})
-pick-repo	fzf	alt-o	execute(@SELF@ pick-repo {1} {3})
-clear-query	fzf	esc,ctrl-c,ctrl-g,ctrl-q	clear-query
 TABLE
 )
 keys_file=${XDG_CONFIG_HOME:-$HOME/.config}/claude-sidebar/keybindings
@@ -365,21 +337,12 @@ key_list() { # $1 keys
 }
 
 # whether $2 is a key of consumer $1's: a bind in a table of its own on the
-# frame's tmux (`list-keys KEY` refuses an unbound key from tmux 3.8), `--bind`
-# of fzf, each of which names a bad key; no key of any other consumer. Not an
-# fzf event either, which `--bind` takes for a key: binding one would replace
-# the sidebar's own (`load`)
+# frame's tmux (`list-keys KEY` refuses an unbound key from tmux 3.8), which
+# names a bad key; no key of any other consumer
 key_valid() { # $1 consumer, $2 key
   case $1 in
     frame) tmux bind -T claude-sidebar-probe "$2" display '' >/dev/null 2>&1 &&
       tmux unbind -T claude-sidebar-probe "$2" ;;
-    fzf)
-      case $2 in
-        start | load | resize | result | result-final | change | focus | multi | one | zero | \
-          backward-eof | jump | jump-cancel | click-header | click-footer | every*) return 1 ;;
-      esac
-      fzf --bind "$2:ignore" --version >/dev/null 2>&1
-      ;;
     *) return 1 ;;
   esac
 }
@@ -405,7 +368,7 @@ keys_ok() { # $1 line, $2 consumer, $3 keys, $4 name of the map of taken keys
 # `action<TAB>key<TAB>line`, in file order. A bad line is logged and left out:
 # an unknown action (logged on the frame's side only, so once per apply), one
 # without a key or with more than one, one named twice, keys `keys_ok` refuses
-keys_from_file() { # $1 frame|fzf
+keys_from_file() { # $1 frame
   local consumer=$1 table action row_consumer n=0 raw key extra sub
   local -A consumer_of taken given
   [[ -f $keys_file ]] || return 0
@@ -436,7 +399,7 @@ keys_from_file() { # $1 frame|fzf
 # in the table's order: the file's lines $2 (from `keys_from_file`), and each
 # action they leave out on its default (line `default`). A default key a line
 # took is dropped and logged, so two actions never share a key
-keys_emit() { # $1 frame|fzf, $2 the file's lines
+keys_emit() { # $1 frame, $2 the file's lines
   local consumer=$1 file_lines=$2
   local action key line command row_consumer sub free_keys
   local -A want_key want_line taken_by
@@ -464,7 +427,7 @@ keys_emit() { # $1 frame|fzf, $2 the file's lines
 }
 
 # the keys of consumer $1's actions as the file leaves them, as `keys_emit` prints
-keys_resolve() { # $1 frame|fzf
+keys_resolve() { # $1 frame
   local file_lines
   file_lines=$(keys_from_file "$1") || return 1
   keys_emit "$1" "$file_lines"
@@ -506,14 +469,6 @@ picker_close_keys() {
   echo "${out[*]}"
 }
 
-# the sidebar's fzf binds, as `keys:action` lines
-keys_fzf() {
-  local action key command
-  while IFS=$'\t' read -r action key _ command; do
-    echo "$key:${command//@SELF@/$self}"
-  done < <(keys_resolve fzf)
-}
-
 # the workstation's window holding ssh host $1's relay, tagged by ssh-tmux
 relay_window() { # $1 ssh host
   work list-windows -a -F '#{window_id} #{@ssh_tmux}' | awk -v h="$1" '$2 == h {print $1; exit}'
@@ -552,7 +507,7 @@ jump() { # $1 ssh host, $2 pane, $3 relay session, $4 session id
     moving
     work switch-client "${client[@]}" -t "$window" \; select-window -t "$window"
     # the host's client from the workstation moves, in the background, so a slow link
-    # does not hold up the caller, which for a click is fzf itself. The kick
+    # does not hold up the caller, which for a click is the sidebar itself. The kick
     # waits for it, or the gather it brings could see the host's old session
     # on show and take the cursor back. A relay just opened has no client
     # there until its ssh logs in, so it is waited for, up to 10s
@@ -578,12 +533,12 @@ jump() { # $1 ssh host, $2 pane, $3 relay session, $4 session id
 }
 
 # runs in the background of a starting sidebar: points the link at its cache
-# once its fzf listens, so a sidebar whose fzf fails to start never takes the
-# link; and again whenever the link is gone, as another sidebar's exit takes
+# once its loop holds the terminal (`ready`), so a sidebar whose loop fails to
+# start never takes the link; and again whenever the link is gone, as another sidebar's exit takes
 # it. A real directory at the link, which a sidebar of an earlier version kept
 # there as its cache, is left to that sidebar to remove on exit
 claim() {
-  until [[ -S $cache/fzf.sock ]]; do sleep 0.1; done
+  until [[ -e $cache/ready ]]; do sleep 0.1; done
   [[ -L $link || ! -e $link ]] && ln -sfn "$cache" "$link"
   while sleep 2; do
     [[ -d $link ]] || ln -sfn "$cache" "$link"
@@ -636,7 +591,7 @@ edge() { # $1 left|up|down, $2 client tty, $3 pane, $4 ssh host
 }
 
 # points TMUX at the frame's server, so frame_main, jump and pick reach the
-# frame as the tmux they run in, as they do from fzf; fails where no frame runs
+# frame as the tmux they run in, as they do from the sidebar; fails where no frame runs
 at_frame() {
   local socket
   socket=$(tmux -L frame display -p '#{socket_path}' 2>/dev/null) || return
@@ -758,15 +713,6 @@ set_hotkey() { # $1 number, $2 ssh host, $3 repo
   kick
 }
 
-# the position in fzf's list (from 1) of the first row whose field $1 is $2
-position() {
-  perl -0ne 'BEGIN { ($f, $v) = splice @ARGV, 0, 2 }
-    $i++; chomp; if ((split /\t/, $_, -1)[$f - 1] eq $v) { print $i; exit }' "$1" "$2" "$cache/rows.0"
-}
-
-# run fzf actions in the running sidebar
-fzf_do() { curl -sf --unix-socket "$cache/fzf.sock" -X POST http://localhost -d "$1"; }
-
 pick() { # $1 entry number, as the rows number the entries
   local host pane relay id repo
   # the running sidebar's list, so N is the number on screen; with none
@@ -793,7 +739,6 @@ pick() { # $1 entry number, as the rows number the entries
   else
     return 0
   fi
-  [[ -S $cache/fzf.sock ]] && fzf_do "pos($(position 5 "$1"))"
 }
 
 # the sidebar's rows, as the picker reads them: a line per host, `H` then its
@@ -1091,39 +1036,22 @@ case $1 in
   jump) jump "$2" "$3" "$4" "$5" ;;
   attach) attach "$2" ;;
   new) new "$2" "$3" "$4" ;;
-  pick-repo) pick_repo "$2" "$3" ;;
   start) start "$2" ;;
   repos) repos ;;
   picker) picker ;;
   close-pane) close_pane ;;
-  keys) case $2 in frame) keys_frame ;; fzf) keys_fzf ;; *) "$self" --help >&2; exit 2 ;; esac ;;
+  keys) case $2 in frame) keys_frame ;; *) "$self" --help >&2; exit 2 ;; esac ;;
   "")
     link=$cache
     cache=$link.$$
-    # a first gather's rows as rows.0, for fzf to start on before
-    # claude-sidebar-loop has written any
-    mkdir "$cache" && mkfifo "$cache/kick" && moved && claude-sidebar-loop rows >"$cache/rows.0"
-    # errors to a log: written to the pane, they stay over fzf until it redraws
-    claude-sidebar-loop "$cache" 2>>"${TMPDIR:-/tmp}/claude-sidebar.log" &
-    loop=$!
+    mkdir "$cache" && mkfifo "$cache/kick" && moved
     claim &
     claimer=$!
     # the link goes only if it is still this sidebar's
-    trap 'kill $loop $claimer 2>/dev/null; [[ $(readlink "$link") == "$cache" ]] && rm -f "$link"; rm -rf "$cache"' EXIT
-    # no --track: it holds back cursor moves while it finds the item again
-    # after each reload, and the list's order is stable without it. Esc and
-    # ctrl-c clear the query rather than closing the sidebar. `load` fires when
-    # a reload's rows are in, not for a keystroke in the filter, and takes the
-    # position the loop left in `cursor` (see Sidebar::reload in serve.rs);
-    # the move to `cursor.taken` keeps a position left meanwhile for the next load
-    mapfile -t binds < <(keys_fzf)
-    bind_args=()
-    for b in "${binds[@]}"; do bind_args+=(--bind "$b"); done
-    fzf --read0 --ansi --delimiter '\t' --with-nth 8.. <"$cache/rows.0" \
-      --listen "$cache/fzf.sock" \
-      --layout reverse --highlight-line --no-scrollbar --info hidden --prompt '' \
-      --bind "load:transform:mv -f '$cache/cursor' '$cache/cursor.taken' 2>/dev/null && echo \"pos(\$(cat '$cache/cursor.taken'))\"; rm -f '$cache/cursor.taken'" \
-      "${bind_args[@]}"
+    trap 'kill $claimer 2>/dev/null; [[ $(readlink "$link") == "$cache" ]] && rm -f "$link"; rm -rf "$cache"' EXIT
+    # the loop owns this terminal. Errors to a log: written to the pane, they
+    # would stay over the list until it redraws
+    CLAUDE_SIDEBAR_SELF=$self claude-sidebar-loop "$cache" 2>>"${TMPDIR:-/tmp}/claude-sidebar.log"
     ;;
   *) "$self" --help >&2; exit 2 ;;
 esac

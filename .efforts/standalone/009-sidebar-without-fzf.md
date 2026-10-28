@@ -37,13 +37,13 @@ and 039's `M-Shift-N` take them over.
   sidebar's own
 
 **Acceptance criteria:**
-- [ ] The sidebar shows no query line and no terminal cursor when focused
-- [ ] `j`/`k`, the arrows and the wheel move the cursor and scroll the rows
-- [ ] `enter` on an entry, and a click on one, show its session in the
+- [x] The sidebar shows no query line and no terminal cursor when focused
+- [x] `j`/`k`, the arrows and the wheel move the cursor and scroll the rows
+- [x] `enter` on an entry, and a click on one, show its session in the
       right pane, locally and through a relay
-- [ ] `esc` in the sidebar puts focus on the right pane
-- [ ] Letters typed in the sidebar change nothing
-- [ ] After a jump from elsewhere the cursor moves to the session on show,
+- [x] `esc` in the sidebar puts focus on the right pane
+- [x] Letters typed in the sidebar change nothing
+- [x] After a jump from elsewhere the cursor moves to the session on show,
       and a cursor moved by hand stays while that session stays on show
 - [ ] `alt-n`, `alt-o` and `alt-p` are not bound, and the keybindings
       file names none of them

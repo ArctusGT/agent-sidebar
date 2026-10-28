@@ -1,29 +1,22 @@
-//! What fzf shows of the frames each gather renders: after each gather
-//! the same frame of the new rows, and at every tick the next frame while
-//! one differs from another, so a Clawd moves. fzf reloads only when the
-//! rows on show change: with none moving, when the rows do; with one, at a
-//! tick, unless the frame repeats the one before it and fzf already has
-//! this gather's rows. Its cursor moves only when the right pane's session
-//! did, or that session's place in the list, so it is not taken from an
-//! entry being browsed to.
+//! What the sidebar's pane shows of the frames each gather renders: after
+//! each gather the same frame of the new rows, and at every tick the next
+//! frame while one differs from another, so a Clawd moves. The pane takes
+//! rows only when the rows on show change: with none moving, when the rows
+//! do; with one, at a tick, unless the frame repeats the one before it and
+//! the pane already has this gather's rows. Its cursor moves only when the
+//! right pane's session did, or that session's place in the list, so it is
+//! not taken from an entry being browsed to.
 
-/// The sidebar's cache, as `Serve` reads it, and its fzf.
+/// The sidebar's cache, as `Serve` reads it, and its pane.
 pub trait Sidebar {
     /// the value `jumped` holds, which each jump in the frame replaces
     fn jumped(&self) -> String;
     /// whether a jump is moving the right pane's client now
     fn moving(&self) -> bool;
-    /// has fzf show the rows of frame `frame`, then, if `cursor` is given,
-    /// move its cursor to that item (from 1) once the rows are in; succeeds
-    /// if fzf took it. The move cannot be a `pos` posted after the reload,
-    /// nor chained to it: fzf resets the cursor when the reload's rows
-    /// arrive, after both, and the move is lost. It has to wait for the
-    /// rows, and for the rows only: not for any later event, such as a
-    /// result of a keystroke in fzf's filter. e2e.sh's cursor cases check
-    /// this against a real fzf
-    fn reload(&mut self, frame: usize, cursor: Option<usize>) -> bool;
-    /// moves fzf's cursor to item `position`, from 1; succeeds if fzf took it
-    fn move_cursor(&mut self, position: usize) -> bool;
+    /// shows `rows`, the items of one frame, with the cursor where it was
+    fn show(&mut self, rows: &[u8]);
+    /// moves the cursor to item `position`, from 1
+    fn move_cursor(&mut self, position: usize);
 }
 
 /// A gather, rendered.
@@ -33,12 +26,12 @@ pub struct Gather {
     /// whether a kick came during it, so what it saw on show may already be
     /// gone
     pub moved: bool,
-    /// the rows of each frame: NUL-terminated fzf items of tab fields
+    /// the rows of each frame: NUL-terminated items of tab fields
     pub frames: Vec<Vec<u8>>,
 }
 
 /// the session on show in the frame's right pane: its item's position in
-/// fzf's list, from 1, and its session id
+/// the list, from 1, and its session id
 #[derive(PartialEq)]
 struct Shown {
     position: usize,
@@ -59,13 +52,13 @@ pub struct Serve<S> {
     /// for each frame, whether it is the same as the frame before it
     /// (frame 0 as the last)
     repeats: Vec<bool>,
-    /// whether fzf has rows of the latest gather
-    fzf_has_rows: bool,
+    /// whether the pane has rows of the latest gather
+    pane_has_rows: bool,
     /// whether the cursor still has to follow the latest gather
     follow_pending: bool,
     /// the value `jumped` had when the latest gather began
     since: String,
-    /// the rows fzf shows, less the session on show, while none moves
+    /// the rows the pane shows, less the session on show, while none moves
     last_rows: Option<Vec<u8>>,
     /// the session on show the cursor was last moved to, and its position:
     /// a session taking the place of the one before it, as one selected
@@ -80,7 +73,7 @@ impl<S: Sidebar> Serve<S> {
             frame: 0,
             frames: Vec::new(),
             repeats: Vec::new(),
-            fzf_has_rows: false,
+            pane_has_rows: false,
             follow_pending: false,
             since: String::new(),
             last_rows: None,
@@ -105,35 +98,35 @@ impl<S: Sidebar> Serve<S> {
         // with one moving, the next tick shows the new rows, so the frames
         // stay evenly spaced; with none, the frame on show reloads if its
         // rows changed other than in the session on show
-        self.fzf_has_rows = !self.animating();
+        self.pane_has_rows = !self.animating();
         let target = self.follow_target();
         let rows = without_shown(&self.frames[self.frame]);
-        let reload = self.fzf_has_rows && self.last_rows.as_ref() != Some(&rows);
-        let took = self.update(reload.then_some(self.frame), target);
-        if reload && took {
+        let reload = self.pane_has_rows && self.last_rows.as_ref() != Some(&rows);
+        self.update(reload.then_some(self.frame), target);
+        if reload {
             self.last_rows = Some(rows);
         }
     }
 
-    /// shows the next frame, if it changes what fzf shows
+    /// shows the next frame, if it changes what the pane shows
     pub fn tick(&mut self) {
         self.frame = (self.frame + 1) % self.repeats.len();
-        let reload = !self.fzf_has_rows || !self.repeats[self.frame];
-        self.fzf_has_rows = true;
+        let reload = !self.pane_has_rows || !self.repeats[self.frame];
+        self.pane_has_rows = true;
         let target = self.follow_target();
         self.update(reload.then_some(self.frame), target);
         self.last_rows = None;
     }
 
-    /// the session on show to move the cursor to, and its position, once fzf
-    /// has the rows its position is counted in, and not for a gather a jump
+    /// the session on show to move the cursor to, and its position, once the
+    /// pane has the rows its position is counted in, and not for a gather a jump
     /// came after, or while one moves: a gather that began before a jump saw
     /// the session on show before it, and would take the cursor back from
     /// where the jump put it. `jumped` and `moving` are read last, just
     /// before the post, so a pick has the least room to land between the
     /// check and the move
     fn follow_target(&mut self) -> Option<Shown> {
-        if !self.follow_pending || !self.fzf_has_rows {
+        if !self.follow_pending || !self.pane_has_rows {
             return None;
         }
         self.follow_pending = false;
@@ -144,18 +137,21 @@ impl<S: Sidebar> Serve<S> {
         .then_some(shown)
     }
 
-    /// reloads fzf with frame `reload_frame`, if any, and moves its cursor to
-    /// `target`, if any, after the rows when both; succeeds if fzf took it
-    fn update(&mut self, reload_frame: Option<usize>, target: Option<Shown>) -> bool {
-        let cursor = target.as_ref().map(|t| t.position);
-        let took = match reload_frame {
-            Some(frame) => self.sidebar.reload(frame, cursor),
-            None => cursor.is_some_and(|position| self.sidebar.move_cursor(position)),
-        };
-        if took && target.is_some() {
+    /// shows frame `reload_frame`, if any, and moves the cursor to `target`,
+    /// if any, after the rows when both
+    fn update(&mut self, reload_frame: Option<usize>, target: Option<Shown>) {
+        if let Some(frame) = reload_frame {
+            self.sidebar.show(&self.frames[frame]);
+        }
+        if let Some(shown) = &target {
+            self.sidebar.move_cursor(shown.position);
             self.last_shown = target;
         }
-        took
+    }
+
+    /// the sidebar, for the input it takes
+    pub fn sidebar(&mut self) -> &mut S {
+        &mut self.sidebar
     }
 }
 
@@ -191,7 +187,7 @@ fn shown(rows: &[u8]) -> Option<Shown> {
     })
 }
 
-/// the position in fzf's list, from 1, of the first item whose tab field
+/// the position in the list, from 1, of the first item whose tab field
 /// `field` (from 0) is `value`
 fn position(rows: &[u8], field: usize, value: &[u8]) -> Option<usize> {
     rows.split(|&b| b == 0)
@@ -203,9 +199,9 @@ fn position(rows: &[u8], field: usize, value: &[u8]) -> Option<usize> {
 mod tests {
     use super::*;
 
-    /// a sidebar recording what fzf is sent. It records a reload with a
-    /// cursor as one entry, `reload N pos M`, and does not model the order
-    /// fzf applies them in; e2e.sh checks that against a real fzf
+    /// a sidebar recording what the pane is sent: `show` with the text of
+    /// the item on show, which tells one frame's rows from another's, and
+    /// `pos` with the position
     #[derive(Default)]
     struct Fake {
         jumped: String,
@@ -220,16 +216,17 @@ mod tests {
         fn moving(&self) -> bool {
             self.moving
         }
-        fn reload(&mut self, frame: usize, cursor: Option<usize>) -> bool {
-            self.sent.push(match cursor {
-                Some(position) => format!("reload {frame} pos {position}"),
-                None => format!("reload {frame}"),
-            });
-            true
+        fn show(&mut self, rows: &[u8]) {
+            let on_show = String::from_utf8_lossy(rows)
+                .split('\0')
+                .find(|item| item.split('\t').nth(SHOWN_FIELD) == Some("1"))
+                .and_then(|item| item.rsplit('\t').next())
+                .map(String::from)
+                .unwrap_or_default();
+            self.sent.push(format!("show {on_show}"));
         }
-        fn move_cursor(&mut self, position: usize) -> bool {
+        fn move_cursor(&mut self, position: usize) {
             self.sent.push(format!("pos {position}"));
-            true
         }
     }
 
@@ -286,15 +283,15 @@ mod tests {
     }
 
     #[test]
-    fn still_rows_reload_only_when_they_change() {
+    fn still_rows_show_only_when_they_change() {
         let mut serve = sidebar();
         serve.gathered(gather("j1", frames(4, false)));
-        assert_eq!(sent(&mut serve), ["reload 0 pos 2"]);
+        assert_eq!(sent(&mut serve), ["show still", "pos 2"]);
         assert!(!serve.animating());
         serve.gathered(gather("j1", frames(4, false)));
         assert!(sent(&mut serve).is_empty());
         serve.gathered(gather("j1", vec![rows("new"); 4]));
-        assert_eq!(sent(&mut serve), ["reload 0"]);
+        assert_eq!(sent(&mut serve), ["show new"]);
     }
 
     #[test]
@@ -314,7 +311,7 @@ mod tests {
     }
 
     #[test]
-    fn a_moving_clawd_reloads_at_each_tick_not_at_the_gather() {
+    fn a_moving_clawd_shows_at_each_tick_not_at_the_gather() {
         let mut serve = sidebar();
         serve.gathered(gather("j1", frames(4, true)));
         assert!(serve.animating());
@@ -325,17 +322,18 @@ mod tests {
         assert_eq!(
             sent(&mut serve),
             [
-                "reload 1 pos 2",
-                "reload 2",
-                "reload 3",
-                "reload 0",
-                "reload 1"
+                "show frame 1",
+                "pos 2",
+                "show frame 2",
+                "show frame 3",
+                "show frame 0",
+                "show frame 1"
             ]
         );
     }
 
     #[test]
-    fn a_repeated_frame_reloads_only_for_a_new_gather() {
+    fn a_repeated_frame_shows_only_for_a_new_gather() {
         let mut serve = sidebar();
         // frames 1 and 3 repeat the frame before them
         let pairs = || vec![rows("a"), rows("a"), rows("b"), rows("b")];
@@ -343,10 +341,10 @@ mod tests {
         serve.tick();
         serve.tick();
         serve.tick();
-        assert_eq!(sent(&mut serve), ["reload 1 pos 2", "reload 2"]);
+        assert_eq!(sent(&mut serve), ["show a", "pos 2", "show b"]);
         serve.gathered(gather("j1", pairs()));
         serve.tick();
-        assert_eq!(sent(&mut serve), ["reload 0"]);
+        assert_eq!(sent(&mut serve), ["show a"]);
     }
 
     #[test]
@@ -354,7 +352,7 @@ mod tests {
         let mut serve = sidebar();
         serve.sidebar.jumped = "j2".into();
         serve.gathered(gather("j1", frames(1, false)));
-        assert_eq!(sent(&mut serve), ["reload 0"]);
+        assert_eq!(sent(&mut serve), ["show still"]);
         serve.sidebar.jumped = "j1".into();
         serve.gathered(Gather {
             moved: true,
@@ -383,7 +381,7 @@ mod tests {
         .concat()
         .into_bytes();
         serve.gathered(gather("j1", vec![swapped]));
-        assert_eq!(sent(&mut serve), ["reload 0 pos 2"]);
+        assert_eq!(sent(&mut serve), ["show c", "pos 2"]);
     }
 
     #[test]

@@ -26,7 +26,7 @@ claim_server() { # $1 name
   return 0
 }
 
-# a directory for one run: short, as fzf's socket path must fit in 104
+# a directory for one run: short, as a unix socket's path must fit in 104
 # bytes, with a `bin/` first on the PATH of everything the check runs, holding
 # the binary and a `tmux` that reaches server $1 wherever TMUX is unset, as the
 # usual tmux does for claude-sessions. HOME and the state directory are

@@ -1,31 +1,39 @@
 //! `claude-sidebar` starts this as one of its loops; see `USAGE`.
 
 mod frames;
-mod fzf;
 mod gather;
 mod json;
 mod pins;
+mod screen;
 mod serve;
 mod session;
 mod sessions;
+mod term;
 
 use frames::{FRAME_COUNT, View};
 use gather::Host;
+use screen::{GUTTER, Screen};
 use serve::{Gather, Serve, Sidebar};
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
+use std::process::{Command, Stdio};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use term::{Input, Terminal};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 const USAGE: &str = "\
 claude-sidebar-loop CACHE: gather the sidebar's sessions every second, or
 at once on a line through the fifo CACHE/kick, render each gather's frames
-into CACHE/rows.0 on, a file a frame, and show them in the sidebar's fzf,
-through fzf's socket CACHE/fzf.sock, 8 frames a second while a Clawd moves.
-claude-sidebar starts it; it runs until killed.
-claude-sidebar-loop rows: gather once and print the list, as fzf reads it.
+into CACHE/rows.0 on, a file a frame, and draw them on the terminal it
+runs in, the sidebar's pane, 8 frames a second while a Clawd moves. It owns
+that terminal: Up, Down, k, j and the wheel move the cursor, Enter or a click
+runs `claude-sidebar jump` for the entry (CLAUDE_SIDEBAR_SELF, the script's
+path), Esc focuses the frame's right pane, and other keys do nothing. Once it
+holds the terminal it makes CACHE/ready. claude-sidebar starts it; it runs
+until killed.
+claude-sidebar-loop rows: gather once and print the list, as it is drawn.
 claude-sidebar-loop sessions: print this host's sessions, as claude-sessions
 does.
 A gather reads this host's sessions from the state files in
@@ -41,6 +49,9 @@ by it, from ${XDG_STATE_HOME:-~/.local/state}/claude-sidebar/pins, which
 
 /// 8 frames a second
 const TICK: Duration = Duration::from_millis(125);
+
+/// how often `resizing` looks at the terminal's size
+const RESIZE_EVERY: Duration = Duration::from_millis(200);
 
 /// how long `gathering` waits for a kick after a gather before the next
 const GATHER_EVERY: Duration = Duration::from_secs(1);
@@ -82,11 +93,46 @@ fn run(cache: Cache, warn: f64) {
             std::process::exit(1);
         }
     };
-    let (send, gathers) = mpsc::channel();
+    let terminal = match Terminal::take() {
+        Ok(terminal) => terminal,
+        Err(err) => {
+            eprintln!("claude-sidebar-loop: the terminal: {err}");
+            std::process::exit(1);
+        }
+    };
+    let (send, events) = mpsc::channel();
     let gathering_cache = cache.clone();
-    thread::spawn(move || gathering(&gathering_cache, warn, &kicks, &send));
+    let gathering_send = send.clone();
+    thread::spawn(move || gathering(&gathering_cache, warn, &kicks, &gathering_send));
+    let inputs_send = send.clone();
+    thread::spawn(move || {
+        term::read_inputs(|input| {
+            let _ = inputs_send.send(Event::Input(input));
+        });
+        let _ = inputs_send.send(Event::Closed);
+    });
+    thread::spawn(move || resizing(&send));
+    if let Err(err) = fs::write(cache.dir.join("ready"), "") {
+        eprintln!("claude-sidebar-loop: {}/ready: {err}", cache.dir.display());
+    }
     let dir = cache.dir.clone();
-    serve(Serve::new(cache), &gathers, &dir);
+    serve(Serve::new(Pane::new(cache)), &events, &dir);
+    drop(terminal);
+}
+
+/// sends a `Resize` whenever the terminal's size changes, as it is looked at
+fn resizing(send: &Sender<Event>) {
+    let mut last = term::size();
+    loop {
+        thread::sleep(RESIZE_EVERY);
+        let now = term::size();
+        if now != last {
+            last = now;
+            if send.send(Event::Resize).is_err() {
+                return;
+            }
+        }
+    }
 }
 
 /// the first `count` frames of a gather's `hosts`, for this terminal, now,
@@ -118,44 +164,20 @@ fn warn_level() -> f64 {
     }
 }
 
-/// the columns an fzf item's line has in this terminal, past the 2 of fzf's
-/// pointer and marker; read on each render, so the lines follow a resize.
-/// 80 columns with no terminal, as `tput cols` takes
+/// the columns an item's line has in this terminal, past the gutter; read on
+/// each render, so the lines follow a resize. 80 columns with no terminal, as
+/// `tput cols` takes
 fn line_width() -> i64 {
-    terminal_columns().unwrap_or(80) as i64 - 2
-}
-
-/// the columns of this process's controlling terminal, as its pane has them
-fn terminal_columns() -> Option<u16> {
-    #[repr(C)]
-    #[derive(Default)]
-    struct Winsize {
-        rows: u16,
-        cols: u16,
-        x_pixels: u16,
-        y_pixels: u16,
-    }
-    unsafe extern "C" {
-        fn ioctl(fd: std::ffi::c_int, request: std::ffi::c_ulong, ...) -> std::ffi::c_int;
-    }
-    #[cfg(target_os = "macos")]
-    const TIOCGWINSZ: std::ffi::c_ulong = 0x40087468;
-    #[cfg(target_os = "linux")]
-    const TIOCGWINSZ: std::ffi::c_ulong = 0x5413;
-    use std::os::fd::AsRawFd;
-    let tty = File::open("/dev/tty").ok()?;
-    let mut size = Winsize::default();
-    // SAFETY: TIOCGWINSZ writes one winsize, which `size` is, to a live fd
-    let ok = unsafe { ioctl(tty.as_raw_fd(), TIOCGWINSZ, &mut size as *mut Winsize) } == 0;
-    (ok && size.cols > 0).then_some(size.cols)
+    term::size().map_or(80, |(_, cols)| cols) as i64 - GUTTER as i64
 }
 
 /// hands `serve` each gather, its rows written to the cache `dir` in the
-/// same step, and while a Clawd moves each tick between
-fn serve(mut serve: Serve<Cache>, gathers: &Receiver<Gather>, dir: &Path) {
+/// same step, each input, and while a Clawd moves each tick between; returns
+/// when the terminal closes
+fn serve(mut serve: Serve<Pane>, events: &Receiver<Event>, dir: &Path) {
     let mut next_tick = Instant::now();
     loop {
-        match next_event(serve.animating(), &mut next_tick, gathers) {
+        match next_event(serve.animating(), &mut next_tick, events) {
             Some(Event::Gather(gather)) => {
                 if let Err(err) = write_rows(dir, &gather.frames) {
                     eprintln!("claude-sidebar-loop: {err}");
@@ -163,36 +185,44 @@ fn serve(mut serve: Serve<Cache>, gathers: &Receiver<Gather>, dir: &Path) {
                 serve.gathered(gather)
             }
             Some(Event::Tick) => serve.tick(),
-            None => return,
+            Some(Event::Input(input)) => serve.sidebar().input(input),
+            Some(Event::Resize) => serve.sidebar().resize(),
+            Some(Event::Closed) | None => return,
         }
     }
 }
 
 enum Event {
     Gather(Gather),
+    Input(Input),
+    Resize,
+    /// the terminal has ended
+    Closed,
+    /// made by `next_event`, never sent
     Tick,
 }
 
-/// waits for the next gather, or, while `animating`, for that or the tick
+/// waits for the next event, or, while `animating`, for that or the tick
 /// at `next_tick`, then moves `next_tick` on: a tick after a gather while
-/// still, a tick after a tick. Ticks keep to a schedule, so a slow reload
+/// still, a tick after a tick. Ticks keep to a schedule, so a slow redraw
 /// does not slow the frame rate; behind, the missed ones are dropped, and
-/// the tick comes before a gather waiting. None once the gathering has
-/// stopped
+/// the tick comes before an event waiting. None once every sender has gone
 fn next_event(
     animating: bool,
     next_tick: &mut Instant,
-    gathers: &Receiver<Gather>,
+    events: &Receiver<Event>,
 ) -> Option<Event> {
     if !animating {
-        let gather = gathers.recv().ok()?;
-        *next_tick = Instant::now() + TICK;
-        return Some(Event::Gather(gather));
+        let event = events.recv().ok()?;
+        if matches!(event, Event::Gather(_)) {
+            *next_tick = Instant::now() + TICK;
+        }
+        return Some(event);
     }
     let delay = next_tick.saturating_duration_since(Instant::now());
     if !delay.is_zero() {
-        match gathers.recv_timeout(delay) {
-            Ok(gather) => return Some(Event::Gather(gather)),
+        match events.recv_timeout(delay) {
+            Ok(event) => return Some(event),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return None,
         }
@@ -230,18 +260,18 @@ fn kicks(dir: &Path) -> io::Result<Receiver<()>> {
 /// whether a kick came during it, so what it saw on show in the frame may
 /// already be gone; then gathers again at once. Returns once nothing takes
 /// the gathers
-fn gathering(cache: &Cache, warn: f64, kicks: &Receiver<()>, send: &Sender<Gather>) {
+fn gathering(cache: &Cache, warn: f64, kicks: &Receiver<()>, send: &Sender<Event>) {
     loop {
         drained(kicks); // the kicks this gather answers
         let since = cache.jumped();
         let frames = render(&gather::gather(), FRAME_COUNT, warn);
         let moved = drained(kicks);
         if send
-            .send(Gather {
+            .send(Event::Gather(Gather {
                 since,
                 moved,
                 frames,
-            })
+            }))
             .is_err()
         {
             return;
@@ -283,31 +313,13 @@ fn read_logged(path: &Path) -> Vec<u8> {
 }
 
 /// the sidebar's cache directory, where `claude-sidebar` leaves the kick
-/// fifo, `jumped`, the `moving.*` marks and fzf's socket, and this leaves
-/// the rows and the `cursor` fzf's `load` bind takes
+/// fifo, `jumped` and the `moving.*` marks, and this leaves the rows
 #[derive(Clone)]
 struct Cache {
     dir: PathBuf,
 }
 
 impl Cache {
-    /// whether fzf took `action`; a sidebar starting before its fzf listens
-    /// fails quietly, as the next gather tries again
-    fn post(&self, action: &str) -> bool {
-        fzf::post(&self.dir.join("fzf.sock"), action).is_ok()
-    }
-
-    /// leaves `position` in `cursor` for fzf's `load` bind, replacing any there;
-    /// written aside and renamed in, so the bind never reads half of it
-    fn leave_cursor(&self, position: usize) -> bool {
-        let new = self.dir.join("cursor.new");
-        fs::write(&new, position.to_string())
-            .and_then(|_| fs::rename(&new, self.dir.join("cursor")))
-            .is_ok()
-    }
-}
-
-impl Sidebar for Cache {
     fn jumped(&self) -> String {
         let jumped = read_logged(&self.dir.join("jumped"));
         String::from_utf8_lossy(&jumped)
@@ -326,27 +338,109 @@ impl Sidebar for Cache {
                 .any(|e| e.file_name().as_encoded_bytes().starts_with(b"moving."))
         })
     }
+}
 
-    /// as `Sidebar::reload` says: the cursor, if any, is left for fzf's
-    /// `load` bind first, and taken back if the post fails. A position left
-    /// is always taken by the load its reload brings, which fzf runs for each
-    /// reload it accepts, so none outlives this call but by that load
-    fn reload(&mut self, frame: usize, cursor: Option<usize>) -> bool {
-        if cursor.is_some_and(|position| !self.leave_cursor(position)) {
-            return false;
+/// the sidebar's pane: the screen, drawn on this terminal, and what its
+/// keys and mouse do
+struct Pane {
+    cache: Cache,
+    screen: Screen,
+    /// the bytes last drawn, so an unchanged screen is not written again
+    drawn: Vec<u8>,
+}
+
+impl Pane {
+    fn new(cache: Cache) -> Pane {
+        let (rows, cols) = term::size().unwrap_or((24, 80));
+        Pane {
+            cache,
+            screen: Screen::new(rows, cols),
+            drawn: Vec::new(),
         }
-        let took = self.post(&format!(
-            "reload-sync(cat '{}')",
-            rows_path(&self.dir, frame).display()
-        ));
-        if !took && cursor.is_some() {
-            let _ = fs::remove_file(self.dir.join("cursor"));
-        }
-        took
     }
 
-    fn move_cursor(&mut self, position: usize) -> bool {
-        self.post(&format!("pos({position})"))
+    fn draw(&mut self) {
+        let bytes = self.screen.draw();
+        if bytes == self.drawn {
+            return;
+        }
+        let mut out = io::stdout().lock();
+        if let Err(err) = out.write_all(&bytes).and_then(|_| out.flush()) {
+            eprintln!("claude-sidebar-loop: drawing: {err}");
+        }
+        self.drawn = bytes;
+    }
+
+    fn resize(&mut self) {
+        if let Some((rows, cols)) = term::size() {
+            self.screen.rows = rows;
+            self.screen.cols = cols;
+            self.drawn.clear();
+            self.draw();
+        }
+    }
+
+    fn input(&mut self, input: Input) {
+        match input {
+            Input::Up => self.screen.move_by(-1),
+            Input::Down => self.screen.move_by(1),
+            Input::Enter => return self.jump(),
+            Input::Esc => return focus_right_pane(),
+            Input::Click { row } => {
+                if self.screen.click(row) {
+                    self.draw();
+                    self.jump();
+                }
+                return;
+            }
+        }
+        self.draw();
+    }
+
+    /// has `claude-sidebar jump` show the entry under the cursor
+    fn jump(&self) {
+        let Some(target) = self.screen.selected() else {
+            return;
+        };
+        let script = std::env::var("CLAUDE_SIDEBAR_SELF").unwrap_or_else(|_| "claude-sidebar".into());
+        run_detached(Command::new(script).arg("jump").args(target));
+    }
+}
+
+/// runs `command` without waiting for it, its errors going where this one's
+/// do, and reaps it when it ends
+fn run_detached(command: &mut Command) {
+    match command.stdin(Stdio::null()).stdout(Stdio::null()).spawn() {
+        Ok(mut child) => {
+            thread::spawn(move || child.wait());
+        }
+        Err(err) => eprintln!("claude-sidebar-loop: {command:?}: {err}"),
+    }
+}
+
+/// focuses the frame's right pane, from the sidebar's, which is how the
+/// frame's own M-s leaves it
+fn focus_right_pane() {
+    run_detached(Command::new("tmux").args(["select-pane", "-t", "{right}"]));
+}
+
+impl Sidebar for Pane {
+    fn jumped(&self) -> String {
+        self.cache.jumped()
+    }
+
+    fn moving(&self) -> bool {
+        self.cache.moving()
+    }
+
+    fn show(&mut self, rows: &[u8]) {
+        self.screen.set_rows(rows);
+        self.draw();
+    }
+
+    fn move_cursor(&mut self, position: usize) {
+        self.screen.set_cursor(position);
+        self.draw();
     }
 }
 
