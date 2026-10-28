@@ -171,9 +171,9 @@ fn placeholder(host: &Host, number: usize, repo: &str, tag: &str, frames: &mut [
         "",
     ]
     .join("\t");
-    // under the picture's 8 cells, as the numbers of the entries are
+    // the picture's 8 cells and a space, as an entry's number follows them
     let item = format!(
-        "{fields}{DIM}        {number} {tag}{}\n          no session{RESET}\0",
+        "{fields}{DIM}         {number} {tag}{}\n           no session{RESET}\0",
         last_part(repo)
     );
     for frame in frames {

@@ -25,19 +25,8 @@ impl Pins {
 
     pub fn parse(text: &str) -> Pins {
         let mut pins = Pins::default();
-        for line in text.lines() {
-            let mut fields = line.split('\t');
-            let parsed = (|| {
-                let number: usize = fields.next()?.parse().ok().filter(|&n| n < 10)?;
-                Some((
-                    number,
-                    fields.next()?.to_string(),
-                    fields.next()?.to_string(),
-                ))
-            })();
-            if let Some((number, host, repo)) = parsed {
-                pins.0[number] = Some((host, repo));
-            }
+        for (number, host, repo) in text.lines().filter_map(parse_line) {
+            pins.0[number] = Some((host, repo));
         }
         pins
     }
@@ -52,8 +41,15 @@ impl Pins {
 
     /// whether `repo` on ssh host `host` holds a hotkey
     pub fn holds(&self, host: &str, repo: &str) -> bool {
-        self.slots().any(|(_, h, r)| h == host && r == repo)
+        self.0.iter().flatten().any(|(h, r)| h == host && r == repo)
     }
+}
+
+/// a line of the pins file as (number, ssh host, repo), if it is one
+fn parse_line(line: &str) -> Option<(usize, String, String)> {
+    let mut fields = line.split('\t');
+    let number: usize = fields.next()?.parse().ok().filter(|&n| n < 10)?;
+    Some((number, fields.next()?.to_string(), fields.next()?.to_string()))
 }
 
 fn path() -> PathBuf {
