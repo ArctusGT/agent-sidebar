@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** The `M-Space` picker shows each item's host and kind at a glance, in the sidebar's host colours, with a mark or small sprite per kind, so a session, a repo and an unreachable host read apart without reading the words
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
