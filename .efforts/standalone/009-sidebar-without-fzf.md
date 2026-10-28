@@ -45,7 +45,7 @@ and 039's `M-Shift-N` take them over.
 - [x] Letters typed in the sidebar change nothing
 - [x] After a jump from elsewhere the cursor moves to the session on show,
       and a cursor moved by hand stays while that session stays on show
-- [ ] `alt-n`, `alt-o` and `alt-p` are not bound, and the keybindings
+- [x] `alt-n`, `alt-o` and `alt-p` are not bound, and the keybindings
       file names none of them
 - [ ] **Maintainer:** On the Mac, the wheel and clicks work in the sidebar
       as they do in other panes
