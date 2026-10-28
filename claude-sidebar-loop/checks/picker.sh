@@ -524,12 +524,18 @@ check "Tab completes a unique partial alias" query_is ':connect build.lab'
 key Escape
 wait_for "the float to close" 3 float_gone
 # several matches complete to what they share
-printf 'Host shared-aa\nHost shared-ab\nHost pre-two pre\n' >>"$run/home/.ssh/conf.d/lab.conf"
+printf 'Host shared-aa\nHost shared-ab\nHost pre-two pre\nHost zzz2ab zzz2abc\n' >>"$run/home/.ssh/conf.d/lab.conf"
 open
 typed ':connect sh'
 key Tab
 wait_for "the shared prefix" 5 query_is ':connect shared-a'
 check "Tab completes several aliases to their shared prefix" query_is ':connect shared-a'
+# aliases matching inside, whose shared prefix is not the typed text, are left
+for _ in $(seq 8); do key BSpace; done
+typed_more ':connect ' 2ab
+key Tab
+sleep 0.5
+check "Tab does not replace text with a prefix that does not extend it" query_is ':connect 2ab'
 key Escape
 wait_for "the float to close" 3 float_gone
 # Enter on the alias under the cursor adds it

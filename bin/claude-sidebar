@@ -1018,8 +1018,8 @@ picker_list() { # $1 scratch directory
 
 # the completion of query $FZF_QUERY, as fzf's change-query: a partial command
 # after `:` to the command and a space, and a partial alias after `:connect ` to
-# the alias, or the longest prefix the aliases that match share where it is
-# longer than the text. Nothing is printed where there is nothing to complete
+# the alias, or the longest prefix the aliases that match share where it extends
+# the text. Nothing is printed where there is nothing to complete
 picker_tab() {
   local typed alias common first=1
   case $FZF_QUERY in
@@ -1032,7 +1032,8 @@ picker_tab() {
           while [[ $alias != "$common"* ]]; do common=${common%?}; done
         fi
       done 4< <(picker_alias_items "$FZF_QUERY" | cut -d$'\x1f' -f7)
-      ((${#common} > ${#typed})) && printf 'change-query(:connect %s)' "$common" ;;
+      # only a prefix extends what was typed; the filter also matches inside
+      [[ $common == "$typed"?* ]] && printf 'change-query(:connect %s)' "$common" ;;
     :*)
       [[ connect == "${FZF_QUERY#:}"* ]] && printf 'change-query(:connect )' ;;
   esac
