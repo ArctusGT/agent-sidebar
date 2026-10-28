@@ -909,8 +909,8 @@ picker_path() {
   esac
 }
 
-# start a session in directory $2 on the host headed $1, which the hosts picker_items
-# listed in $3/heads name, whether or not their scans have returned. A host the rows
+# start a session in directory $2 on the host headed $1, which the hosts picker()
+# filed in $3/heads name, whether or not their scans have returned. A host the rows
 # marked down, or whose scan failed ($3/N.down, for its Nth line), opens nothing
 picker_start_typed() {
   local host relay label down n=0 found=0

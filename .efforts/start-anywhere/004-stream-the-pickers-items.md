@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** The `M-Space` picker opens at once with every host's sessions, adds each host's repos as that host answers, shows fzf's spinner until the last has, and greys out a host that fails as unreachable
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
