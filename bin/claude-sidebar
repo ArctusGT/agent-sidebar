@@ -84,12 +84,19 @@
 #                     it opens nothing; Esc opens nothing, as do the frame's
 #                     keys for the picker and close-pane (M-Space and M-w by
 #                     default), which close it. Text starting with
-#                     `:` is a command: `:connect` lists the `Host` aliases of
-#                     ~/.ssh/config (and the files it `Include`s) that the
-#                     hosts file does not have, and the one picked is
-#                     appended to the hosts file as a [[host]] table, which
-#                     the sidebar lists from its next gather; any other
+#                     `:` is a command: once the query reads `:connect` the
+#                     items are the `Host` aliases of ~/.ssh/config (and the
+#                     files it `Include`s) that the hosts file does not have,
+#                     filtered by the text after it, any case; Enter adds the
+#                     one under the cursor, or the alias the text names
+#                     exactly, to the hosts file as a [[host]] table, which
+#                     the sidebar lists from its next gather, and deleting
+#                     back past `:connect` brings the sessions and repos back.
+#                     Tab completes the query: `:con` to `:connect `, and a
+#                     partial alias to the alias, or to the prefix the aliases
+#                     that match share. Any other
 #                     command is reported in tmux's message line
+#   picker-fzf        the picker's own fzf bindings call this; not for typing
 #   close-pane        close the active pane of the usual tmux's client in the
 #                     frame's right pane, as `kill-pane` there would, on the
 #                     host where that window is an ssh-tmux relay. The frame's
@@ -898,23 +905,25 @@ picker() {
   rows=$(picker_rows)
   sed -n 's/^H.//p' <<<"$rows" >"$tmp/heads"
   # a query starting with `!` or `:` is a command, not a filter: search is off,
-  # so the cursor stays on an item whatever the command says
+  # so the cursor stays on an item whatever the command says. The items are
+  # also filed as they come, for picker_replay to bring them back after `:connect`
   close=$(picker_close_keys)
   # the shown field is the seventh; the six before it are what is read back from
   # the chosen item
   out=$(fzf --delimiter $'\x1f' --with-nth 7 --ansi --layout reverse --no-sort --print-query \
     ${close:+--bind "$close:abort"} \
     --prompt 'start or show> ' --with-shell 'bash -c' \
-    --header 'enter: show or start   HEADING:PATH: new directory   ! COMMAND: run in the item'"'"'s directory   :connect: add a host' \
-    --bind 'change:transform:case "$FZF_QUERY" in "!"* | ":"*) echo disable-search ;; *) echo enable-search ;; esac' \
-    < <(picker_items "$tmp" "$rows"))
+    --header 'enter: show or start   HEADING:PATH: new directory   ! COMMAND: run in the item'"'"'s directory   :connect: add a host   tab: complete' \
+    --bind "change:transform:$(printf '%q ' "$self" picker-fzf change "$tmp")" \
+    --bind "tab:transform:$(printf '%q ' "$self" picker-fzf tab)" \
+    < <({ picker_items "$tmp" "$rows" | tee "$tmp/items"; : >"$tmp/items.done"; }))
   status=$?
   ((status == 0 || status == 1)) || return 0
   { read -r query; read -r chosen; } <<<"$out"
   query=${query#"${query%%[![:space:]]*}"}
   query=${query%"${query##*[![:space:]]}"}
   if [[ $query == :* ]]; then
-    picker_command "${query#:}"
+    picker_command "${query#:}" "$chosen"
     return 0
   fi
   # no item matched: the text is a directory to start in, or says it is not one
@@ -938,14 +947,113 @@ picker() {
   fi
 }
 
-# the picker's command $1, which followed a `:`. Esc in a command's own list, and
-# a command that is not one, change nothing
-picker_command() {
+# the picker's command $1, which followed a `:`, with $2 the item chosen when
+# fzf exited. Esc, and a command that is not one, change nothing
+picker_command() { # $1 command text, $2 chosen item
   local name=${1#"${1%%[![:space:]]*}"}
   case $name in
-    connect) picker_connect ;;
+    connect | "connect "*) picker_connect "${name#connect}" "$2" ;;
     *) tmux display-message "unknown command :${name//#/##}: try :connect" ;;
   esac
+}
+
+# the picker's items while the query reads `:connect`: one per alias that
+# connect_candidates lists and that holds the text after `:connect`, any case.
+# Six empty fields, which no session, repo or unreachable item has, then the
+# alias as shown
+picker_alias_items() { # $1 the query
+  local alias
+  connect_candidates "$(hosts_file)" | grep -iF -- "$(connect_filter "$1")" |
+    while IFS= read -r alias; do
+      printf '\x1f\x1f\x1f\x1f\x1f\x1f%s\n' "$alias"
+    done
+}
+
+# the text of query $1 after `:connect`, with the spaces around it gone
+connect_filter() {
+  local rest=${1#:connect}
+  rest=${rest#"${rest%%[![:space:]]*}"}
+  printf '%s' "${rest%"${rest##*[![:space:]]}"}"
+}
+
+# fzf's own bindings in the picker, as `claude-sidebar picker-fzf ACTION`, which
+# print fzf actions for $FZF_QUERY: `change` (with $1, the picker's scratch
+# directory) switches search off for a command and reloads the items while the
+# query enters or leaves `:connect`, and `tab` completes the query. `list`
+# is what that reload shows: the aliases or the sessions and repos, as the
+# query last filed in $1/query reads. Reloads run apart from the typing and can
+# end out of turn, so each shows the latest query's items, not its own
+picker_fzf() { # $1 action, $2 scratch directory
+  case $1 in
+    change) picker_change "$2" ;;
+    tab) picker_tab ;;
+    list) picker_list "$2" ;;
+  esac
+}
+
+picker_change() { # $1 scratch directory
+  local reload
+  printf '%s' "$FZF_QUERY" >"$1/query"
+  reload=$(printf '%q ' "$self" picker-fzf list "$1")
+  case $FZF_QUERY in
+    :connect | ":connect "*)
+      : >"$1/connect"
+      printf 'disable-search+reload(%s)' "$reload"
+      return ;;
+    "!"* | ":"*) printf 'disable-search' ;;
+    *) printf 'enable-search' ;;
+  esac
+  # leaving `:connect`: the sessions and repos come back
+  [[ ! -e $1/connect ]] || { rm -f "$1/connect"; printf '+reload(%s)' "$reload"; }
+}
+
+picker_list() { # $1 scratch directory
+  local query
+  query=$(<"$1/query")
+  case $query in
+    :connect | ":connect "*) picker_alias_items "$query" ;;
+    *) picker_replay "$1" ;;
+  esac
+}
+
+# the completion of query $FZF_QUERY, as fzf's change-query: a partial command
+# after `:` to the command and a space, and a partial alias after `:connect ` to
+# the alias, or the longest prefix the aliases that match share where it is
+# longer than the text. Nothing is printed where there is nothing to complete
+picker_tab() {
+  local typed alias common first=1
+  case $FZF_QUERY in
+    ":connect "*)
+      typed=$(connect_filter "$FZF_QUERY")
+      while IFS= read -r alias <&4; do
+        if ((first)); then
+          common=$alias first=0
+        else
+          while [[ $alias != "$common"* ]]; do common=${common%?}; done
+        fi
+      done 4< <(picker_alias_items "$FZF_QUERY" | cut -d$'\x1f' -f7)
+      ((${#common} > ${#typed})) && printf 'change-query(:connect %s)' "$common" ;;
+    :*)
+      [[ connect == "${FZF_QUERY#:}"* ]] && printf 'change-query(:connect )' ;;
+  esac
+  return 0
+}
+
+# the picker's items again, from the file the picker keeps them in: what is
+# there, and what follows until the picker's scans are done
+picker_replay() { # $1 scratch directory
+  local line
+  exec 4<"$1/items"
+  while :; do
+    if IFS= read -r line <&4; then
+      printf '%s\n' "$line"
+    elif [[ -e $1/items.done ]]; then
+      cat <&4
+      return 0
+    else
+      sleep 0.1
+    fi
+  done
 }
 
 # the hosts file, where the loop reads it (see `gather.rs`)
@@ -986,19 +1094,28 @@ connect_candidates() {
     read_config("$home/.ssh/config", 0)' "$HOME" "$1"
 }
 
-# `:connect`: pick one of the ssh config's hosts the hosts file lacks, and
-# append it to the file. Esc in the list adds nothing
-picker_connect() {
-  local file aliases host
+# `:connect`: add to the hosts file the host $1, the text after `:connect`, when
+# it is one of connect_candidates' aliases, and otherwise the alias on the item
+# $2 chosen in the picker. Neither is reported
+picker_connect() { # $1 text after :connect, $2 chosen item
+  local file aliases host i1 i2 i3 i4 i5 i6 picked
   file=$(hosts_file)
   aliases=$(connect_candidates "$file")
   if [[ -z $aliases ]]; then
     tmux display-message "no host in ~/.ssh/config that the sidebar lacks"
     return 0
   fi
-  # Esc and ctrl-c leave host empty
-  host=$(fzf --layout reverse --prompt 'connect> ' ${close:+--bind "$close:abort"} --header 'enter: add the host to the sidebar   esc: cancel' <<<"$aliases")
-  [[ -z $host ]] || picker_add_host "$file" "$host"
+  host=$(connect_filter ":connect$1")
+  if [[ -z $host ]] || ! grep -qxF -- "$host" <<<"$aliases"; then
+    IFS=$'\x1f' read -r i1 i2 i3 i4 i5 i6 picked <<<"$2"
+    host=
+    [[ -n $i1$i2$i3$i4$i5$i6 ]] || ! grep -qxF -- "$picked" <<<"$aliases" || host=$picked
+  fi
+  if [[ -z $host ]]; then
+    tmux display-message "no host to add: ${1//#/##}"
+    return 0
+  fi
+  picker_add_host "$file" "$host"
 }
 
 # append a [[host]] table for ssh alias $2 to hosts file $1, after what is there,
@@ -1099,6 +1216,7 @@ case $1 in
   start) start "$2" ;;
   repos) repos ;;
   picker) picker ;;
+  picker-fzf) picker_fzf "$2" "$3" ;;
   close-pane) close_pane ;;
   keys) case $2 in frame) keys_frame ;; *) "$self" --help >&2; exit 2 ;; esac ;;
   "")
