@@ -840,7 +840,7 @@ picker_rows() {
 # gathers, then each host's repos, `~` first, as `repos` lists them, when that
 # host's scan returns; the scans run at once, so the quickest host is first. A
 # host the rows mark unreachable, or whose repos do not come, has one item of an
-# empty directory, shown grey and marked so. A repo with a session on its host
+# empty directory, shown grey but for its heading's colour, and marked so. A repo with a session on its host
 # has a plain mark, one without a dim one. $1 is a directory for the scans'
 # files, which the caller removes, and $2 the rows as picker_rows prints them
 picker_items() { # $1 scratch directory, $2 picker_rows' output
@@ -854,7 +854,7 @@ picker_items() { # $1 scratch directory, $2 picker_rows' output
     if [[ $kind == H ]]; then
       i=$((i + 1))
       # a heading's fields come as: host, relay, label, then 1 where unreachable
-      # and the colour's SGR parameters
+      # and the colour's SGR parameters, which come in the field read as repo
       hosts[i]=$host relays[i]=$relay labels[i]=$pane up[i]=$((1 - id))
       colours[i]=$'\e['$repo'm'
       : >"$tmp/$i.live"
@@ -867,11 +867,7 @@ picker_items() { # $1 scratch directory, $2 picker_rows' output
         picker_unreachable "${hosts[i]}" "${relays[i]}" "${labels[i]}" "${colours[i]}"
       fi
     elif ((up[i])); then
-      case $state in
-        working) mark=$'\e[32m󰚩\e[0m' ;;
-        waiting) mark=$'\e[33m󰀦\e[0m' ;;
-        *) mark=$'󰚩' ;;
-      esac
+      mark=$(picker_session_mark "$state")
       [[ -z $repo ]] || echo "$repo" >>"$tmp/$i.live"
       printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s  %s%s%s  session  %s  %s\n' "$host" "$relay" "$pane" "$id" "${repo:-~}" \
         "${labels[i]}" "$mark" "${colours[i]}" "${labels[i]}" $'\e[0m' "$name" "${repo:-no repo}"
@@ -886,6 +882,15 @@ picker_items() { # $1 scratch directory, $2 picker_rows' output
     fi
   done
   exec 3<&-
+}
+
+# the mark of a session in state $1: green working, yellow waiting, else plain
+picker_session_mark() {
+  case $1 in
+    working) printf '\e[32m󰚩\e[0m' ;;
+    waiting) printf '\e[33m󰀦\e[0m' ;;
+    *) printf '󰚩' ;;
+  esac
 }
 
 # an item for each repo path read from stdin, which a host's scan listed; $5 is
@@ -1070,9 +1075,9 @@ picker_path() {
 # filed in $3/heads name, whether or not their scans have returned. A host the rows
 # marked down, or whose scan failed ($3/N.down, for its Nth line), opens nothing
 picker_start_typed() {
-  local host relay label down colour n=0 found=0
-  # colour, the last field, is read so that it is not left in down
-  while IFS=$'\x1f' read -r host relay label down colour; do
+  local host relay label down n=0 found=0
+  # the heads' last field, the colour, is read into `_`, so it is not left in down
+  while IFS=$'\x1f' read -r host relay label down _; do
     if [[ $label == "$1" ]]; then
       found=1
       break
