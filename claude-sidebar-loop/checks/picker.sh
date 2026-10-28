@@ -110,6 +110,7 @@ session_file() { # $1 state dir, $2 id, $3 pane, $4 cwd
 # a session that records no directory, so is in no repo
 none_pane=$(w new-window -d -P -F '#{pane_id}' -t work: 'sleep 3600')
 session_file "$run/home/state/claude-sessions" dddddddd-0000-4000-8000-000000000004 "$none_pane" ""
+# a session waiting on the Maintainer, for the yellow mark
 sed -i 's/"state":"idle"/"state":"waiting"/' "$run/home/state/claude-sessions/dddddddd-0000-4000-8000-000000000004.json"
 # hotkeys, which the rows list above the hosts: one repo with a session on each
 # host, and one with none
