@@ -8,7 +8,7 @@
 //! if it leads one (what `claude-sidebar pin-shown` gives a hotkey to), then
 //! its display lines. A header's fields are empty but for its host's ssh host
 //! and relay session, which `claude-sidebar new` starts a session with;
-//! `jump` tells one by its having neither pane nor session id.
+//! `jump` tells one, or a placeholder, by its having neither pane nor session id.
 //! A host's sessions come grouped by repo (`gather`'s `listed`). The first
 //! of each group leads it, the rest indented under it.
 //! An entry is numbered only where its repo holds a hotkey (`Pins`), on the
@@ -74,6 +74,11 @@ const BACKGROUND: [u32; 3] = [26, 27, 38];
 /// colours: cyan, purple, teal
 const HOST_COLOURS: [&str; 4] = [BLUE, "36", "38;2;157;124;216", "38;2;115;218;202"];
 
+/// the shade of the host listed `at`th
+fn host_colour(at: usize) -> &'static str {
+    HOST_COLOURS[at % HOST_COLOURS.len()]
+}
+
 /// the cells an entry under its group's first is moved right by: enough to
 /// see, little enough to keep the width
 const INDENT: &str = "  ";
@@ -96,10 +101,7 @@ pub fn render(hosts: &[Host], view: &View, frames: usize) -> Vec<String> {
         else {
             continue;
         };
-        let tag = format!(
-            "{}:",
-            paint(&host.label, HOST_COLOURS[at % HOST_COLOURS.len()])
-        );
+        let tag = format!("{}:", paint(&host.label, host_colour(at)));
         let group: Vec<&Session> = host
             .sessions
             .iter()
@@ -112,7 +114,7 @@ pub fn render(hosts: &[Host], view: &View, frames: usize) -> Vec<String> {
         }
     }
     for (at, host) in hosts.iter().enumerate() {
-        let item = header(host, HOST_COLOURS[at % HOST_COLOURS.len()]);
+        let item = header(host, host_colour(at));
         for frame in &mut out {
             frame.push_str(&item);
         }
