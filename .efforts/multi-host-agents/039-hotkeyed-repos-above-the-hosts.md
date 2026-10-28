@@ -42,8 +42,8 @@ number shifts as sessions come and go. Numbers run `1`…`9`; in the pins
   binding is dotfiles', wired as `M-Shift-1`…`M-Shift-9` are
 
 **Acceptance criteria:**
-- [ ] With no pins, no entry in the sidebar shows a number
-- [ ] Giving `1`, `2`, `4` and `7` to four repos across two hosts lists
+- [x] With no pins, no entry in the sidebar shows a number
+- [x] Giving `1`, `2`, `4` and `7` to four repos across two hosts lists
       them above the hosts in that order, each with its coloured `host:`,
       and none under its host; `M-4` shows the third of them
 - [ ] `M-Shift-4` on the repo holding `4` removes it; `1`, `2` and `7` stay

@@ -1,7 +1,8 @@
-//! The entry numbers the technician pinned to repos, which `claude-sidebar
-//! pin` writes: `${XDG_STATE_HOME:-~/.local/state}/claude-sidebar/pins`, a
-//! line a pin of its number, the repo's ssh host (empty for this one) and
-//! the repo as `claude-sessions` gives it, tab-separated.
+//! The hotkeys the technician gave to repos, which `claude-sidebar
+//! pin-shown` writes: `${XDG_STATE_HOME:-~/.local/state}/claude-sidebar/pins`,
+//! a line a hotkey of its number (0 to 9), the repo's ssh host (empty for
+//! this one) and the repo as `claude-sessions` gives it, tab-separated. A
+//! repo without a line holds no hotkey.
 
 use std::collections::HashMap;
 use std::fs;
@@ -13,7 +14,7 @@ pub struct Pins(HashMap<(String, String), usize>);
 
 impl Pins {
     /// the pins file's, none where there is no file; a line that is not a
-    /// number 1 to 9 and two fields is passed over
+    /// number 0 to 9 and two fields is passed over
     pub fn read() -> Pins {
         Pins::parse(&fs::read_to_string(path()).unwrap_or_default())
     }
@@ -21,7 +22,11 @@ impl Pins {
     pub fn parse(text: &str) -> Pins {
         let pins = text.lines().filter_map(|line| {
             let mut fields = line.split('\t');
-            let number = fields.next()?.parse().ok().filter(|n| (1..=9).contains(n))?;
+            let number = fields
+                .next()?
+                .parse()
+                .ok()
+                .filter(|n| (0..=9).contains(n))?;
             let host = fields.next()?.to_string();
             let repo = fields.next()?.to_string();
             Some(((host, repo), number))
@@ -29,14 +34,21 @@ impl Pins {
         Pins(pins.collect())
     }
 
-    /// the number pinned to `repo` on ssh host `host`, if any
-    pub fn number(&self, host: &str, repo: &str) -> Option<usize> {
-        self.0.get(&(host.to_string(), repo.to_string())).copied()
+    /// every pin as (number, ssh host, repo), in the order of the hotkey
+    /// area: 1 to 9, then 0, as the keyboard's row runs
+    pub fn slots(&self) -> Vec<(usize, &str, &str)> {
+        let mut slots: Vec<_> = self
+            .0
+            .iter()
+            .map(|((host, repo), &number)| (number, host.as_str(), repo.as_str()))
+            .collect();
+        slots.sort_by_key(|&(number, host, repo)| ((number + 9) % 10, host, repo));
+        slots
     }
 
-    /// whether a pin holds `number`, whether or not its repo has an entry
-    pub fn holds(&self, number: usize) -> bool {
-        self.0.values().any(|&n| n == number)
+    /// whether `repo` on ssh host `host` holds a hotkey
+    pub fn holds(&self, host: &str, repo: &str) -> bool {
+        self.0.contains_key(&(host.to_string(), repo.to_string()))
     }
 }
 
@@ -56,10 +68,16 @@ mod tests {
 
     #[test]
     fn reads_pins_and_passes_over_lines_it_cannot() {
-        let pins = Pins::parse("3\t\t~/dotfiles\n7\tremote-1\t~\n12\t\t~/x\nnope\n4\t\n");
-        assert_eq!(pins.number("", "~/dotfiles"), Some(3));
-        assert_eq!(pins.number("remote-1", "~"), Some(7));
-        assert_eq!(pins.number("", "~"), None);
-        assert!(pins.holds(7) && !pins.holds(12) && !pins.holds(4));
+        let pins = Pins::parse("3\t\t~/dotfiles\n7\tremote-1\t~\n12\t\t~/x\nnope\n4\t\n0\t\t~/z\n");
+        assert!(pins.holds("", "~/dotfiles") && pins.holds("remote-1", "~") && pins.holds("", "~/z"));
+        assert!(!pins.holds("", "~") && !pins.holds("", "~/x"));
+        assert_eq!(pins.slots().len(), 3);
+    }
+
+    #[test]
+    fn slots_run_from_1_to_9_and_then_0() {
+        let pins = Pins::parse("0\t\t~/z\n7\tremote-1\t~\n1\t\t~/a\n4\t\t~/b\n");
+        let numbers: Vec<usize> = pins.slots().iter().map(|s| s.0).collect();
+        assert_eq!(numbers, [1, 4, 7, 0]);
     }
 }
