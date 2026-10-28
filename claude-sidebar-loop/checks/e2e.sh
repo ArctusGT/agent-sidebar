@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# Drive a throwaway sidebar end to end and check: a kick gathers at once;
-# `pick N` jumps to entry N, local and remote, with no tagged file, and with
-# no sidebar running; a jump made during a slow gather keeps fzf's cursor; an
-# unreachable host shows within one ssh ConnectTimeout while the other hosts
+# Drive a throwaway sidebar end to end and check: no entry is numbered until a
+# repo holds a hotkey; a kick gathers at once; `pick N` jumps to entry N,
+# local and remote, with no tagged file, and with no sidebar running; a jump
+# made during a slow gather keeps fzf's cursor; an unreachable host shows
+# within one ssh ConnectTimeout while the other hosts
 # keep updating. @claude_wait on a session's window shows and clears its mark.
+# `pin-shown N` gives a hotkey to the repo on show and takes it away again, and
+# `pick N` on a hotkey with no session starts one.
 #   e2e.sh        (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Two throwaway tmux servers: -L chke2e is the frame (a right pane attached
 # to the usual tmux, and the sidebar), -L chke2eu the usual tmux, reached
@@ -61,9 +64,22 @@ pane_a=$(w new-session -d -P -F '#{pane_id}' -s work -x 120 -y 40 'sleep 3600')
 pane_b=$(w new-window -d -P -F '#{pane_id}' -t work: 'sleep 3600')
 relay_window=$(w new-window -d -P -F '#{window_id}' -t work: 'sleep 3600')
 w set -w -t "$relay_window" @ssh_tmux fake
-state aaaaaaaa-0000-4000-8000-000000000001 "$pane_a" idle
+# a's repo is a directory that exists, for `start` to open a window in; `claude`
+# is a stub that waits, on the PATH new windows of the usual tmux take
+mkdir "$run/ra"
+printf '#!/bin/sh\nexec sleep 3600\n' >"$run/bin/claude"
+chmod +x "$run/bin/claude"
+w set-environment -g PATH "$run/bin:$PATH"
+state aaaaaaaa-0000-4000-8000-000000000001 "$pane_a" idle "$run/ra"
 state bbbbbbbb-0000-4000-8000-000000000002 "$pane_b" idle
 w select-pane -t "$pane_a"
+# with no hotkeys, nothing is numbered
+numbered() { perl -0ne 'chomp; @f = split /\t/, $_, -1; print "$f[4] " if $f[4] ne ""' "$@"; }
+check "with no hotkeys no entry is numbered" test -z "$(in_scratch "$SIDEBAR" rows | numbered)"
+# a's, b's, and fake's two repos hold 1 to 4
+pins=$run/state/claude-sidebar/pins
+mkdir -p "${pins%/*}"
+printf '1\t\t%s\n2\t\t/r/bbbbbbbb-0000-4000-8000-000000000002\n3\tfake\t/r/remote1\n4\tfake\t/r/remote2\n' "$run/ra" >"$pins"
 
 start="env PATH='$run/bin:$PATH' TMPDIR='$run/' HOME='$run/home' XDG_STATE_HOME='$run/state' CLAUDE_SIDEBAR_HOSTS='$run/hosts.toml' '$SIDEBAR'"
 # the frame: its right pane a client of the usual tmux, on pane a
@@ -106,9 +122,13 @@ wait_rows 'remote two' 10 >/dev/null || { echo "FAIL  timed out waiting for the 
 sleep 1.5
 items=$(perl -0ne 'chomp; @f = split /\t/, $_, -1; $f[6] =~ s/\e\[[0-9;]*m//g; ($t) = $f[6] =~ /(\S.*)/; print "[$f[0]|$f[1]|$f[2]|$f[4]|$f[5]] $t\n"' "$cache/rows.0")
 echo "rows.0:"; echo "$items" | sed 's/^/  /'
-check "four numbered entries, local first" test "$(echo "$items" | awk -F'|' '$4 != "" {printf "%s ", $4}')" = "1 2 3 4 "
+check "four numbered entries, in number order" test "$(echo "$items" | awk -F'|' '$4 != "" {printf "%s ", $4}')" = "1 2 3 4 "
+check "the hotkey area is first, a host's own repos' entries under its heading" \
+  test "$(perl -0ne 'chomp; @f = split /\t/, $_, -1; print $f[4] eq "" ? "h" : "n"' "$cache/rows.0")" = nnnnhh
+check "a remote repo's label is its host, in the host's colour" \
+  grep -aqF $'\e[36mfake\e[39m:remote1' "$cache/rows.0"
 check "the right pane's entry on show" grep -q "^\[|$pane_a||1|1\]" <<<"$items"
-check "the cursor follows it to item 2" test "$(cursor)" = 2
+check "the cursor follows it to item 1" test "$(cursor)" = 1
 check "no tagged file in the cache" test ! -e "$cache/tagged"
 
 # a shell beside pane a, in its window and with the focus, keeps a's entry on
@@ -166,7 +186,7 @@ check "b's entry is byte-identical to before" test "$(item_of bbbbbbbb-0000-4000
 
 # a kick, just after a gather: the change shows at once, not at the next second
 m=$(mtime); wait_for "a gather" 8 rewritten
-state aaaaaaaa-0000-4000-8000-000000000001 "$pane_a" working
+state aaaaaaaa-0000-4000-8000-000000000001 "$pane_a" working "$run/ra"
 cmd kick
 took=$(wait_rows 'working' 2)
 echo "      kick to rows: $took"
@@ -176,12 +196,12 @@ check "a kick gathers at once (under 500 ms)" test "${took% ms}" -lt 500 2>/dev/
 cmd pick 2
 sleep 0.5
 check "pick 2 moves the right pane's client to pane b" test "$(client | cut -d' ' -f1)" = "$pane_b"
-check "and fzf's cursor to its item, 3" test "$(cursor)" = 3
+check "and fzf's cursor to its item, 2" test "$(cursor)" = 2
 cmd pick 3
 sleep 1
 check "pick 3 moves the client to fake's relay window" test "$(client | cut -d' ' -f2)" = "$relay_window"
 check "and asks fake to show its pane %71" grep -q "pane='%71'" "$run/ssh-jumps"
-check "and fzf's cursor to item 5" test "$(cursor)" = 5
+check "and fzf's cursor to item 3" test "$(cursor)" = 3
 check "still no tagged file" test ! -e "$cache/tagged"
 
 # with no sidebar running: pick gathers once for itself
@@ -197,7 +217,7 @@ m=$(mtime); wait_for "a gather" 8 rewritten  # a gather done
 sleep 1.5                                                     # the next one under way, held by slow
 w switch-client -t "$pane_a"; w select-pane -t "$pane_a"
 cmd kick
-sleep 3                                                       # rows show pane a, cursor on 2
+sleep 3                                                       # rows show pane a, cursor on 1
 before=$(cursor)
 m=$(mtime); wait_for "a gather" 8 rewritten
 sleep 2                                                       # mid-gather again
@@ -205,7 +225,7 @@ cmd pick 2
 positions=""
 for _ in $(seq 40); do positions+="$(cursor) "; sleep 0.1; done
 echo "      cursor before $before, then every 100 ms: $positions"
-check "a jump during a gather keeps the cursor on its entry" test -z "$(tr ' ' '\n' <<<"$positions" | grep -vx 3 | grep .)"
+check "a jump during a gather keeps the cursor on its entry" test -z "$(tr ' ' '\n' <<<"$positions" | grep -vx 2 | grep .)"
 
 # an unreachable host: shown within one ConnectTimeout (3 s) of its first
 # gather, while the other hosts and this one keep updating
@@ -223,5 +243,61 @@ sed 's/remote two/remote 2b/' "$run/fake.out" >"$run/fake.out.new" && mv "$run/f
 took=$(wait_rows 'remote 2b' 9)
 echo "      fake's change shown: $took"
 check "the other host still updates" test "${took% ms}" -lt 8000 2>/dev/null
+# pin-shown: b is on show and holds 2; the same number again takes it away,
+# and the other hotkeys stay
+numbers_are() { [[ $(in_scratch "$SIDEBAR" rows | numbered) == "$1 " ]]; }
+cmd pin-shown 2
+wait_for "2 taken away" 6 numbers_are "1 3 4"
+check "pin-shown 2 on the repo holding 2 removes it, and 1, 3, 4 stay" numbers_are "1 3 4"
+# 0 goes to b's repo, last in the area, and M-0 reaches it
+cmd pin-shown 0
+wait_for "0 given" 6 numbers_are "1 3 4 0"
+check "pin-shown 0 lists 0 last in the area" numbers_are "1 3 4 0"
+cmd pick 1
+sleep 0.5
+cmd pick 0
+sleep 0.5
+check "pick 0 moves the client to pane b" test "$(client | cut -d' ' -f1)" = "$pane_b"
+# a's session ends: its repo stays in its slot with no pane, and pick 1 opens
+# a window running claude there
+rm "$run/state/claude-sessions/aaaaaaaa-0000-4000-8000-000000000001.json"
+slot_empty() { in_scratch "$SIDEBAR" rows | perl -0ne 'chomp; @f = split /\t/, $_, -1; $hit = 1 if $f[4] eq "1" && $f[1] eq "" && $f[3] eq ""; END { exit($hit ? 0 : 1) }'; }
+cmd kick
+wait_for "a's slot empty" 6 slot_empty
+check "a repo whose sessions ended stays in its slot with no pane" slot_empty
+windows=$(w list-panes -a -F '#{pane_start_command}' | grep -c '^claude')
+cmd pick 1
+started() { [[ $(w list-panes -a -F '#{pane_start_command}' | grep -c '^claude') -gt $windows ]]; }
+started_none() { [[ $(w list-panes -a -F '#{pane_start_command}' | grep -c '^claude') -eq $windows && $(wc -l <"$run/ssh-jumps") -eq $jumps ]]; }
+wait_for "claude started in a's repo" 6 started
+check "pick 1 on it starts claude there" started
+# the second display line of the item numbered $1, less its colours
+note_of() { in_scratch "$SIDEBAR" rows | perl -0ne 'BEGIN { $n = shift } chomp; @f = split /\t/, $_, -1;
+  if ($f[4] eq $n) { $f[7] =~ s/\e\[[0-9;]*m//g; print +(split /\n/, $f[7])[1] =~ s/^\s+//r; exit }' "$1"; }
+cmd pin-shown 0
+wait_for "0 taken away" 6 numbers_are "1 3 4"
+cmd pin-shown 2
+wait_for "2 given" 6 numbers_are "1 2 3 4"
+# a slot on an unreachable host says so, and one on a host the hosts file does
+# not list does too, and M-N there starts no window and opens no ssh
+printf '6\tdown\t/r/d\n7\tghost\t/r/g\n' >>"$pins"
+cmd kick
+wait_for "the slots of 6 and 7" 6 numbers_are "1 2 3 4 6 7"
+check "a slot on an unreachable host reads unreachable" test "$(note_of 6)" = unreachable
+check "a slot on an unlisted host reads unknown host" test "$(note_of 7)" = "unknown host"
+windows=$(w list-panes -a -F '#{pane_start_command}' | grep -c '^claude')
+jumps=$(wc -l <"$run/ssh-jumps")
+cmd pick 7
+sleep 1
+check "M-7 on the unlisted host starts nothing" started_none
+# its number is released: M-Shift-7 on the repo on show takes it as usual
+cmd pick 2
+b_on_show() { perl -0ne 'BEGIN { $p = shift } chomp; @f = split /\t/, $_, -1; $hit = 1 if $f[1] eq $p && $f[5] eq "1"; END { exit($hit ? 0 : 1) }' "$pane_b" "$cache/rows.0"; }
+wait_for "b on show" 9 b_on_show
+cmd pin-shown 7
+no_ghost() { ! grep -q ghost "$pins"; }
+wait_for "7 off the unlisted host" 6 no_ghost
+check "M-Shift-7 on another repo takes it from the unlisted host" \
+  test "$(grep -c "^7	" "$pins"):$(grep -c ghost "$pins")" = 1:0
 echo "log:"; sed 's/^/  /' "$run/claude-sidebar.log" 2>/dev/null
 exit $fail

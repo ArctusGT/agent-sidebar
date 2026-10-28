@@ -5,15 +5,18 @@
 //! A session's item is its tab fields: ssh host, pane, relay session,
 //! session id, entry number, 1 if it is on show (the frame's right pane
 //! shows its pane, or on this host a shell in its window), its repo
-//! if it leads one (what `claude-sidebar pin` pins), then its display lines.
-//! A header's fields are empty but for its host's ssh host and relay
-//! session, which `claude-sidebar new` starts a session with; `jump` tells
-//! one by its having neither pane nor session id.
+//! if it leads one (what `claude-sidebar pin-shown` gives a hotkey to), then
+//! its display lines. A header's fields are empty but for its host's ssh host
+//! and relay session, which `claude-sidebar new` starts a session with;
+//! `jump` tells one, or a placeholder, by its having neither pane nor session id.
 //! A host's sessions come grouped by repo (`gather`'s `listed`). The first
-//! of each group leads it, and is numbered if it has a pane: by its repo's
-//! pin, else the next number, in order across hosts, that no pin holds;
-//! `pick N` finds entry N by its number field in `rows.0`. The rest of the
-//! group are indented under it, unnumbered.
+//! of each group leads it, the rest indented under it.
+//! An entry is numbered only where its repo holds a hotkey (`Pins`), on the
+//! group's leader, and `pick N` finds entry N by its number field in
+//! `rows.0`. The repos holding one come first, above the hosts, in the order
+//! of their numbers, each labelled with its host as `host:repo`. One with no
+//! session is a placeholder item in its slot: the same fields, no pane or
+//! session id, so `pick N` starts a session in its repo.
 //! Times are in whole minutes, so the rows change only when a session does,
 //! or with the frame while a Clawd moves.
 
@@ -33,7 +36,7 @@ pub struct View {
     pub warn: f64,
     /// the time, in seconds since the epoch, the times are counted to
     pub now: i64,
-    /// the entry numbers pinned to repos
+    /// the hotkeys given to repos
     pub pins: Pins,
 }
 
@@ -66,6 +69,16 @@ const BANDANA_COLOURS: [&str; 9] = [
 /// the background, #1a1b26, that `faded` takes a colour halfway to
 const BACKGROUND: [u32; 3] = [26, 27, 38];
 
+/// the shades hosts' headings and labels take in turn, in the order the hosts
+/// are listed: the workstation's blue, then colours clear of the state
+/// colours: cyan, purple, teal
+const HOST_COLOURS: [&str; 4] = [BLUE, "36", "38;2;157;124;216", "38;2;115;218;202"];
+
+/// the shade of the host listed `at`th
+fn host_colour(at: usize) -> &'static str {
+    HOST_COLOURS[at % HOST_COLOURS.len()]
+}
+
 /// the cells an entry under its group's first is moved right by: enough to
 /// see, little enough to keep the width
 const INDENT: &str = "  ";
@@ -74,55 +87,137 @@ const DIM: &str = "\x1b[2m";
 const RESET: &str = "\x1b[0m";
 
 /// every frame of `hosts`' items, frame 0 to `frames - 1`, each frame's
-/// items one after another
+/// items one after another: the repos holding a hotkey in the order of their
+/// numbers, then each host's heading and the sessions of its other repos
 pub fn render(hosts: &[Host], view: &View, frames: usize) -> Vec<String> {
     let clawd = Clawd::new();
     let mut out = vec![String::new(); frames];
-    // the last number given to a repo with no pin
-    let mut unpinned = 0;
-    for host in hosts {
-        let item = header(host);
+    for (number, ssh_host, repo) in view.pins.slots() {
+        let Some((at, host)) = hosts
+            .iter()
+            .enumerate()
+            .find(|(_, h)| h.ssh_host == ssh_host)
+        else {
+            // a host the hosts file no longer lists: the slot shows, with a host
+            // and no relay, which no listed remote host has
+            let tag = format!("{ssh_host}:");
+            placeholder(ssh_host, "", number, repo, &tag, "unknown host", &mut out);
+            continue;
+        };
+        let tag = format!("{}:", paint(&host.label, host_colour(at)));
+        let group: Vec<&Session> = host
+            .sessions
+            .iter()
+            .filter(|s| s.repo.as_deref() == Some(repo))
+            .collect();
+        if group.is_empty() {
+            let note = if host.down {
+                "unreachable"
+            } else {
+                "no session"
+            };
+            placeholder(
+                &host.ssh_host,
+                &host.relay,
+                number,
+                repo,
+                &tag,
+                note,
+                &mut out,
+            );
+        } else {
+            render_group(&group, host, Some(number), &tag, view, &clawd, &mut out);
+        }
+    }
+    for (at, host) in hosts.iter().enumerate() {
+        let item = header(host, host_colour(at));
         for frame in &mut out {
             frame.push_str(&item);
         }
-        let mut group = None;
-        for session in &host.sessions {
-            let leads = group != Some(&session.repo);
-            group = Some(&session.repo);
-            let pin = session
-                .repo
-                .as_deref()
-                .and_then(|repo| view.pins.number(&host.ssh_host, repo));
-            let number = (leads && session.pane.is_some()).then(|| {
-                pin.unwrap_or_else(|| {
-                    unpinned += 1;
-                    while view.pins.holds(unpinned) {
-                        unpinned += 1;
-                    }
-                    unpinned
-                })
-            });
-            render_session(session, host, number, !leads, view, &clawd, &mut out);
+        let unhotkeyed: Vec<&Session> = host
+            .sessions
+            .iter()
+            .filter(|s| {
+                !s.repo
+                    .as_deref()
+                    .is_some_and(|repo| view.pins.holds(&host.ssh_host, repo))
+            })
+            .collect();
+        for group in unhotkeyed.chunk_by(|a, b| a.repo == b.repo) {
+            render_group(group, host, None, "", view, &clawd, &mut out);
         }
     }
     out
 }
 
-/// appends `session`'s item, entry `number` if it has one, to each of
-/// `frames`
-fn render_session(
-    session: &Session,
+/// appends the items of one repo's `group` of sessions, in order: the first
+/// leads it, with `number` and `tag` if it has them, and the rest are indented
+/// under it. `tag` is what goes before the repo's name
+fn render_group(
+    group: &[&Session],
     host: &Host,
     number: Option<usize>,
-    indented: bool,
+    tag: &str,
     view: &View,
     clawd: &Clawd,
     frames: &mut [String],
 ) {
-    let entry = Entry::new(session, host, number, indented, view);
+    for (k, session) in group.iter().enumerate() {
+        let place = Place {
+            number: number.filter(|_| k == 0),
+            tag: if k == 0 { tag } else { "" },
+            indented: k > 0,
+        };
+        render_session(session, host, &place, view, clawd, frames);
+    }
+}
+
+/// appends the item of hotkey `number`'s repo `repo`, which has no session, to
+/// each of `frames`: its fields as a session's, but for the pane and session
+/// id, and its display lines dimmed, the second saying why with `note`
+fn placeholder(
+    ssh_host: &str,
+    relay: &str,
+    number: usize,
+    repo: &str,
+    tag: &str,
+    note: &str,
+    frames: &mut [String],
+) {
+    let fields = [ssh_host, "", relay, "", &number.to_string(), "", repo, ""].join("\t");
+    // the picture's 8 cells and a space, as an entry's number follows them
+    let item = format!(
+        "{fields}{DIM}         {number} {tag}{}\n           {note}{RESET}\0",
+        last_part(repo)
+    );
+    for frame in frames {
+        frame.push_str(&item);
+    }
+}
+
+/// where an entry stands in the list
+struct Place<'a> {
+    /// its hotkey, on the entry leading a repo that holds one
+    number: Option<usize>,
+    /// before its repo's name: the host, in the hotkey area
+    tag: &'a str,
+    /// whether it is under its repo's first entry
+    indented: bool,
+}
+
+/// appends `session`'s item, at `place`, to each of `frames`
+fn render_session(
+    session: &Session,
+    host: &Host,
+    place: &Place,
+    view: &View,
+    clawd: &Clawd,
+    frames: &mut [String],
+) {
+    let entry = Entry::new(session, host, place, view);
     let (animation, phase) = clawd.animation(session);
     let palette = Palette::new(session);
-    let faint = session.pane.is_none() || indented;
+    let faint = session.pane.is_none() || place.indented;
     // each distinct pose drawn once, as most repeat across the frames
     // or, standing, are the same in all of them
     let mut drawn: Vec<Option<[String; 3]>> = vec![None; clawd.poses.len()];
@@ -134,10 +229,10 @@ fn render_session(
     }
 }
 
-/// a host's heading: its ssh host and relay session, then its label,
-/// `unreachable` if it did not answer, then a blank second line, so the
-/// heading stands apart from the entries
-fn header(host: &Host) -> String {
+/// a host's heading: its ssh host and relay session, then its label in
+/// `colour`, `unreachable` if it did not answer, then a blank second line, so
+/// the heading stands apart from the entries
+fn header(host: &Host, colour: &str) -> String {
     // the seven fields, then an empty one so the join ends in the tab
     // before the label, as `Entry::new` builds `fields`
     let fields = [&*host.ssh_host, "", &host.relay, "", "", "", "", ""];
@@ -145,7 +240,7 @@ fn header(host: &Host) -> String {
     let mut item = format!(
         "{}{}{RESET}",
         fields.join("\t"),
-        paint(&host.label, &format!("1;{BLUE}"))
+        paint(&host.label, &format!("1;{colour}"))
     );
     if host.down {
         item += &format!("  {}", paint("unreachable", RED));
@@ -172,13 +267,12 @@ struct Entry {
 }
 
 impl Entry {
-    fn new(
-        session: &Session,
-        host: &Host,
-        number: Option<usize>,
-        indented: bool,
-        view: &View,
-    ) -> Entry {
+    fn new(session: &Session, host: &Host, place: &Place, view: &View) -> Entry {
+        let Place {
+            number,
+            tag,
+            indented,
+        } = *place;
         let has_pane = session.pane.is_some();
         let indent = if indented { INDENT } else { "" };
         let on_show = host.on_show.is_some() && host.on_show == session.pane;
@@ -203,13 +297,16 @@ impl Entry {
         // claude-sessions gives no repo
         let repo = session.repo.as_deref().unwrap_or(&session.cwd);
         let repo_text = format!(
-            " {} {}\n",
+            " {} {tag}{}\n",
             number_text.as_deref().unwrap_or(" "),
             last_part(repo)
         );
         let name_text = format!(
             "   {}\n",
-            session.name.as_deref().unwrap_or_else(|| short_id(&session.id))
+            session
+                .name
+                .as_deref()
+                .unwrap_or_else(|| short_id(&session.id))
         );
         // the status bar's dot after the age, in MAGENTA: clear of every
         // colour the status line gives a state
@@ -788,48 +885,132 @@ impl Clawd {
 mod tests {
     use super::*;
 
-    #[test]
-    fn numbers_a_pinned_repo_by_its_pin_and_the_rest_around_it() {
-        let session = |id: &str, repo: &str| {
-            let text = format!(
-                "{{\"session_id\":\"{id}\",\"tmux_pane\":\"%{id}\",\"repo\":\"{repo}\",\
-                 \"state\":\"idle\",\"since\":1,\"subagents\":0}}"
-            );
-            Session::parse(&crate::json::parse_stream(&text).unwrap()[0]).unwrap()
-        };
-        let host = Host {
-            label: "local".into(),
-            ssh_host: String::new(),
-            relay: String::new(),
+    /// a host named `label`, whose ssh host and relay are `label` but empty
+    /// for the workstation's `local`, with a session in each of `repos`
+    fn host_of(label: &str, repos: &[&str]) -> Host {
+        let ssh = if label == "local" { "" } else { label };
+        let sessions = repos
+            .iter()
+            .enumerate()
+            .map(|(n, repo)| {
+                let text = format!(
+                    "{{\"session_id\":\"{label}-{n}\",\"tmux_pane\":\"%{n}\",\"repo\":\"{repo}\",\
+                     \"state\":\"idle\",\"since\":1,\"subagents\":0}}"
+                );
+                Session::parse(&crate::json::parse_stream(&text).unwrap()[0]).unwrap()
+            })
+            .collect();
+        Host {
+            label: label.into(),
+            ssh_host: ssh.into(),
+            relay: ssh.into(),
             down: false,
             on_show: None,
-            sessions: vec![
-                session("1", "~"),
-                session("2", "~/a"),
-                session("3", "~/a"),
-                session("4", "~/b"),
-            ],
-        };
+            sessions,
+        }
+    }
+
+    /// the items of frame 0 of `hosts`, rendered with the pins file text
+    /// `pins`, each split into its tab fields, with its display lines (field
+    /// 7) stripped of their colour codes
+    fn items(hosts: &[Host], pins: &str) -> Vec<Vec<String>> {
         let view = View {
             width: 20,
             warn: 50.0,
             now: 0,
-            pins: Pins::parse("1\t\t~/b\n"),
+            pins: Pins::parse(pins),
         };
-        let fields: Vec<(String, String)> = render(&[host], &view, 1)[0]
+        render(hosts, &view, 1)[0]
             .split('\0')
-            .skip(1)
             .filter(|item| !item.is_empty())
             .map(|item| {
-                let f: Vec<&str> = item.split('\t').collect();
-                (f[4].to_string(), f[6].to_string())
+                let mut fields: Vec<String> = item.splitn(8, '\t').map(String::from).collect();
+                let mut plain = String::new();
+                let mut chars = fields[7].chars();
+                while let Some(c) = chars.next() {
+                    if c == '\x1b' {
+                        chars.by_ref().find(|&c| c == 'm');
+                    } else {
+                        plain.push(c);
+                    }
+                }
+                fields[7] = plain;
+                fields
             })
-            .collect();
-        let expected = [("2", "~"), ("3", "~/a"), ("", ""), ("1", "~/b")];
+            .collect()
+    }
+
+    /// an item's number, repo and the last word of its first display line
+    fn summary(item: &[String]) -> String {
+        let word = item[7].lines().next().unwrap().split_whitespace().last();
+        format!("{}|{}|{}", item[4], item[6], word.unwrap_or_default())
+    }
+
+    #[test]
+    fn no_entry_is_numbered_without_a_hotkey() {
+        let hosts = [host_of("local", &["~", "~/a"]), host_of("remote-1", &["~/b"])];
+        assert!(items(&hosts, "").iter().all(|item| item[4].is_empty()));
+    }
+
+    #[test]
+    fn repos_holding_a_hotkey_are_listed_first_in_number_order_labelled_by_host() {
+        let hosts = [
+            host_of("local", &["~", "~/a"]),
+            host_of("remote-1", &["~/b", "~/c"]),
+        ];
+        // 4 on the workstation, 1 on remote-1, 0 a repo of remote-1 with no session
+        let found = items(&hosts, "4\t\t~/a\n1\tremote-1\t~/c\n0\tremote-1\t~/gone\n");
+        let lines: Vec<String> = found.iter().map(|item| summary(item)).collect();
         assert_eq!(
-            fields,
-            expected.map(|(n, r)| (n.to_string(), r.to_string()))
+            lines,
+            [
+                "1|~/c|remote-1:c",
+                "4|~/a|local:a",
+                "0|~/gone|remote-1:gone",
+                "||local",
+                "|~|~",
+                "||remote-1",
+                "|~/b|b",
+            ]
         );
+        // the placeholder is a session's item without its pane and id, for
+        // `pick N` to start a session from
+        assert_eq!(
+            found[2][..7],
+            ["remote-1", "", "remote-1", "", "0", "", "~/gone"]
+        );
+    }
+
+    #[test]
+    fn only_the_leader_of_a_hotkeyed_group_carries_the_host_label() {
+        let hosts = [host_of("local", &["~/a", "~/a"])];
+        let lines: Vec<String> = items(&hosts, "1\t\t~/a\n")
+            .iter()
+            .map(|item| summary(item))
+            .collect();
+        assert_eq!(lines[..2], ["1|~/a|local:a", "||a"]);
+    }
+
+    #[test]
+    fn a_slot_without_a_session_says_why() {
+        let mut down = host_of("remote-1", &[]);
+        down.down = true;
+        let hosts = [host_of("local", &[]), down];
+        let found = items(&hosts, "1\tremote-1\t~/x\n2\t\t~/y\n3\tgone\t~/z\n");
+        let notes: Vec<(String, &str)> = found[..3]
+            .iter()
+            .map(|item| (summary(item), item[7].lines().nth(1).unwrap().trim()))
+            .collect();
+        assert_eq!(
+            notes,
+            [
+                ("1|~/x|remote-1:x".to_string(), "unreachable"),
+                ("2|~/y|local:y".to_string(), "no session"),
+                ("3|~/z|gone:z".to_string(), "unknown host"),
+            ]
+        );
+        // an unknown host has no relay, which is how `pick` tells it
+        assert_eq!(found[2][..7], ["gone", "", "", "", "3", "", "~/z"]);
     }
 
     #[test]
@@ -842,7 +1023,7 @@ mod tests {
             on_show: None,
             sessions: vec![],
         };
-        let f: Vec<String> = header(&host).split('\t').map(String::from).collect();
+        let f: Vec<String> = header(&host, BLUE).split('\t').map(String::from).collect();
         assert_eq!(f[..7], ["remote-1", "", "remote-1", "", "", "", ""]);
     }
 
@@ -868,7 +1049,16 @@ mod tests {
                 on_show: None,
                 sessions: vec![],
             };
-            let entry = Entry::new(&session, &host, None, false, &view);
+            let entry = Entry::new(
+                &session,
+                &host,
+                &Place {
+                    number: None,
+                    tag: "",
+                    indented: false,
+                },
+                &view,
+            );
             entry.texts[2].clone()
         };
         assert!(status_line("").starts_with("   idle 1m\n"));
@@ -898,12 +1088,27 @@ mod tests {
                 on_show: None,
                 sessions: vec![],
             };
-            let entry = Entry::new(&session, &host, None, false, &view);
+            let entry = Entry::new(
+                &session,
+                &host,
+                &Place {
+                    number: None,
+                    tag: "",
+                    indented: false,
+                },
+                &view,
+            );
             entry.texts[2].lines().next().unwrap().to_string()
         };
         let shells = format!("  {}", paint("$2", ORANGE));
-        assert_eq!(status_line("idle", ",\"shells\":2"), format!("   idle 1m{shells}"));
-        assert_eq!(status_line("waiting", ",\"shells\":2"), format!("   waiting 1m{shells}"));
+        assert_eq!(
+            status_line("idle", ",\"shells\":2"),
+            format!("   idle 1m{shells}")
+        );
+        assert_eq!(
+            status_line("waiting", ",\"shells\":2"),
+            format!("   waiting 1m{shells}")
+        );
         assert_eq!(status_line("working", ",\"shells\":2"), "   working 1m");
         assert_eq!(status_line("idle", ",\"shells\":0"), "   idle 1m");
         // a remote host whose claude-sessions predates the field

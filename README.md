@@ -176,9 +176,8 @@ These are the default keys, and the file below rebinds the ones it names.
 | key | does |
 |---|---|
 | click, or `Enter` in the sidebar | show that session in the right pane |
-| `M-1` … `M-9` | the same for the entry numbered 1 to 9 |
-| `M-Shift-1` … `M-Shift-9` | pin the repo of the session on show to that number, so `M-N` comes back to it |
-| `M-p` in the sidebar, on a repo's first entry | pin that repo to the number pressed next, 1 to 9; `0` unpins it |
+| `M-1` … `M-9`, `M-0` | the same for the entry numbered 1 to 9, and 0, the tenth; for a number held by a repo with no session, start one there, unless its host is no longer listed (see below) |
+| `M-Shift-1` … `M-Shift-9`, `M-Shift-0` | give that number to the repo of the session on show, so `M-N` comes back to it, taking it from any repo that held it; for the number that repo holds already, take it away |
 | `M-n` in the sidebar, on a host's heading or entry | start a new session in that host's home directory and show it in the right pane; a host that does not answer says so in tmux's message line and opens nothing |
 | `M-o` in the sidebar, on a host's heading or entry | pick one of that host's git repos, or `~`, and start a new session there as `M-n` does, in the tmux session named for it; `Esc` picks none, and a host that does not answer says so in tmux's message line and opens nothing |
 | `M-s` | move into the sidebar, and back out |
@@ -186,13 +185,13 @@ These are the default keys, and the file below rebinds the ones it names.
 | `Cmd+Left` in a window's leftmost pane | move into the sidebar |
 | `Cmd+Up`, `Cmd+Down` in the sidebar | move its cursor |
 | `Cmd+Right` in the sidebar | as `Enter` |
-| `Cmd+Down` in a window's lowest pane, `Cmd+Up` in its top one | show the next or previous numbered entry down the list, across hosts; nothing past either end, or from a window with no numbered entry |
+| `Cmd+Down` in a window's lowest pane, `Cmd+Up` in its top one | show the next or previous numbered entry, in number order; nothing past either end, or from a window with no numbered entry, and a number with no session starts one there, as `M-N` does, unless its host is no longer listed |
 
 `M-` is Option. The keys the usual tmux holds (the edge keys at a window's
 edge) are its own, wired in as above. The rest are the frame's and the
 sidebar's, and the keybindings file can change them. `M-Shift-N` is the
 frame's too, bound under each name a terminal gives it: `M-!`, `M-S-1` and
-`M-S-!` for `1`, and likewise for 2 to 9.
+`M-S-!` for `1`, and likewise for 2 to 9 and `0` (`M-)`).
 
 ### The keybindings file
 
@@ -203,14 +202,14 @@ of a line a comment:
     # entry jumps one row of the keyboard up, clear of Omarchy's M-1..9
     jump-1 M-q
     jump-2 M-w
-    close-pane M-p # M-w is jump-2's now; M-p is free for it as pin leaves alt-p
-    pin    alt-x
+    close-pane M-p # M-w is jump-2's now
+    new-session alt-x
 
 An action the file leaves out keeps its default, so a file names only what it
 changes, and with no file every key is the default. A key moved off `M-1` is
 left unbound in the frame, so the usual tmux in the right pane receives it. A
 key is spelt as the program that binds it spells it: tmux's (`M-s`,
-`C-M-Up`) for the frame's actions, fzf's (`alt-p`, `ctrl-j`) for the
+`C-M-Up`) for the frame's actions, fzf's (`alt-n`, `ctrl-j`) for the
 sidebar's, where an action with several keys takes them comma separated, as
 a frame action does (`pin-1 M-z,M-S-z`). `#` starts a comment wherever it
 stands in a line, so the file cannot name a key with one, `M-#` and `M-S-#`
@@ -221,15 +220,14 @@ them.
 |---|---|---|
 | `sidebar-toggle` | `M-s` | frame: move into the sidebar, and back out |
 | `close-pane` | `M-w` | frame: close the pane with focus without asking. A float closes and whatever it mirrors carries on. From the right pane the usual tmux's active pane closes, as `kill-pane` there would, on its host through an `ssh-tmux` relay. In the sidebar nothing closes, and a pane running Claude is left with a message, as is the last pane of a session's only window, as closing it would end the usual tmux's client and the frame with it |
-| `jump-1` … `jump-9` | `M-1` … `M-9` | frame: show the entry numbered 1 to 9 |
-| `pin-1` … `pin-9` | `M-!`, `M-S-1`, `M-S-!` … `M-(`, `M-S-9`, `M-S-(` | frame: pin the repo of the session on show to that number, as `claude-sidebar pin-shown N` |
+| `jump-1` … `jump-9`, `jump-0` | `M-1` … `M-9`, `M-0` | frame: show the entry numbered 1 to 9, or 0; start a session in a number's repo where it has none |
+| `pin-1` … `pin-9`, `pin-0` | `M-!`, `M-S-1`, `M-S-!` … `M-(`, `M-S-9`, `M-S-(`, `M-)`, `M-S-0`, `M-S-)` | frame: give that number to the repo of the session on show, or take it away where it holds it, as `claude-sidebar pin-shown N` |
 | `cursor-up` | `C-M-Up` | frame: in the sidebar, move its cursor up; elsewhere the key passes on |
 | `cursor-down` | `C-M-Down` | frame: in the sidebar, move its cursor down; elsewhere the key passes on |
 | `cursor-enter` | `C-M-Right` | frame: in the sidebar, as `jump`; elsewhere the key passes on |
 | `cursor-left` | `C-M-Left` | frame: in the sidebar, nothing; elsewhere the key passes on |
 | `slice-view` | `M-Space` | frame: open `.agents/bin/slice-view` in a tmux popup on the repo of the agent session on show, on its host (over ssh where that is another); with none on show or one in no repo, say so |
 | `jump` | `enter,left-click` | sidebar: show the entry under the cursor |
-| `pin` | `alt-p` | sidebar: pin the repo of the entry under the cursor |
 | `new-session` | `alt-n` | sidebar: start a session in the host's home directory |
 | `pick-repo` | `alt-o` | sidebar: pick one of the host's repos to start a session in |
 | `clear-query` | `esc,ctrl-c,ctrl-g,ctrl-q` | sidebar: clear the filter, rather than close |
@@ -265,14 +263,24 @@ directory, then the rest, alphabetically. A session in a subdirectory or a
 worktree joins its repo. The first of each group, the one on show (in the
 right pane, or in the window of a shell there) when there is one, else the one
 in the active window of its tmux session (among several, in `claude-sessions`
-order), is labelled with the repo and
-numbered if it is in a tmux pane; the rest are indented under it, unnumbered
-and dimmed: other panes in the repo, then background sessions. Selecting one
-makes it the first, and the cursor follows it there. A repo pinned with `M-Shift-N` or `M-p` keeps its
-number, held for it while it has no session; the others take the numbers no
-pin holds, in list order. The pins live in
+order), is labelled with the repo; the rest are indented under it and dimmed:
+other panes in the repo, then background sessions. Selecting one makes it the
+first, and the cursor follows it there.
+
+No entry is numbered by its place in the list. A repo holds a number, 1 to 9
+or 0, only when `M-Shift-N` gave it one, and then its whole group is listed in
+an area above the first host's heading, in number order (1 to 9, then 0),
+with the repo's first entry labelled `host:repo`, the host in its heading's
+colour (`local:` for the workstation). The number stays on the repo while it has no session: its slot
+shows dimmed (`unreachable` where its host does not answer), and `M-N` starts a
+session there on its host.
+
+A number held for a host the hosts file no longer lists shows dimmed as
+`host:repo`, `unknown host`. `M-N` there starts nothing and says so in tmux's
+message line, and `M-Shift-N` for that number on another repo takes it as
+usual. The hotkeys live in
 `${XDG_STATE_HOME:-~/.local/state}/claude-sidebar/pins`, one `number, ssh host (empty for the
-workstation), repo` line apiece, tab-separated.
+workstation), repo` line apiece, tab-separated, `0` a number like the others.
 
 A background session, one a `claude daemon` runs (`--bg`, or sent to the
 background from Claude Code's session list), is dimmed as `background`.
