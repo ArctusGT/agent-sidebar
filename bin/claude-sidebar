@@ -69,7 +69,8 @@
 #                     down, hidden directories skipped
 #   picker            the frame's M-Space float: pick a session to show or a
 #                     repo to start one in, from any host the sidebar lists.
-#                     Every host's sessions and repos (`~` first) are listed,
+#                     Every host's sessions are listed at once and its repos
+#                     (`~` first) as it answers, while fzf's spinner turns,
 #                     each marked with its host's heading. Text that matches
 #                     no item, written HEADING:PATH or as a PATH for this host
 #                     (from `~` or absolute), starts a session in that
@@ -78,8 +79,8 @@
 #                     `! COMMAND` runs COMMAND in this float, in the directory
 #                     of the item under the cursor on its host, and the float
 #                     closes when it exits. A host that did not answer is
-#                     marked unreachable, and picking or typing for it opens
-#                     nothing; Esc opens nothing
+#                     marked unreachable, in grey, and picking or typing for
+#                     it opens nothing; Esc opens nothing
 #   close-pane        close the active pane of the usual tmux's client in the
 #                     frame's right pane, as `kill-pane` there would, on the
 #                     host where that window is an ssh-tmux relay. The frame's
@@ -767,25 +768,18 @@ pick() { # $1 entry number, as the rows number the entries
   [[ -S $cache/fzf.sock ]] && fzf_do "pos($(position 5 "$1"))"
 }
 
-# the picker's items, one per line, fields joined by \x1f (a tab would run
-# empty fields together): ssh host (empty for this one), relay session, pane,
-# session id, directory, then what is shown, which starts with the host's
-# heading. Per host, in the sidebar's order: its sessions, from the rows the
-# sidebar's loop gathers, then its repos, `~` first, as `repos` lists them,
-# asked of every host at once. A host the rows mark unreachable, or whose
-# repos do not come, has one item of an empty directory, marked so
-picker_items() {
-  local rows=$cache/rows.0 tmp parsed kind host relay pane id repo name label n=0 i
-  local -a up=() hosts=() relays=() labels=()
-  tmp=$(mktemp -d)
-  # a heading is a row with no pane, session id or entry number (its fields:
-  # host, relay, label, then 1 where the host is unreachable); a placeholder,
-  # which has the number but no session, is left out. A host's sessions follow
-  # its heading, those of its hotkeyed repos too, which the rows list above the
-  # hosts. The rows' display lines carry the rest: a session's name is the
-  # second, after its picture's eight cells, and an entry indented under its
-  # repo's first starts with two spaces and a dim, which has no repo of its own
-  parsed=$(perl -CSD -0ne 'BEGIN { $, = "\x1f" } chomp; @f = split /\t/, $_, -1;
+# the sidebar's rows, as the picker reads them: a line per host, `H` then its
+# ssh host, relay session, heading and 1 where the rows mark it unreachable,
+# each followed by a line `S` per session: ssh host, relay session, pane, session
+# id, repo, name. Fields joined by \x1f. A heading is a row with no pane, session
+# id or entry number; a placeholder, which has the number but no session, is left
+# out. A host's sessions follow its heading, those of its hotkeyed repos too, which
+# the rows list above the hosts. The rows' display lines carry the rest: a
+# session's name is the second, after its picture's eight cells, and an entry
+# indented under its repo's first starts with two spaces and a dim, which has no
+# repo of its own
+picker_rows() {
+  perl -CSD -0ne 'BEGIN { $, = "\x1f" } chomp; @f = split /\t/, $_, -1;
     @l = split /\n/, $f[7]; s/\e\[[0-9;]*m//g for @l;
     if ($f[1] eq "" && $f[3] eq "") {
       if ($f[4] eq "") {
@@ -796,54 +790,90 @@ picker_items() {
       $name = $l[1]; $name =~ s/^[\s\x{2580}-\x{259F}]+//;
       push @{$sessions{$f[0]}}, [$f[0], $f[2], $f[1], $f[3], $repo, $name]
     }
-    END { for $h (@heads) { print "H", @$h, "\n"; print "S", @$_, "\n" for @{$sessions{$h->[0]}} } }' "$rows")
-  while IFS=$'\x1f' read -r kind host relay label unreachable; do
-    [[ $kind == H ]] || continue
-    hosts[n]=$host relays[n]=$relay labels[n]=$label up[n]=$((1 - unreachable))
-    if ((up[n])); then
-      { repos_on "$host" >"$tmp/$n" 2>/dev/null || : >"$tmp/$n.down"; } &
-    fi
-    n=$((n + 1))
-  done <<<"$parsed"
-  wait
-  i=-1
-  # the repos of host i, or its mark
-  flush() {
-    ((i >= 0)) || return 0
-    if ((up[i])) && [[ ! -e $tmp/$i.down ]]; then
-      while IFS= read -r repo; do
-        printf '%s\x1f%s\x1f\x1f\x1f%s\x1f%s  repo     %s\n' "${hosts[i]}" "${relays[i]}" "$repo" "${labels[i]}" "$repo"
-      done <"$tmp/$i"
-    else
-      printf '%s\x1f%s\x1f\x1f\x1f\x1f%s  unreachable\n' "${hosts[i]}" "${relays[i]}" "${labels[i]}"
-    fi
-  }
+    END { for $h (@heads) { print "H", @$h, "\n"; print "S", @$_, "\n" for @{$sessions{$h->[0]}} } }' "$cache/rows.0"
+}
+
+# the picker's items, one per line, fields joined by \x1f (a tab would run
+# empty fields together): ssh host (empty for this one), relay session, pane,
+# session id, directory, then what is shown, which starts with the host's
+# heading. Written as they come, so fzf can show them: first every host's
+# sessions, per host in the sidebar's order, from the rows the sidebar's loop
+# gathers, then each host's repos, `~` first, as `repos` lists them, when that
+# host's scan returns; the scans run at once, so the quickest host is first. A
+# host the rows mark unreachable, or whose repos do not come, has one item of an
+# empty directory, shown grey and marked so. $1 is a directory for the scans'
+# files, which the caller removes, and $2 the rows as picker_rows prints them
+picker_items() { # $1 scratch directory, $2 picker_rows' output
+  local tmp=$1 parsed=$2 kind host relay pane id repo name i=-1 pending=0
+  local -a up=() hosts=() relays=() labels=()
+  # each scan files its host's repos, or a mark that it failed, and then its
+  # number on the fifo, which the end of this function reads
+  mkfifo "$tmp/done"
+  exec 3<>"$tmp/done"
   while IFS=$'\x1f' read -r kind host relay pane id repo name; do
     if [[ $kind == H ]]; then
-      flush
       i=$((i + 1))
+      # a heading's fields come as: host, relay, label, then 1 where unreachable
+      hosts[i]=$host relays[i]=$relay labels[i]=$pane up[i]=$((1 - id))
+      if ((up[i])); then
+        # stdout and stderr shut, so a scan left running holds nothing of fzf's
+        # input open, and fd 3 shut to ssh, which a ControlPersist master would keep
+        { repos_on "${hosts[i]}" 3>&- >"$tmp/$i" 2>/dev/null || : >"$tmp/$i.down"; echo "$i" >&3; } >/dev/null 2>&1 &
+        pending=$((pending + 1))
+      else
+        picker_unreachable "${hosts[i]}" "${relays[i]}" "${labels[i]}"
+      fi
     elif ((up[i])); then
       printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s  session  %s  %s\n' "$host" "$relay" "$pane" "$id" "${repo:-~}" \
         "${labels[i]}" "$name" "${repo:-no repo}"
     fi
   done <<<"$parsed"
-  flush
-  rm -rf "$tmp"
+  while ((pending-- > 0)); do
+    read -r -u 3 i
+    if [[ -e $tmp/$i.down ]]; then
+      picker_unreachable "${hosts[i]}" "${relays[i]}" "${labels[i]}"
+    else
+      picker_repo_items "${hosts[i]}" "${relays[i]}" "${labels[i]}" <"$tmp/$i"
+    fi
+  done
+  exec 3<&-
 }
 
-# the picker: M-Space's float, as `picker` in --help says. A choice is acted on
-# through the frame's tmux, so the float is gone before a session opens and a
-# slow host does not hold it open
+# an item for each repo path read from stdin, which a host's scan listed
+picker_repo_items() { # $1 ssh host, $2 relay session, $3 heading
+  local repo
+  while IFS= read -r repo; do
+    printf '%s\x1f%s\x1f\x1f\x1f%s\x1f%s  repo     %s\n' "$1" "$2" "$repo" "$3" "$repo"
+  done
+}
+
+# the item for a host that did not answer: no directory, shown grey
+picker_unreachable() { # $1 ssh host, $2 relay session, $3 heading
+  printf '%s\x1f%s\x1f\x1f\x1f\x1f\e[2m%s  unreachable\e[0m\n' "$1" "$2" "$3"
+}
+
+# the picker: M-Space's float, as `picker` in --help says. fzf starts at once
+# and is fed as the hosts answer, which keeps its spinner turning until the last
+# has. Enter judges the text against what fzf has by then, but a HEADING in it
+# against $tmp/heads, which is filed before fzf starts. A choice is acted on
+# through the frame's tmux, so the float is gone before a session opens, and a
+# slow host does not hold it open: its scan is left to end on its own
 picker() {
-  local items out status query chosen host relay pane id dir shown heading path
-  items=$(picker_items)
+  local tmp rows out status query chosen host relay pane id dir shown heading path
+  tmp=$(mktemp -d)
+  trap "rm -rf '$tmp'" EXIT
+  # every host's heading is filed before fzf starts, so a HEADING typed at once,
+  # or while its host's scan is out, finds its host: host, relay, label, then 1
+  # where the rows mark it unreachable
+  rows=$(picker_rows)
+  sed -n 's/^H.//p' <<<"$rows" >"$tmp/heads"
   # a query starting with `!` is a command, not a filter: search is off, so
   # the cursor stays on an item whatever the command says
-  out=$(fzf --delimiter $'\x1f' --with-nth 6 --layout reverse --no-sort --print-query \
+  out=$(fzf --delimiter $'\x1f' --with-nth 6 --ansi --layout reverse --no-sort --print-query \
     --prompt 'start or show> ' --with-shell 'bash -c' \
     --header 'enter: show or start   HEADING:PATH: new directory   ! COMMAND: run in the item'"'"'s directory' \
     --bind 'change:transform:case "$FZF_QUERY" in "!"*) echo disable-search ;; *) echo enable-search ;; esac' \
-    <<<"$items")
+    < <(picker_items "$tmp" "$rows"))
   status=$?
   ((status == 0 || status == 1)) || return 0
   { read -r query; read -r chosen; } <<<"$out"
@@ -853,7 +883,7 @@ picker() {
   if ((status == 1)); then
     IFS=$'\x1f' read -r heading path < <(picker_path "$query")
     if [[ -n $heading ]]; then
-      picker_start_typed "$heading" "$path" "$items"
+      picker_start_typed "$heading" "$path" "$tmp"
     else
       tmux display-message "not a path: write HEADING:PATH, or a path from ~ or /"
     fi
@@ -879,19 +909,21 @@ picker_path() {
   esac
 }
 
-# start a session in directory $2 on the host headed $1, which the picker's
-# items $3 name
+# start a session in directory $2 on the host headed $1, which the hosts picker()
+# filed in $3/heads name, whether or not their scans have returned. A host the rows
+# marked down, or whose scan failed ($3/N.down, for its Nth line), opens nothing
 picker_start_typed() {
-  local host relay pane id dir shown found=0
-  while IFS=$'\x1f' read -r host relay pane id dir shown; do
-    if [[ ${shown%%  *} == "$1" ]]; then
+  local host relay label down n=0 found=0
+  while IFS=$'\x1f' read -r host relay label down; do
+    if [[ $label == "$1" ]]; then
       found=1
       break
     fi
-  done <<<"$3"
+    n=$((n + 1))
+  done <"$3/heads"
   if ((!found)); then
     tmux display-message "no host headed $1"
-  elif [[ -z $dir ]]; then
+  elif ((down)) || [[ -e $3/$n.down ]]; then
     tmux display-message "$1 is unreachable: nothing opened"
   else
     picker_open "$host" "$relay" '' '' "$2"

@@ -4,7 +4,9 @@
 # its host; a pick shows a session (through a host's relay) or starts one in a
 # repo; a typed directory is made and started in; `! COMMAND` runs in the
 # cursor item's directory on its host; a host that does not answer is marked and
-# opens nothing; and the keybindings file has no `slice-view`.
+# opens nothing; and the keybindings file has no `slice-view`. The float is up
+# with this host's repos and every host's sessions at once, remote-1's repos
+# follow as its scan returns, and fzf's spinner turns until the last has.
 #   picker.sh     (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Four throwaway tmux servers: -L chkpickf is the frame, loading the repo's
 # tmux/tmux-frame.conf under a HOME of its own, -L chkpickw the usual tmux its
@@ -42,7 +44,8 @@ exec "$real_tmux" -L chkpickw "\$@"
 STUB
 # remote-1 answers through its own HOME, state and tmux; with $run/mgmt-down it
 # hangs for the ConnectTimeout the command line gives it, and for 30 s with
-# none, then fails, as a host that does not answer
+# none, then fails, as a host that does not answer; with $run/mgmt-slow it
+# answers after 2 s
 mkdir -p "$run/host/.local/bin" "$run/host/state/claude-sessions"
 cat >"$run/bin/ssh" <<STUB
 #!/bin/sh
@@ -53,6 +56,7 @@ while [ "\${1#-}" != "\$1" ]; do
   shift
 done
 if [ -e "$run/mgmt-down" ]; then sleep \${timeout:-30}; exit 255; fi
+if [ -e "$run/mgmt-slow" ]; then sleep 2; fi
 exec env -u TMUX -u TMUX_PANE CLOSE_HOST=1 HOME=$run/host XDG_STATE_HOME=$run/host/state \
   PATH=$run/host/.local/bin:$run/bin:/usr/bin:/bin sh -c "\$last"
 STUB
@@ -155,6 +159,19 @@ message_shows() { screen | grep -qF -- "$1"; }
 picker_up() { shows 'start or show>'; }
 # the float's lines are all there once fzf counts its items, `N/N`
 loaded() { shows_re ' [0-9]+/[0-9]+ '; }
+# fzf's spinner turns in the info line's first cell while its input is open: a
+# glyph there (`_` in this terminal's capture, braille in others), blank once it
+# stops. Any non-blank counts. The checks below hold it to both sides: it must
+# be seen on while a scan is out, before anything waits for it to be off
+spinning() { float_text | grep -E '[0-9]+/[0-9]+ ' | head -1 | grep -qE '^ *[x│][^ ]'; }
+# the cursor, which starts on the first item, moved down to the item whose line
+# holds $1, found on the float; fails loudly where no line does
+cursor_to() {
+  local at downs
+  at=$(float_text | grep -E '(local|remote-1)  (session|repo|unreachable)' | grep -nF -- "$1" | head -1 | cut -d: -f1)
+  [[ -n $at ]] || { echo "FAIL  no item line holds '$1'"; fail=1; return 1; }
+  for ((downs = 1; downs < at; downs++)); do key Down; done
+}
 # typed into the float, and waited for there
 typed() { o send-keys -t o: -l "$1"; wait_for "'$1' typed" 3 shows "show> $1"; }
 key() { o send-keys -t o: "$@"; }
@@ -166,7 +183,7 @@ refresh_rows() {
 }
 # M-Space on the frame's client, as the frame's own key table takes it
 press() { f send-keys -K -c "$client" M-Space; }
-open() { refresh_rows; press; wait_for "the picker" 5 picker_up; wait_for "the items" 10 loaded; }
+open() { refresh_rows; press; wait_for "the picker" 5 picker_up; wait_for "the items" 10 loaded; wait_for "the scans" 10 not spinning; }
 close_picker() { key Escape; wait_for "the picker to close" 3 not picker_up; }
 float_gone() { [[ -z $(float_text) ]]; }
 # whether the sidebar lists $3 entries under repo $2 of ssh host $1
@@ -295,10 +312,8 @@ check "~zzq is no path: no directory of that name is made" not test -e "$run/hom
 # The cursor starts on the first item, so it is moved down to the one whose
 # line is $1, found on the float
 for_item() { # $1 the item's line, $2 where pwd must say
-  local at downs
   open
-  at=$(float_text | grep -E '(local|remote-1)  (session|repo|unreachable)' | grep -nF -- "$1" | head -1 | cut -d: -f1)
-  for ((downs = 1; downs < at; downs++)); do key Down; done
+  cursor_to "$1" || { close_picker; return 1; }
   typed '! pwd; sleep 3'
   key Enter
   wait_for "pwd's answer in the float" 5 shows "$2" || { close_picker; return 1; }
@@ -308,19 +323,77 @@ check "! pwd on this host's repo shows its directory" for_item 'local  repo     
 check "! pwd on remote-1's repo shows its directory" for_item 'remote-1  repo     ~/work/gamma' "$run/host/work/gamma"
 check "! pwd on a session in no repo shows the home directory" for_item 'local  session  dddddddd' "$run/home"
 
+# --- remote-1 answers slowly: this host's items are there at once, remote-1's repos
+# follow, and Esc while its scan is out closes the float without waiting for it
+refresh_rows
+touch "$run/mgmt-slow"
+press
+wait_for "this host's repos" 8 shows 'local  repo     ~/Play/alpha'
+check "remote-1 slow: its repos are not listed yet" not shows 'remote-1  repo'
+check "remote-1 slow: the spinner is on" spinning
+wait_for "remote-1's repos" 8 shows 'remote-1  repo     ~/work/gamma'
+check "remote-1 slow: its repos are listed once the scan returns" shows 'remote-1  repo     ~/work/gamma'
+wait_for "the spinner to stop" 3 not spinning
+check "remote-1 slow: the spinner is off once the scan is in" not spinning
+close_picker
+# HEADING:PATH typed while remote-1's scan is out, and it has no session to list
+# either, finds the host from the rows
+mkdir "$run/aside"
+mv "$run/host/state/claude-sessions/"*.json "$run/aside"
+refresh_rows
+press
+wait_for "this host's repos" 8 shows 'local  repo     ~/Play/alpha'
+check "remote-1 slow: its scan is still out as the directory is typed" spinning
+check "remote-1 slow: no item of remote-1 is listed to find the host by" not shows_re 'remote-1  (session|repo)'
+typed 'remote-1:~/work/pending'
+key Enter
+wait_for "the directory on remote-1" 10 test -d "$run/host/work/pending"
+check "remote-1 slow: HEADING:PATH typed while its scan is out starts a session there" test -d "$run/host/work/pending"
+wait_for "the session listed in it" 10 group_is remote-1 '~/work/pending' 1
+mv "$run/aside/"*.json "$run/host/state/claude-sessions"
+refresh_rows
+press
+wait_for "this host's repos" 8 shows 'local  repo     ~/Play/alpha'
+t0=$EPOCHREALTIME
+key Escape
+wait_for "the picker to close" 3 not picker_up
+elapsed=$(( (${EPOCHREALTIME/./} - ${t0/./}) / 1000 ))
+echo "    Esc with remote-1's scan out closed the float in $elapsed ms"
+check "remote-1 slow: Esc closes the float without waiting for the scan" test "$elapsed" -lt 1000
+rm -f "$run/mgmt-slow"
+
 # --- remote-1 does not answer: the rows still say it does, as a sidebar's would for a
-# moment after it stops; the picker's own ssh gives up within ConnectTimeout
+# moment after it stops; the picker's own ssh gives up within ConnectTimeout.
+# The picker is up with this host's repos and every host's sessions before that
+# (the Down keys and the command typed meanwhile are kept, and the command
+# runs on the item the cursor was left on), spinning until remote-1 is given up on
 refresh_rows
 touch "$run/mgmt-down"
 t0=$EPOCHREALTIME
 press
-wait_for "the picker" 8 picker_up
+wait_for "this host's repos" 8 shows 'local  repo     ~/Play/alpha'
+elapsed=$(( (${EPOCHREALTIME/./} - ${t0/./}) / 1000 ))
+echo "    picker with remote-1 gone quiet listed this host's repos in $elapsed ms"
+check "remote-1 gone quiet: this host's repos are listed within half a second" test "$elapsed" -lt 500
+check "remote-1 gone quiet: remote-1's session is listed" shows 'remote-1  session  bbbbbbbb'
+check "remote-1 gone quiet: no item for remote-1's repos yet" not shows_re 'remote-1  (repo|unreachable)'
+check "remote-1 gone quiet: the spinner is on while the scan is out" spinning
+# the rest of this block depends on where the cursor is, so a miss stops the check here
+cursor_to 'remote-1  session  bbbbbbbb' || { close_picker; exit 1; }
+typed '! pwd; sleep 3'
 wait_for "remote-1 marked" 8 shows 'remote-1  unreachable'
 elapsed=$(( (${EPOCHREALTIME/./} - ${t0/./}) / 1000 ))
-echo "    picker with remote-1 gone quiet opened in $elapsed ms"
-check "remote-1 gone quiet: the picker opens within ssh's ConnectTimeout, with a margin" test "$elapsed" -lt 5000
-check "remote-1 gone quiet: this host's items are listed" shows 'local  repo     ~/Play/alpha'
-close_picker
+echo "    picker with remote-1 gone quiet marked it in $elapsed ms"
+check "remote-1 gone quiet: it is marked within ssh's ConnectTimeout, with a margin" test "$elapsed" -lt 5000
+check "remote-1 gone quiet: the spinner is off once the scan is in" not spinning
+check "remote-1 gone quiet: the query is as typed" shows 'show> ! pwd; sleep 3'
+check "remote-1 gone quiet: its item is grey" grep -qF $'\e[2m' <(o capture-pane -e -p -t o: | grep 'remote-1  unreachable')
+rm -f "$run/mgmt-down"
+key Enter
+wait_for "pwd's answer in the float" 5 shows "$run/host/work/gamma" || close_picker
+check "remote-1 gone quiet: the cursor stayed on the item it was left on (remote-1's session)" shows "$run/host/work/gamma"
+wait_for "the float to close when the command exits" 6 float_gone
+touch "$run/mgmt-down"
 # the rows say it is down: no ssh to wait on
 refresh_rows
 t0=$EPOCHREALTIME
