@@ -793,7 +793,7 @@ picker_rows() {
       }
     } else {
       $repo = $f[6] if $f[7] !~ /^  \e\[2m/;
-      $name = $l[1]; $name =~ s/^[\s\x{2580}-\x{259F}]+//;
+      $name = $l[1]; $name =~ s/^[\s\x{2580}-\x{259F}\x{1CC00}-\x{1CEBF}\x{1FB00}-\x{1FBFF}]+//;
       push @{$sessions{$f[0]}}, [$f[0], $f[2], $f[1], $f[3], $repo, $name]
     }
     END { for $h (@heads) { print "H", @$h, "\n"; print "S", @$_, "\n" for @{$sessions{$h->[0]}} } }' "$cache/rows.0"
