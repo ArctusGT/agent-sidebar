@@ -49,7 +49,11 @@ impl Pins {
 fn parse_line(line: &str) -> Option<(usize, String, String)> {
     let mut fields = line.split('\t');
     let number: usize = fields.next()?.parse().ok().filter(|&n| n < 10)?;
-    Some((number, fields.next()?.to_string(), fields.next()?.to_string()))
+    Some((
+        number,
+        fields.next()?.to_string(),
+        fields.next()?.to_string(),
+    ))
 }
 
 fn path() -> PathBuf {
