@@ -18,6 +18,8 @@ zsh and readline take it as copy-region.
 - With the right pane focused, the active pane of the usual tmux session
   on show closes, as `kill-pane` there would, local or through an
   `ssh-tmux` relay to its host's tmux
+- With a pane running Claude active, nothing closes and the frame says
+  so, as its session would need recovering
 - With the sidebar focused, nothing closes; the sidebar and the frame's
   right pane are never closed by it, so the frame never ends by `M-w`
 - `M-w` is an action in standalone/005's keybindings file, defaulting to
@@ -34,8 +36,12 @@ zsh and readline take it as copy-region.
       keeps running
 - [x] With the right pane focused on a window of two panes, `M-w` closes
       the usual tmux's active pane and the other remains
-- [ ] **Maintainer:** The same on a session relayed from remote-1 closes the pane on
+- [x] **Maintainer:** The same on a session relayed from remote-1 closes the pane on
       remote-1's tmux
+- [x] With the right pane focused on a pane running Claude, beside
+      another, `M-w` closes nothing and says so
+- [ ] **Maintainer:** On linux-ws, `M-w` on a focused Claude pane beside
+      another leaves Claude running and shows "Claude runs here: not closed"
 - [x] With the sidebar focused, `M-w` closes nothing, and closing the last
       pane of a usual-tmux window leaves the frame open
 - [x] A keybindings file moving the action leaves `M-w` unbound in the

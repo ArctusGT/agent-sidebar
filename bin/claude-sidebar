@@ -631,8 +631,9 @@ step() {
 }
 
 # the program M-w runs as POSIX sh on the usual tmux's client $client: it closes
-# that client's active pane, or says so for the last pane of a session's only
-# window, as closing that would end the client and the frame with it. A host
+# that client's active pane, or says so for a pane running Claude, whose session
+# would need recovering, and for the last pane of a session's only window, as
+# closing that would end the client and the frame with it. A host
 # runs the same program through its relay, with $client set to the relay's client
 # (the one ssh-tmux records on the host as @relay_client): a host with several
 # clients, each on its own session, would otherwise have the pane of whichever
@@ -644,10 +645,13 @@ close_pane_script() {
 # reads the most recently used session's, whichever client that is
 session=$(tmux list-clients -f "#{==:#{client_name},$client}" -F "#{session_id}")
 [ -n "$session" ] || exit 0
-set -- $(tmux display -p -t "$session" "#{pane_id} #{session_windows} #{window_panes}")
-# $1 the session's active pane, $2 its windows, $3 the panes in the active window
+set -- $(tmux display -p -t "$session" "#{pane_id} #{session_windows} #{window_panes} #{pane_current_command}")
+# $1 the session's active pane, $2 its windows, $3 the panes in the active
+# window, $4 what runs in the pane
 [ -n "$1" ] || exit 0
-if [ "$2" = 1 ] && [ "$3" = 1 ]; then
+if [ "$4" = claude ]; then
+  tmux display-message -c "$client" "Claude runs here: not closed"
+elif [ "$2" = 1 ] && [ "$3" = 1 ]; then
   tmux display-message -c "$client" "last pane of the session: not closed"
 else
   tmux kill-pane -t "$1"

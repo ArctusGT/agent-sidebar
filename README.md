@@ -220,7 +220,7 @@ them.
 | action | default | does |
 |---|---|---|
 | `sidebar-toggle` | `M-s` | frame: move into the sidebar, and back out |
-| `close-pane` | `M-w` | frame: close the pane with focus without asking. A float closes and whatever it mirrors carries on. From the right pane the usual tmux's active pane closes, as `kill-pane` there would, on its host through an `ssh-tmux` relay. In the sidebar nothing closes, and the last pane of a session's only window is left with a message, as closing it would end the usual tmux's client and the frame with it |
+| `close-pane` | `M-w` | frame: close the pane with focus without asking. A float closes and whatever it mirrors carries on. From the right pane the usual tmux's active pane closes, as `kill-pane` there would, on its host through an `ssh-tmux` relay. In the sidebar nothing closes, and a pane running Claude is left with a message, as is the last pane of a session's only window, as closing it would end the usual tmux's client and the frame with it |
 | `jump-1` … `jump-9` | `M-1` … `M-9` | frame: show the entry numbered 1 to 9 |
 | `pin-1` … `pin-9` | `M-!`, `M-S-1`, `M-S-!` … `M-(`, `M-S-9`, `M-S-(` | frame: pin the repo of the session on show to that number, as `claude-sidebar pin-shown N` |
 | `cursor-up` | `C-M-Up` | frame: in the sidebar, move its cursor up; elsewhere the key passes on |
