@@ -158,9 +158,9 @@ shows_re() { float_text | grep -qE -- "$1"; }
 message_shows() { screen | grep -qF -- "$1"; }
 picker_up() { shows 'start or show>'; }
 # the float's lines are all there once fzf counts its items, `N/N`
+loaded() { shows_re ' [0-9]+/[0-9]+ '; }
 # fzf's spinner turns in the info line's first cell while its input is open
 spinning() { float_text | grep -E '[0-9]+/[0-9]+ ' | head -1 | grep -qE '^ *[x│][^ ]'; }
-loaded() { shows_re ' [0-9]+/[0-9]+ '; }
 # typed into the float, and waited for there
 typed() { o send-keys -t o: -l "$1"; wait_for "'$1' typed" 3 shows "show> $1"; }
 key() { o send-keys -t o: "$@"; }

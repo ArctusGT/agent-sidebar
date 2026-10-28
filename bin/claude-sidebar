@@ -79,8 +79,8 @@
 #                     `! COMMAND` runs COMMAND in this float, in the directory
 #                     of the item under the cursor on its host, and the float
 #                     closes when it exits. A host that did not answer is
-#                     marked unreachable, in grey, and picking or typing for it opens
-#                     nothing; Esc opens nothing
+#                     marked unreachable, in grey, and picking or typing for
+#                     it opens nothing; Esc opens nothing
 #   close-pane        close the active pane of the usual tmux's client in the
 #                     frame's right pane, as `kill-pane` there would, on the
 #                     host where that window is an ssh-tmux relay. The frame's
@@ -810,6 +810,7 @@ picker_items() { # $1 scratch directory
       # a heading's fields come as: host, relay, label, then 1 where unreachable
       hosts[i]=$host relays[i]=$relay labels[i]=$pane up[i]=$((1 - id))
       if ((up[i])); then
+        # stdout shut, so a scan left running holds nothing of fzf's input open
         { repos_on "${hosts[i]}" >"$tmp/$i" 2>/dev/null || : >"$tmp/$i.down"; echo "$i" >&3; } >/dev/null &
         pending=$((pending + 1))
       else
@@ -901,7 +902,7 @@ picker_path() {
 picker_start_typed() {
   local host relay pane id dir shown found=0
   while IFS=$'\x1f' read -r host relay pane id dir shown; do
-    shown=${shown#$'\e[2m'}
+    shown=${shown#$'\e[2m'} # an unreachable item's grey code, ahead of its heading
     if [[ ${shown%%  *} == "$1" ]]; then
       found=1
       break
