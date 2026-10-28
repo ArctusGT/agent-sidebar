@@ -969,6 +969,14 @@ picker_alias_items() { # $1 the query
     done
 }
 
+# whether query $1 is the `:connect` command, with or without text after it
+is_connect_query() {
+  case $1 in
+    :connect | ":connect "*) return 0 ;;
+  esac
+  return 1
+}
+
 # the text of query $1 after `:connect`, with the spaces around it gone
 connect_filter() {
   local rest=${1#:connect}
@@ -995,11 +1003,12 @@ picker_change() { # $1 scratch directory
   local reload
   printf '%s' "$FZF_QUERY" >"$1/query"
   reload=$(printf '%q ' "$self" picker-fzf list "$1")
+  if is_connect_query "$FZF_QUERY"; then
+    : >"$1/connect"
+    printf 'disable-search+reload(%s)' "$reload"
+    return 0
+  fi
   case $FZF_QUERY in
-    :connect | ":connect "*)
-      : >"$1/connect"
-      printf 'disable-search+reload(%s)' "$reload"
-      return ;;
     "!"* | ":"*) printf 'disable-search' ;;
     *) printf 'enable-search' ;;
   esac
@@ -1010,10 +1019,11 @@ picker_change() { # $1 scratch directory
 picker_list() { # $1 scratch directory
   local query
   query=$(<"$1/query")
-  case $query in
-    :connect | ":connect "*) picker_alias_items "$query" ;;
-    *) picker_replay "$1" ;;
-  esac
+  if is_connect_query "$query"; then
+    picker_alias_items "$query"
+  else
+    picker_replay "$1"
+  fi
 }
 
 # the completion of query $FZF_QUERY, as fzf's change-query: a partial command
@@ -1021,23 +1031,27 @@ picker_list() { # $1 scratch directory
 # the alias, or the longest prefix the aliases that match share where it extends
 # the text. Nothing is printed where there is nothing to complete
 picker_tab() {
-  local typed alias common first=1
+  local typed common
   case $FZF_QUERY in
     ":connect "*)
       typed=$(connect_filter "$FZF_QUERY")
-      while IFS= read -r alias <&4; do
-        if ((first)); then
-          common=$alias first=0
-        else
-          while [[ $alias != "$common"* ]]; do common=${common%?}; done
-        fi
-      done 4< <(picker_alias_items "$FZF_QUERY" | cut -d$'\x1f' -f7)
+      common=$(picker_alias_items "$FZF_QUERY" | cut -d$'\x1f' -f7 | longest_common_prefix)
       # only a prefix extends what was typed; the filter also matches inside
       [[ $common == "$typed"?* ]] && printf 'change-query(:connect %s)' "$common" ;;
     :*)
       [[ connect == "${FZF_QUERY#:}"* ]] && printf 'change-query(:connect )' ;;
   esac
   return 0
+}
+
+# the longest prefix every line of stdin starts with; nothing for no lines
+longest_common_prefix() {
+  local line prefix
+  IFS= read -r prefix || return 0
+  while IFS= read -r line; do
+    while [[ $line != "$prefix"* ]]; do prefix=${prefix%?}; done
+  done
+  printf '%s' "$prefix"
 }
 
 # the picker's items again, from the file the picker keeps them in: what is
@@ -1099,7 +1113,7 @@ connect_candidates() {
 # it is one of connect_candidates' aliases, and otherwise the alias on the item
 # $2 chosen in the picker. Neither is reported
 picker_connect() { # $1 text after :connect, $2 chosen item
-  local file aliases host i1 i2 i3 i4 i5 i6 picked
+  local file aliases host
   file=$(hosts_file)
   aliases=$(connect_candidates "$file")
   if [[ -z $aliases ]]; then
@@ -1107,10 +1121,11 @@ picker_connect() { # $1 text after :connect, $2 chosen item
     return 0
   fi
   host=$(connect_filter ":connect$1")
-  if [[ -z $host ]] || ! grep -qxF -- "$host" <<<"$aliases"; then
-    IFS=$'\x1f' read -r i1 i2 i3 i4 i5 i6 picked <<<"$2"
-    host=
-    [[ -n $i1$i2$i3$i4$i5$i6 ]] || ! grep -qxF -- "$picked" <<<"$aliases" || host=$picked
+  grep -qxF -- "$host" <<<"$aliases" || host=
+  # an alias item, as picker_alias_items writes it, is six empty fields and the alias
+  if [[ -z $host && $2 == $'\x1f\x1f\x1f\x1f\x1f\x1f'* ]]; then
+    host=${2##*$'\x1f'}
+    grep -qxF -- "$host" <<<"$aliases" || host=
   fi
   if [[ -z $host ]]; then
     tmux display-message "no host to add: ${1//#/##}"
