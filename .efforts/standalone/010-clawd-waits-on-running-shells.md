@@ -1,0 +1,47 @@
+## Clawd waits on running shells
+
+**Category:** enhancement
+**Summary:** An idle session with background shells still running animates its clawd, as an idle one with subagents running squats, so a turn that is over but still has work running reads apart from one that is done
+**Status:** ready-for-agent
+**blocked-by:**
+
+**Current behavior:**
+A session's clawd runs while it works, squats while idle with subagents
+running, looks about and waves while waiting, and otherwise stands still.
+An idle session with Bash commands still running in the background (a dev
+server, a long build) shows an orange `$N` beside its state, and its clawd
+stands still like a session with nothing running.
+
+**Desired behavior:**
+- An idle session with shells running, and no subagents, plays an animation
+  of its own, 7.5 s at 8 frames a second: standing 1.5 s, his left arm up
+  beside his eyes and his eyes left, checking a watch, 1.5 s, standing, then
+  two glances right, at what runs, and standing again. The poses are the
+  wait's own (`Wait { eyes: Left, arm: 2 }` and `Wait { eyes: Right }`)
+- Subagents running take precedence: a session with both squats, as today
+- Each session's animation runs at its own phase from its session id, as the
+  squat and the wait do
+- The orange `$N` label stays as it is
+- A waiting session with shells running animates as waiting does today
+
+**Key interfaces:**
+- `Clawd::animation` in `frames.rs`, which picks a session's poses from its
+  state, subagents and now shells
+- The new poses, drawn as the existing ones are, 16 by 12 in `pose()` rows
+
+**Acceptance criteria:**
+- [ ] An idle session with `shells` > 0 and no subagents running cycles the
+      new poses, at a phase from its id
+- [ ] An idle session with both shells and subagents running squats
+- [ ] Working, waiting and idle with nothing running animate as before
+- [ ] **Maintainer:** On the Mac, an idle session running a dev server reads
+      apart from a finished one at a glance
+
+**Out of scope:**
+- The `$N` label
+- How shells are counted (standalone/008)
+
+**Context:**
+- Branch `prototype/clawd-poses`, `claude-sidebar-loop poses`: the
+  candidates the Maintainer chose from; `$ D B then C` is this animation,
+  its frame counts in `proto_candidates`
