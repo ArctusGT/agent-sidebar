@@ -70,11 +70,10 @@
 #   picker            the frame's M-Space float: pick a session to show or a
 #                     repo to start one in, from any host the sidebar lists.
 #                     Every host's sessions and repos (`~` first) are listed,
-#                     each marked with its host's heading. Text written
-#                     HEADING:PATH, or as a PATH for this host (from `~` or
-#                     absolute), starts a session in that directory on that
-#                     host, as `start` does, unless it is exactly the path of
-#                     an item, which is picked instead. Text typed as
+#                     each marked with its host's heading. Text that matches
+#                     no item, written HEADING:PATH or as a PATH for this host
+#                     (from `~` or absolute), starts a session in that
+#                     directory on that host, as `start` does. Text typed as
 #                     `! COMMAND` runs COMMAND in this float, in the directory
 #                     of the item under the cursor on its host, and the float
 #                     closes when it exits. A host that did not answer is
@@ -848,16 +847,15 @@ picker() {
   { read -r query; read -r chosen; } <<<"$out"
   query=${query#"${query%%[![:space:]]*}"}
   query=${query%"${query##*[![:space:]]}"}
-  if [[ $query != '!'* ]]; then
-    # text that reads as a directory is one to start in, unless an item is
-    # exactly it; fuzzy matching picks an item for any other text
+  # no item matched: the text is a directory to start in, or says it is not one
+  if ((status == 1)); then
     IFS=$'\x1f' read -r heading path < <(picker_path "$query")
     if [[ -n $heading ]]; then
-      picker_has_item "$heading" "$path" "$items" || { picker_start_typed "$heading" "$path" "$items"; return 0; }
-    elif ((status == 1)); then
+      picker_start_typed "$heading" "$path" "$items"
+    else
       tmux display-message "not a path: write HEADING:PATH, or a path from ~ or /"
-      return 0
     fi
+    return 0
   fi
   [[ -n $chosen ]] || return 0
   IFS=$'\x1f' read -r host relay pane id dir shown <<<"$chosen"
@@ -877,15 +875,6 @@ picker_path() {
     [/~]*) printf 'local\x1f%s\n' "$1" ;;
     *:[/~]*) printf '%s\x1f%s\n' "${1%%:*}" "${1#*:}" ;;
   esac
-}
-
-# whether an item of the picker's items $3 is directory $2 of the host headed $1
-picker_has_item() {
-  local host relay pane id dir shown
-  while IFS=$'\x1f' read -r host relay pane id dir shown; do
-    [[ ${shown%%  *} == "$1" && $dir == "$2" ]] && return 0
-  done <<<"$3"
-  return 1
 }
 
 # start a session in directory $2 on the host headed $1, which the picker's

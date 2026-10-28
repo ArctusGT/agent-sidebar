@@ -168,6 +168,9 @@ refresh_rows() {
 press() { f send-keys -K -c "$client" M-Space; }
 open() { refresh_rows; press; wait_for "the picker" 5 picker_up; wait_for "the items" 10 loaded; }
 close_picker() { key Escape; wait_for "the picker to close" 3 not picker_up; }
+float_gone() { [[ -z $(float_text) ]]; }
+# whether the sidebar lists $3 entries under repo $2 of ssh host $1
+group_is() { [[ $(group_size "$1" "$2") == "$3" ]]; }
 # the panes the usual tmux and the host hold, to see that nothing opened
 panes() { w list-panes -a -F '#{pane_id}' | sort | tr '\n' ' '; h list-panes -a -F '#{pane_id}' | sort | tr '\n' ' '; }
 more_panes() { [[ $("$1" list-panes -a -F x | wc -l) -gt $2 ]]; }
@@ -214,13 +217,16 @@ close_picker
 sleep 0.5
 check "Esc opens nothing" is "$(panes)" "$before"
 
-# --- a typed path that is exactly an item's picks the item
+# --- fuzzy first: a path that matches an item picks the item, and makes nothing
+w select-window -t "$relay"
 open
-typed '~/Play/alpha'
+typed '~/Play/al'
 key Enter
-wait_for "the picker to close" 3 not picker_up
-sleep 1
-check "a path that is an item's exactly picks the item, starting nothing" is "$(panes)" "$before"
+here_window=$(w display -p -t "$here_pane" '#{window_id}')
+client_on_here() { [[ $(w list-clients -F '#{window_id}' | head -1) == "$here_window" ]]; }
+wait_for "the matching item picked" 5 client_on_here
+check "a path that matches an item picks it, starting nothing" is "$(panes)" "$before"
+check "a path that matches an item makes no directory" not test -e "$run/home/Play/al"
 
 # --- a remote-1 session, shown through the relay
 open
@@ -239,47 +245,39 @@ open
 typed 'local  repo     ~/Play/alpha'
 key Enter
 wait_for "a new session on this host" 8 more_panes w "$sessions_before"
-sleep 1
-check "local repo: the new session is listed under that repo" is "$(group_size '' '~/Play/alpha')" $((alpha_before + 1))
+wait_for "the new session listed under its repo" 8 group_is '' '~/Play/alpha' $((alpha_before + 1))
+check "local repo: the new session is listed under that repo" group_is '' '~/Play/alpha' $((alpha_before + 1))
 host_before=$(h list-panes -a -F x | wc -l)
 gamma_before=$(group_size remote-1 '~/work/gamma')
 open
 typed 'remote-1  repo     ~/work/gamma'
 key Enter
 wait_for "a new session on remote-1" 8 more_panes h "$host_before"
-sleep 1
-check "remote-1 repo: the new session is listed under that repo" is "$(group_size remote-1 '~/work/gamma')" $((gamma_before + 1))
+wait_for "the new session listed under its repo" 8 group_is remote-1 '~/work/gamma' $((gamma_before + 1))
+check "remote-1 repo: the new session is listed under that repo" group_is remote-1 '~/work/gamma' $((gamma_before + 1))
 
 # --- a directory that does not exist, on each host
 open
 typed '~/Play/fresh/deeper'
 key Enter
 wait_for "the directory on this host" 8 test -d "$run/home/Play/fresh/deeper"
-sleep 1
+wait_for "a session listed in it" 8 group_is '' '~/Play/fresh/deeper' 1
 check "new directory, this host: made" test -d "$run/home/Play/fresh/deeper"
-check "new directory, this host: a session is listed in it" is "$(group_size '' '~/Play/fresh/deeper')" 1
+check "new directory, this host: a session is listed in it" group_is '' '~/Play/fresh/deeper' 1
 open
 typed 'remote-1:~/work/fresh/deeper'
 key Enter
 wait_for "the directory on remote-1" 8 test -d "$run/host/work/fresh/deeper"
-sleep 1
+wait_for "a session listed in it" 8 group_is remote-1 '~/work/fresh/deeper' 1
 check "new directory, remote-1: made on the host" test -d "$run/host/work/fresh/deeper"
-check "new directory, remote-1: a session is listed in it" is "$(group_size remote-1 '~/work/fresh/deeper')" 1
-# a path that only fuzzy-matches an item (~/Play/alpha) is still a new directory
-open
-typed '~/Play/al'
-key Enter
-wait_for "the directory ~/Play/al" 8 test -d "$run/home/Play/al"
-sleep 1
-check "a path that only fuzzy-matches an item makes its own directory" is "$(group_size '' '~/Play/al')" 1
+check "new directory, remote-1: a session is listed in it" group_is remote-1 '~/work/fresh/deeper' 1
 
 # --- text that is neither an item nor a path starts nothing
 before=$(panes)
 open
 typed 'zzzz-nothing'
 key Enter
-wait_for "the picker to close" 3 not picker_up
-sleep 1
+check "a word that is no path says so in tmux's message line" wait_for "the message" 3 message_shows 'not a path'
 check "a word that is no path opens nothing" is "$(panes)" "$before"
 
 # --- ! COMMAND, in the directory of the item under the cursor, in the float;
@@ -294,8 +292,7 @@ for_item() { # $1 the item's line, $2 where pwd must say
   typed '! pwd; sleep 3'
   key Enter
   wait_for "pwd's answer in the float" 5 shows "$2" || { close_picker; return 1; }
-  wait_for "the float to close when the command exits" 6 not shows "$2"
-  sleep 0.5
+  wait_for "the float to close when the command exits" 6 float_gone
 }
 check "! pwd on this host's repo shows its directory" for_item 'local  repo     ~/Play/alpha' "$run/home/Play/alpha"
 check "! pwd on remote-1's repo shows its directory" for_item 'remote-1  repo     ~/work/gamma' "$run/host/work/gamma"
@@ -329,7 +326,6 @@ before=$(panes)
 typed 'remote-1  unreachable'
 key Enter
 check "remote-1 down: picking it says so in tmux's message line" wait_for "the message" 3 message_shows 'remote-1 is unreachable: nothing opened'
-sleep 1
 check "remote-1 down: picking it opens nothing" is "$(panes)" "$before"
 check "remote-1 down: picking it closes the picker" not picker_up
 press
@@ -337,7 +333,6 @@ wait_for "the picker" 8 picker_up
 typed 'remote-1:~/work/never'
 key Enter
 check "remote-1 down: typing for it says so in tmux's message line" wait_for "the message" 3 message_shows 'remote-1 is unreachable: nothing opened'
-sleep 1
 check "remote-1 down: typing for it opens nothing" is "$(panes)" "$before"
 check "remote-1 down: typing for it makes no directory" not test -e "$run/host/work/never"
 rm -f "$run/mgmt-down"
