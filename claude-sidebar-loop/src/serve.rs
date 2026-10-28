@@ -116,8 +116,8 @@ impl<S: Sidebar> Serve<S> {
 
     /// the session on show to move the cursor to, and its position, once the
     /// pane has the rows its position is counted in, and not for a gather a
-    /// jump came after, or while one moves: a gather that began before a jump saw
-    /// the session on show before it, and would take the cursor back from
+    /// jump came after, or while one moves: a gather that began before a jump
+    /// saw the session on show before it, and would take the cursor back from
     /// where the jump put it. `jumped` and `moving` are read last, just
     /// before the post, so a pick has the least room to land between the
     /// check and the move

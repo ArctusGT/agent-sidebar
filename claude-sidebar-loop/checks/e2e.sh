@@ -259,8 +259,8 @@ wait_for "the focus on the right pane" 3 main_active
 check "Esc puts the focus on the right pane" test "$(f display -p -t "$main" '#{pane_active}')" = 1
 
 # a pane resized while the rows stay as they are is drawn again within a
-# gather, the cursor on the last item kept on screen: a 4 line pane, with
-# the pointer's item far down the list
+# gather, the pointer's item, the last in the list, kept on screen: the
+# sidebar is shrunk by splitting a pane under it
 # no Clawd moving, or its ticks would draw the pane anyway
 state aaaaaaaa-0000-4000-8000-000000000001 "$pane_a" idle "$run/ra"
 state bbbbbbbb-0000-4000-8000-000000000002 "$pane_b" idle
@@ -268,10 +268,10 @@ sleep 2.5
 for _ in $(seq 7); do key j; done
 wait_for "the cursor on the last item" 3 cursor_is 6
 pointer_shown() { screen | grep -q '^>'; }
-tiny=$(f split-window -v -d -P -F '#{pane_id}' -t "$side" -l 45 'sleep 3600')
+under=$(f split-window -v -d -P -F '#{pane_id}' -t "$side" -l 45 'sleep 3600')
 wait_for "the pointer in the shrunk pane" 3 pointer_shown
 check "a resized pane is drawn at its new size" pointer_shown
-f kill-pane -t "$tiny"
+f kill-pane -t "$under"
 
 # with no sidebar running: pick gathers once for itself
 env TMUX="$frame_socket,0,0" PATH="$run/bin:$PATH" TMPDIR="$run/nosidebar/" HOME="$run/home" \

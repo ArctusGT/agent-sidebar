@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** The sidebar is drawn and driven by `claude-sidebar-loop` itself, with no fzf: no query line, the cursor moved by keys and the wheel, an entry jumped to by `enter` or a click
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [start-anywhere/003-pick-or-start-from-anywhere, multi-host-agents/039-hotkeyed-repos-above-the-hosts]
 
 **Current behavior:**

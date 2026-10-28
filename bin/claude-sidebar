@@ -512,8 +512,8 @@ jump() { # $1 ssh host, $2 pane, $3 relay session, $4 session id
     # the host's client from the workstation moves, in the background, so a slow link
     # does not hold up the caller, which for a click is the sidebar itself.
     # The kick waits for it, or the gather it brings could see the host's old
-    # session on show and take the cursor back. A relay just opened has no client
-    # there until its ssh logs in, so it is waited for, up to 10s
+    # session on show and take the cursor back. A relay just opened has no
+    # client there until its ssh logs in, so it is waited for, up to 10s
     {
       host_ssh "$host" "
       for _ in \$(seq 20); do
