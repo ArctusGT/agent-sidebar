@@ -807,21 +807,22 @@ pick() { # $1 entry number, as the rows number the entries
 # no pane, session id or entry number; a placeholder, which has the number but no
 # session, is left out. A host's sessions follow its heading, those of its
 # hotkeyed repos too, which the rows list above the hosts. The rows' display
-# lines carry the rest: a session's name is the second, after its picture's
-# eight cells, and an entry indented under its repo's first starts with two
-# spaces and a dim, which has no repo of its own
+# lines carry the rest, a session's three: its repo, then its name after its
+# picture's eight cells, then its status, which holds the state word. An entry
+# indented under its repo's first starts with two spaces and a dim, which has
+# no repo of its own
 picker_rows() {
   perl -CSD -0ne 'BEGIN { $, = "\x1f" } chomp; @f = split /\t/, $_, -1;
     @l = split /\n/, $f[7]; s/\e\[[0-9;]*m//g for @l;
     if ($f[1] eq "" && $f[3] eq "") {
       if ($f[4] eq "") {
-        $l[0] =~ s/\s+unreachable$//; ($colour) = $f[7] =~ /\e\[1;([0-9;]+)m/;
+        $l[0] =~ s/\s+unreachable$//; my ($colour) = $f[7] =~ /\e\[1;([0-9;]+)m/;
         push @heads, [$f[0], $f[2], $l[0], ($f[7] =~ /unreachable/ ? 1 : 0), $colour]
       }
     } else {
       $repo = $f[6] if $f[7] !~ /^  \e\[2m/;
       $name = $l[1]; $name =~ s/^[\s\x{2580}-\x{259F}\x{1CC00}-\x{1CEBF}\x{1FB00}-\x{1FBFF}]+//;
-      ($state) = $l[2] =~ /(idle|working|waiting)/;
+      my ($state) = $l[2] =~ /(idle|working|waiting)/;
       push @{$sessions{$f[0]}}, [$f[0], $f[2], $f[1], $f[3], $repo, $state, $name]
     }
     END { for $h (@heads) { print "H", @$h, "\n"; print "S", @$_, "\n" for @{$sessions{$h->[0]}} } }' "$cache/rows.0"
@@ -831,18 +832,17 @@ picker_rows() {
 # empty fields together): ssh host (empty for this one), relay session, pane,
 # session id, directory, the host's heading, then what is shown: a mark of the
 # item's kind and state, then the heading in the host's colour as the sidebar
-# draws it. The marks are Nerd Font icons, written as the characters themselves,
-# which the Mac's bash 3.2 reads where it does not read `$'\U000F06A9'`. Fuzzy
-# matching and the heading's use read the words, not the marks. Written as they
+# draws it. The marks are written as the characters themselves, since bash 3.2
+# has no `\U` escape in $'...' (`\u` and `\U` arrived in 4.2). Fuzzy matching and
+# the heading's use read the words, not the marks. Written as they
 # come, so fzf can show them: first every host's sessions, per host in the
 # sidebar's order, from the rows the sidebar's loop gathers, then each host's
 # repos, `~` first, as `repos` lists them, when that host's scan returns; the
 # scans run at once, so the quickest host is first. A host the rows mark
 # unreachable, or whose repos do not come, has one item of an empty directory,
-# shown grey but for its heading's colour, and marked so. A repo with a session
-# on its host has a plain mark, one without a dim one. $1 is a directory for the
-# scans' files, which the caller removes, and $2 the rows as picker_rows prints
-# them
+# shown grey but for its heading's colour, and marked so. $1 is a directory for
+# the scans' files, which the caller removes, and $2 the rows as picker_rows
+# prints them
 picker_items() { # $1 scratch directory, $2 picker_rows' output
   local tmp=$1 parsed=$2 kind host relay pane id repo state name i=-1 pending=0 mark
   local -a up=() hosts=() relays=() labels=() colours=()
@@ -885,7 +885,7 @@ picker_items() { # $1 scratch directory, $2 picker_rows' output
   exec 3<&-
 }
 
-# the mark of a session in state $1: green working, yellow waiting, else plain
+# the mark of a session in state $1, as `picker` in --help says
 picker_session_mark() {
   case $1 in
     working) printf '\e[32m󰚩\e[0m' ;;
