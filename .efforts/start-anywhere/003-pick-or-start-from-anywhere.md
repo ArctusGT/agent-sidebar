@@ -12,7 +12,8 @@ moving into the sidebar and onto that host first. The Maintainer finds
 this works but is bad form. dotfiles' `sesh-pick`, on `prefix f` in a
 popup, works from any pane and lists running sessions with repos, but
 only this host's. Neither starts a session in a directory that does not
-exist yet.
+exist yet. `M-Space` in the frame opens `slice-view`, which is no longer
+wanted (slice-view/001 closed undelivered).
 
 **Desired behavior:**
 - `M-Space` in the frame opens the picker in a float over the pane it is
@@ -32,12 +33,13 @@ exist yet.
   directory of the item under the cursor (a repo, a session's directory,
   or `~`) on that item's host; the float closes when COMMAND exits
 - Esc opens nothing
+- `M-Space` no longer opens `slice-view`: the `slice-view` action and
+  `claude-sidebar slice-view` are gone
 - `alt-n` and `alt-o` in the sidebar keep working
 
 **Key interfaces:**
-- The frame's key, `M-Space` by default, an action in standalone/005's
-  keybindings file once that lands, and bound beside `M-s` and
-  `M-1`..`M-9` until then
+- The frame's key, `M-Space` by default, an action in the keybindings
+  file, taking the place of `slice-view`'s
 - A host's listing of its sessions and repos for the picker, from the
   rows the loop already gathers and the host's `repos`
 - The host-side start in a directory, which makes a missing one
@@ -47,6 +49,8 @@ exist yet.
 - [ ] From the frame's right pane, with focus in any window, the key
       opens the picker listing the Mac's and remote-1's sessions and repos,
       each marked with its host
+- [ ] The keybindings file names no `slice-view` action, and
+      `claude-sidebar slice-view` is not a command
 - [ ] Picking a remote-1 session from it shows that session in the right
       pane through remote-1's relay
 - [ ] Picking a repo on either host starts a session there, grouped under
