@@ -58,7 +58,8 @@ for ((i = 1; i <= n; i++)); do
   check "respawn $i: rows update" shows "${states[i % 3]}"
 done
 
-# a second sidebar whose loop exits at once, as one that cannot take its terminal does
+# a second sidebar whose loop exits at once, as one that cannot take its
+# terminal does
 mkdir "$run/failing"
 printf '#!/bin/sh\nexit 1\n' >"$run/failing/claude-sidebar-loop"
 chmod +x "$run/failing/claude-sidebar-loop"

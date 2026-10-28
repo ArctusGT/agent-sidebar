@@ -33,8 +33,8 @@ const LEFT_PRESS: usize = 0;
 /// as SGR gives them, `CSI < button ; column ; row M`. Other letters, and any
 /// other byte, are dropped. An escape ending the read is Esc, and one with
 /// a byte after it is Alt and that key, which does nothing; a sequence this
-/// does not know is skipped whole, and one cut short by the end of the read ends the
-/// parse
+/// does not know is skipped whole, and one cut short by the end of the read
+/// ends the parse
 pub fn parse(bytes: &[u8]) -> Vec<Input> {
     let mut inputs = Vec::new();
     let mut i = 0;

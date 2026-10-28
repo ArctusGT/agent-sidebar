@@ -3,8 +3,8 @@
 # table's defaults, and the table names no sidebar action and no alt-n, alt-o
 # or alt-p; a file moving the entry jumps leaves M-1..M-9 unbound and binds
 # the new keys; a file naming an action the table lacks logs it, and a bad
-# line is logged by its number and the rest applies; a reload of the frame's config
-# follows the file; a running sidebar survives a bad line.
+# line is logged by its number and the rest applies; a reload of the frame's
+# config follows the file; a running sidebar survives a bad line.
 #   keys.sh       (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # A throwaway tmux server, -L chkkeys, loads the repo's tmux/tmux-frame.conf
 # under a HOME of its own, whose ~/.local/bin/claude-sidebar is SIDEBAR, and

@@ -25,7 +25,8 @@
 # ${TMPDIR:-/tmp}/claude-sidebar.log rather than over the list.
 #   rows              print the list once, as the sidebar draws it
 #   pick N            jump to the entry numbered N (the frame's M-1..9 and M-0),
-#                     as the running sidebar shows it; a hotkey's repo with no
+#                     as the running sidebar shows it, and moves that sidebar's
+#                     cursor to the entry at once; a hotkey's repo with no
 #                     session starts one there, as `new` does, and one on a host
 #                     the hosts file no longer lists says so in tmux's message
 #                     line and starts nothing
@@ -509,9 +510,9 @@ jump() { # $1 ssh host, $2 pane, $3 relay session, $4 session id
     moving
     work switch-client "${client[@]}" -t "$window" \; select-window -t "$window"
     # the host's client from the workstation moves, in the background, so a slow link
-    # does not hold up the caller, which for a click is the sidebar itself. The kick
-    # waits for it, or the gather it brings could see the host's old session
-    # on show and take the cursor back. A relay just opened has no client
+    # does not hold up the caller, which for a click is the sidebar itself.
+    # The kick waits for it, or the gather it brings could see the host's old
+    # session on show and take the cursor back. A relay just opened has no client
     # there until its ssh logs in, so it is waited for, up to 10s
     {
       host_ssh "$host" "
@@ -598,7 +599,8 @@ edge() { # $1 left|up|down, $2 client tty, $3 pane, $4 ssh host
 }
 
 # points TMUX at the frame's server, so frame_main, jump and pick reach the
-# frame as the tmux they run in, as they do from the sidebar; fails where no frame runs
+# frame as the tmux they run in, as they do from the sidebar; fails where no
+# frame runs
 at_frame() {
   local socket
   socket=$(tmux -L frame display -p '#{socket_path}' 2>/dev/null) || return
@@ -737,7 +739,7 @@ pick() { # $1 entry number, as the rows number the entries
     place=
   fi
   if [[ -n $pane || -n $id ]]; then
-    jump "$host" "$pane" "$relay" "$id"
+    jump "$host" "$pane" "$relay" "$id" || return
   elif [[ -n $host && -z $relay ]]; then
     # a hotkey on a host the hosts file no longer lists: no relay, as a
     # listed host always has one
@@ -749,7 +751,7 @@ pick() { # $1 entry number, as the rows number the entries
   else
     return 0
   fi
-  # the cursor to the entry now, not at the gather that sees it on show
+  # the running sidebar's cursor to the entry
   [[ -z $place ]] || tell_loop "pos $place"
 }
 

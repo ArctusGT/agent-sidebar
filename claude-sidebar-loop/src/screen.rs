@@ -119,7 +119,8 @@ impl Screen {
                     out += pointer;
                     out += line;
                 }
-                // the erase before the reset, so the cursor's background fills the line
+                // the erase before the reset, so the cursor's background
+                // fills the line
                 out += if on_cursor { "\x1b[K\x1b[0m" } else { "\x1b[0m\x1b[K" };
             }
         }
@@ -149,7 +150,8 @@ mod tests {
         Frame::new(rows.as_bytes().to_vec()).items
     }
 
-    /// the record of an item of `lines` lines: host `h{k}`, no pane, no relay, id `id{k}`
+    /// the record of an item of `lines` lines: host `h{k}`, no pane, no
+    /// relay, id `id{k}`
     fn item(k: usize, lines: usize) -> String {
         let text = (0..lines)
             .map(|l| format!("item {k} line {l}"))

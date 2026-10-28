@@ -89,7 +89,7 @@ fn main() {
 }
 
 /// takes the terminal and runs the loop on it until the terminal closes:
-/// gathering, input, resizing and the pane
+/// gathering, input and the pane
 fn run(cache: Cache, warn: f64) {
     let (send, events) = mpsc::channel();
     let kicks = match kicks(&cache.dir, send.clone()) {
@@ -171,7 +171,9 @@ fn serve(mut serve: Serve<Pane>, events: &Receiver<Event>, dir: &Path) {
                 if !ready {
                     ready = fs::write(dir.join("ready"), "").is_ok();
                 }
-                serve.gathered(gather)
+                serve.gathered(gather);
+                // a pane resized since the last draw is drawn at its new size
+                serve.sidebar().draw();
             }
             Some(Event::Tick) => serve.tick(),
             Some(Event::Input(input)) => serve.sidebar().input(input),
@@ -360,8 +362,7 @@ impl Pane {
         }
     }
 
-    /// draws the screen at the pane's height now, so it follows a resize at
-    /// the next draw
+    /// draws the screen at the pane's height now, unless it is as it was drawn
     fn draw(&mut self) {
         if let Some((rows, _)) = term::size() {
             self.screen.rows = rows;

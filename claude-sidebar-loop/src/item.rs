@@ -1,13 +1,10 @@
-//! The sidebar's rows, parsed once where a gather is rendered, for `serve`
-//! to read what is on show and `screen` to draw.
-//!
-//! A frame's rows are NUL-terminated items, one per host heading or session,
-//! as `frames` renders them: tab fields (ssh host, pane, relay session,
-//! session id, entry number, 1 if on show, repo), then the display lines. The
-//! bytes are what `claude-sidebar` reads from `rows.N`; the items are what
-//! this loop does.
+//! The sidebar's rows, parsed once where a gather is rendered, for `serve` to
+//! read what is on show and `screen` to draw. The rows' tab fields, in the
+//! order they come, are set out in `frames`; the bytes are what
+//! `claude-sidebar` reads from `rows.N`.
 
-/// the fields `jump` takes of an item: ssh host, pane, relay session, session id
+/// the fields `jump` takes of an item: ssh host, pane, relay session,
+/// session id
 pub type Target = [String; 4];
 
 /// the tab field (from 0) holding 1 on the item the frame's right pane shows
@@ -16,7 +13,9 @@ const SHOWN_FIELD: usize = 5;
 /// the tab field (from 0) holding an item's display lines, the last one
 const LINES_FIELD: usize = 7;
 
-/// one host heading or session
+/// the part of a host heading or session this loop reads: the fields `jump`
+/// takes, whether the session is on show, and its display lines. The rows'
+/// other fields, the entry number and the repo, are for `claude-sidebar`
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item {
     pub target: Target,
