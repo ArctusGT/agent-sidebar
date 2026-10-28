@@ -217,7 +217,9 @@ close_picker
 sleep 0.5
 check "Esc opens nothing" is "$(panes)" "$before"
 
-# --- fuzzy first: a path that matches an item picks the item, and makes nothing
+# --- fuzzy first: a path that matches an item picks the item, and makes nothing.
+# `~/Play/al` fuzzy-matches the first item that has it, the session aaaaaaaa in
+# ~/Play/alpha, which is the one picked
 w select-window -t "$relay"
 open
 typed '~/Play/al'
@@ -225,7 +227,7 @@ key Enter
 here_window=$(w display -p -t "$here_pane" '#{window_id}')
 client_on_here() { [[ $(w list-clients -F '#{window_id}' | head -1) == "$here_window" ]]; }
 wait_for "the matching item picked" 5 client_on_here
-check "a path that matches an item picks it, starting nothing" is "$(panes)" "$before"
+check "a path that matches an item picks it (session aaaaaaaa, in ~/Play/alpha), starting nothing" is "$(panes)" "$before"
 check "a path that matches an item makes no directory" not test -e "$run/home/Play/al"
 
 # --- a remote-1 session, shown through the relay
@@ -277,8 +279,16 @@ before=$(panes)
 open
 typed 'zzzz-nothing'
 key Enter
-check "a word that is no path says so in tmux's message line" wait_for "the message" 3 message_shows 'not a path'
+wait_for "the message" 3 message_shows 'not a path'
 check "a word that is no path opens nothing" is "$(panes)" "$before"
+wait_for "the message to clear" 3 not message_shows "not a path"
+# `~zzq` is no home-relative path start() would expand
+open
+typed '~zzq'
+key Enter
+wait_for "the message" 3 message_shows 'not a path'
+check "~zzq is no path: nothing opens" is "$(panes)" "$before"
+check "~zzq is no path: no directory of that name is made" not test -e "$run/home/~zzq"
 
 # --- ! COMMAND, in the directory of the item under the cursor, in the float;
 # the command outlasts a look at the screen, and the float closes when it exits.
@@ -325,14 +335,14 @@ check "remote-1 down: remote-1 is marked unreachable in the picker" shows 'remot
 before=$(panes)
 typed 'remote-1  unreachable'
 key Enter
-check "remote-1 down: picking it says so in tmux's message line" wait_for "the message" 3 message_shows 'remote-1 is unreachable: nothing opened'
+wait_for "the message of picking it" 3 message_shows 'remote-1 is unreachable: nothing opened'
 check "remote-1 down: picking it opens nothing" is "$(panes)" "$before"
 check "remote-1 down: picking it closes the picker" not picker_up
 press
 wait_for "the picker" 8 picker_up
 typed 'remote-1:~/work/never'
 key Enter
-check "remote-1 down: typing for it says so in tmux's message line" wait_for "the message" 3 message_shows 'remote-1 is unreachable: nothing opened'
+wait_for "the message of typing for it" 3 message_shows 'remote-1 is unreachable: nothing opened'
 check "remote-1 down: typing for it opens nothing" is "$(panes)" "$before"
 check "remote-1 down: typing for it makes no directory" not test -e "$run/host/work/never"
 rm -f "$run/mgmt-down"

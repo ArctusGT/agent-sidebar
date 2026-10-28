@@ -73,7 +73,8 @@
 #                     each marked with its host's heading. Text that matches
 #                     no item, written HEADING:PATH or as a PATH for this host
 #                     (from `~` or absolute), starts a session in that
-#                     directory on that host, as `start` does. Text typed as
+#                     directory on that host, as `start` does; other text
+#                     that matches none is refused as not a path. Text typed as
 #                     `! COMMAND` runs COMMAND in this float, in the directory
 #                     of the item under the cursor on its host, and the float
 #                     closes when it exits. A host that did not answer is
@@ -872,8 +873,8 @@ picker() {
 # on this host (`local`), joined by \x1f; nothing for any other text
 picker_path() {
   case $1 in
-    [/~]*) printf 'local\x1f%s\n' "$1" ;;
-    *:[/~]*) printf '%s\x1f%s\n' "${1%%:*}" "${1#*:}" ;;
+    /* | '~' | '~/'*) printf 'local\x1f%s\n' "$1" ;;
+    *:/* | *:'~' | *:'~/'*) printf '%s\x1f%s\n' "${1%%:*}" "${1#*:}" ;;
   esac
 }
 

@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** `M-Space` in the frame opens a picker in a float from any pane listing every host's sessions and git repos; a pick jumps to the session or starts one, a typed directory that does not exist yet is made on its host and started in, and `! COMMAND` runs a command in the float in the picked item's directory
-**Status:** ready-for-agent
+**Status:** ready-for-closure
 **blocked-by:** [start-anywhere/002-new-session-in-a-repo-on-any-host]
 
 **Current behavior:**
@@ -25,7 +25,10 @@ wanted (slice-view/001 closed undelivered).
   repo or `~` starts a new session there, as `alt-o` does
 - Text typed that matches no item, written as `HEADING:PATH` or as a
   path for this host, starts a session in that directory on that host,
-  making it and its parents first if missing
+  making it and its parents first if missing. "Matches" is fzf's own
+  fuzzy match over the items, so a new directory name that fuzzy-matches
+  an existing item opens that item instead; type a name matching nothing
+  to make one
 - A host that does not answer is marked unreachable in the picker and
   does not hold up the other hosts' items; picking anything on it reports
   in tmux's message line and opens nothing
