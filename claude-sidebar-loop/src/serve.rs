@@ -155,8 +155,8 @@ impl<S: Sidebar> Serve<S> {
     }
 }
 
-/// `rows` with the session-on-show field emptied in every item, as it moves
-/// the cursor, not the rows
+/// `rows` with the session-on-show field emptied in every item, so that a
+/// move of the session on show is not a change to the rows
 fn without_shown(rows: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(rows.len());
     for item in rows.split_inclusive(|&b| b == 0) {

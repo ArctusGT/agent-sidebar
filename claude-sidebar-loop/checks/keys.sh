@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Check the keybindings file: with none, the frame's root bindings are
-# today's and no action is the sidebar's, alt-n, alt-o and alt-p among them
-# gone; a file moving the entry jumps leaves
-# M-1..M-9 unbound and binds the new keys; a bad line is logged by its number
-# and the rest applies; a reload of the frame's config follows the file; a
-# running sidebar survives a bad line.
+# today's, and the table names no sidebar action and no alt-n, alt-o or
+# alt-p; a file moving the entry jumps leaves M-1..M-9 unbound and binds the
+# new keys; a file naming the sidebar's old actions logs them, and a bad line
+# is logged by its number and the rest applies; a reload of the frame's config
+# follows the file; a running sidebar survives a bad line.
 #   keys.sh       (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # A throwaway tmux server, -L chkkeys, loads the repo's tmux/tmux-frame.conf
 # under a HOME of its own, whose ~/.local/bin/claude-sidebar is SIDEBAR, and

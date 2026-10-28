@@ -9,7 +9,7 @@
 # `pick N` on a hotkey with no session starts one. The sidebar's own keys: it
 # shows no query line and no terminal cursor; j, k, the arrows and the wheel
 # move its cursor, Enter and a click show the entry, Esc focuses the right
-# pane, and other letters do nothing; alt-n, alt-o and alt-p are unbound.
+# pane, and other letters, and M-n, M-o and M-p, do nothing.
 #   e2e.sh        (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Two throwaway tmux servers: -L chke2e is the frame (a right pane attached
 # to the usual tmux, and the sidebar), -L chke2eu the usual tmux, reached

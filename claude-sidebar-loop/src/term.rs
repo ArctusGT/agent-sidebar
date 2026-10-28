@@ -18,10 +18,22 @@ pub enum Input {
     Click { row: usize },
 }
 
+/// the escape byte, which starts a key sequence or stands alone as Esc
+const ESC: u8 = 0x1b;
+
+/// the bytes that end a control sequence, after its parameter bytes
+const CSI_FINAL: std::ops::RangeInclusive<u8> = 0x40..=0x7e;
+
+/// the SGR mouse button codes the wheel and a left press report as
+const WHEEL_UP: usize = 64;
+const WHEEL_DOWN: usize = 65;
+const LEFT_PRESS: usize = 0;
+
 /// the inputs in `bytes`, one read of the terminal: keys, and mouse reports
-/// as SGR gives them, `CSI < button ; column ; row M`. Anything else,
-/// letters included, is dropped. A lone escape is Esc; a sequence this does
-/// not know is skipped whole, and one cut short by the end of the read ends it
+/// as SGR gives them, `CSI < button ; column ; row M`. Other letters, and any
+/// other byte, are dropped. A lone escape is Esc; a sequence this does not
+/// know is skipped whole, and one cut short by the end of the read ends the
+/// parse
 pub fn parse(bytes: &[u8]) -> Vec<Input> {
     let mut inputs = Vec::new();
     let mut i = 0;
@@ -30,20 +42,20 @@ pub fn parse(bytes: &[u8]) -> Vec<Input> {
             b'k' => inputs.push(Input::Up),
             b'j' => inputs.push(Input::Down),
             b'\r' | b'\n' => inputs.push(Input::Enter),
-            0x1b if i + 1 == bytes.len() => inputs.push(Input::Esc),
-            0x1b if bytes[i + 1] == b'[' => {
-                let Some(n) = bytes[i + 2..].iter().position(|b| (0x40..=0x7e).contains(b)) else {
+            ESC if i + 1 == bytes.len() => inputs.push(Input::Esc),
+            ESC if bytes[i + 1] == b'[' => {
+                let Some(n) = bytes[i + 2..].iter().position(|b| CSI_FINAL.contains(b)) else {
                     break;
                 };
                 let end = i + 2 + n;
                 inputs.extend(csi(&bytes[i + 2..end], bytes[end]));
                 i = end;
             }
-            0x1b if bytes[i + 1] == b'O' => {
+            ESC if bytes[i + 1] == b'O' => {
                 inputs.extend(csi(&[], bytes.get(i + 2).copied().unwrap_or(0)));
                 i += 2;
             }
-            0x1b => i += 1,
+            ESC => i += 1,
             _ => {}
         }
         i += 1;
@@ -52,7 +64,7 @@ pub fn parse(bytes: &[u8]) -> Vec<Input> {
 }
 
 /// the input of a control sequence with parameter bytes `params` and final
-/// byte `last`
+/// byte `last`; the `ESC O` form of an arrow has none
 fn csi(params: &[u8], last: u8) -> Option<Input> {
     match (params, last) {
         ([], b'A') => Some(Input::Up),
@@ -63,9 +75,9 @@ fn csi(params: &[u8], last: u8) -> Option<Input> {
                 .split(';')
                 .map(|n| n.parse::<usize>().ok());
             match (numbers.next()??, numbers.next()??, numbers.next()??) {
-                (64, _, _) => Some(Input::Up),
-                (65, _, _) => Some(Input::Down),
-                (0, _, row) => Some(Input::Click { row }),
+                (WHEEL_UP, _, _) => Some(Input::Up),
+                (WHEEL_DOWN, _, _) => Some(Input::Down),
+                (LEFT_PRESS, _, row) => Some(Input::Click { row }),
                 _ => None,
             }
         }
@@ -74,13 +86,17 @@ fn csi(params: &[u8], last: u8) -> Option<Input> {
 }
 
 /// the pane's terminal while this lives: raw, on the alternate screen with
-/// no cursor, and reporting the mouse. Put back as it was when dropped
+/// no cursor, no line wrap, and reporting the mouse. Put back as it was when
+/// dropped
 pub struct Terminal {
     saved: String,
 }
 
-const ENTER: &str = "\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[?1000h\x1b[?1006h";
-const LEAVE: &str = "\x1b[?1006l\x1b[?1000l\x1b[?7h\x1b[?25h\x1b[?1049l";
+/// the modes `Terminal::take` sets: the alternate screen, the cursor hidden,
+/// autowrap off, and the mouse reports, in SGR form
+const ENTER_MODES: &str = "\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[?1000h\x1b[?1006h";
+/// the modes `Terminal::drop` clears, in reverse
+const LEAVE_MODES: &str = "\x1b[?1006l\x1b[?1000l\x1b[?7h\x1b[?25h\x1b[?1049l";
 
 impl Terminal {
     /// takes the controlling terminal. Raw mode is `stty`'s, as the layout
@@ -103,7 +119,7 @@ impl Terminal {
         let terminal = Terminal { saved };
         stty(&["raw", "-echo"])?;
         let mut out = io::stdout();
-        out.write_all(ENTER.as_bytes())?;
+        out.write_all(ENTER_MODES.as_bytes())?;
         out.flush()?;
         Ok(terminal)
     }
@@ -112,7 +128,7 @@ impl Terminal {
 impl Drop for Terminal {
     fn drop(&mut self) {
         let mut out = io::stdout();
-        let _ = out.write_all(LEAVE.as_bytes());
+        let _ = out.write_all(LEAVE_MODES.as_bytes());
         let _ = out.flush();
         if let Ok(tty) = File::open("/dev/tty") {
             let _ = Command::new("stty").arg(&self.saved).stdin(tty).status();

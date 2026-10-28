@@ -4,22 +4,24 @@
 # no argument, shows the list in the terminal it runs in, which
 # `claude-sidebar-loop` draws and reads (see its --help): Up, Down, k, j and
 # the wheel move the cursor, Enter or a click jumps, Esc focuses the frame's
-# right pane. Sessions are started from the picker. The repos holding a hotkey, 1 to 9 and 0, are listed first,
-# above the hosts, each labelled with its host.
-# A background loop, `claude-sidebar-loop`, built from the repo's crate of
-# that name, keeps the list in a cache: it gathers it every second, or at once
-# on a kick, so the list never waits on a host, renders its frames and draws
-# them, 8 a second while a Clawd moves. `tmux-frame`
+# right pane. The sidebar starts no session itself: the picker (M-Space) does,
+# and so does `pick N` for a hotkey with no session. The repos holding a
+# hotkey, 1 to 9 and 0, are listed first, above the hosts, each labelled with
+# its host.
+# The loop, `claude-sidebar-loop`, built from the repo's crate of that name,
+# runs in the sidebar's pane and keeps the list in a cache: it gathers it every
+# second, or at once on a kick, so the list never waits on a host, renders its
+# frames and draws them, 8 a second while a Clawd moves. `tmux-frame`
 # runs the sidebar as the frame's left pane: a jump moves the frame's right
 # pane, and the cursor follows the session on show there however it changed.
 # Run elsewhere, a jump moves the usual tmux's most recent client.
 # Keeps its cache in a directory of its own, ${TMPDIR:-/tmp}/claude-sidebar.PID,
-# which ${TMPDIR:-/tmp}/claude-sidebar links to once the sidebar's loop holds
-# the terminal, for `pick`, `kick`, `jump` and `edge` to find the running
-# sidebar by. A sidebar starting or exiting beside another never removes the
-# other's files. The link names the last to start, so a `jump` from an
-# earlier one acts on the cache of the one the link names. The background
-# loop's errors, and the keybindings file's, go to
+# which ${TMPDIR:-/tmp}/claude-sidebar links to once the loop has written its
+# first rows (`ready`), for `pick`, `kick`, `jump` and `edge` to find the
+# running sidebar by. A sidebar starting or exiting beside another never
+# removes the other's files. The link names the last to start, so a `jump`
+# from an earlier one acts on the cache of the one the link names. The loop's
+# errors, and the keybindings file's, go to
 # ${TMPDIR:-/tmp}/claude-sidebar.log rather than over the list.
 #   rows              print the list once, as the sidebar draws it
 #   pick N            jump to the entry numbered N (the frame's M-1..9 and M-0),
@@ -274,8 +276,8 @@ open_in() { # $1 tmux session, then new-window's arguments
 # frame command is tmux's own syntax, as `bind -n KEY` takes it. A key column
 # may list several keys, comma separated. @KEY@ is the key bound, which a
 # command that passes the key on needs (each of several in turn). The
-# sidebar's own keys are not here: `claude-sidebar-loop` reads them. A new action is
-# a row here and nothing else; a row short of a field is refused whole
+# sidebar's own keys are fixed in `claude-sidebar-loop`, not here. A new action
+# is a row here and nothing else; a row short of a field is refused whole
 key_actions=$(cat <<'TABLE'
 sidebar-toggle	frame	M-s	if -F '#{@claude_sidebar}' 'select-pane -t "{right}"' 'select-pane -t "{left}"'
 jump-1	frame	M-1	run-shell -b '~/.local/bin/claude-sidebar pick 1'
@@ -533,10 +535,11 @@ jump() { # $1 ssh host, $2 pane, $3 relay session, $4 session id
 }
 
 # runs in the background of a starting sidebar: points the link at its cache
-# once its loop has written the first gather's rows (`ready`), so a sidebar whose loop fails to
-# start never takes the link; and again whenever the link is gone, as another sidebar's exit takes
-# it. A real directory at the link, which a sidebar of an earlier version kept
-# there as its cache, is left to that sidebar to remove on exit
+# once its loop has written the first gather's rows (`ready`), so a sidebar
+# whose loop fails to start never takes the link; and again whenever the link
+# is gone, as another sidebar's exit takes it. A real directory at the link,
+# which a sidebar of an earlier version kept there as its cache, is left to
+# that sidebar to remove on exit
 claim() {
   until [[ -e $cache/ready ]]; do sleep 0.1; done
   [[ -L $link || ! -e $link ]] && ln -sfn "$cache" "$link"

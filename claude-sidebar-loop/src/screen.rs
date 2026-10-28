@@ -18,6 +18,9 @@ pub const GUTTER: usize = 2;
 /// the fields `jump` takes of an item: ssh host, pane, relay session, session id
 pub type Target = [String; 4];
 
+/// the tab field (from 0) holding an item's display lines, the last one
+const LINES_FIELD: usize = 7;
+
 struct Item {
     target: Target,
     lines: Vec<String>,
@@ -28,11 +31,11 @@ impl Item {
     /// lines is one with none
     fn parse(record: &[u8]) -> Item {
         let text = String::from_utf8_lossy(record);
-        let parts: Vec<&str> = text.splitn(8, '\t').collect();
+        let parts: Vec<&str> = text.splitn(LINES_FIELD + 1, '\t').collect();
         let field = |n: usize| parts.get(n).unwrap_or(&"").to_string();
         let lines = parts
-            .get(7)
-            .map_or_else(Vec::new, |lines| lines.split('\n').map(String::from).collect());
+            .get(LINES_FIELD)
+            .map_or_else(|| vec![String::new()], |lines| lines.split('\n').map(String::from).collect());
         Item {
             target: [field(0), field(1), field(2), field(3)],
             lines,
@@ -50,6 +53,7 @@ pub struct Screen {
     cursor: usize,
     /// the first item on show, from 0
     top: usize,
+    /// the pane's height, in lines
     pub rows: usize,
 }
 
@@ -163,8 +167,8 @@ impl Screen {
     }
 }
 
-/// `line` with the cursor's background put back after each reset in it, as a
-/// sprite's cells and every colour end with one
+/// `line` with the cursor's background put back after each reset in it: the
+/// colours `frames` draws end with `RESET`, which clears the background too
 fn held_background(line: &str) -> String {
     let mut out = line.to_string();
     for reset in ["\x1b[0m", "\x1b[m", "\x1b[49m"] {

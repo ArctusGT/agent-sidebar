@@ -56,6 +56,9 @@ const RESIZE_EVERY: Duration = Duration::from_millis(200);
 /// how long `gathering` waits for a kick after a gather before the next
 const GATHER_EVERY: Duration = Duration::from_secs(1);
 
+/// the rows and columns taken for a terminal that cannot be sized
+const NO_TERMINAL_SIZE: (usize, usize) = (24, 80);
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [arg] = args.as_slice() else {
@@ -85,6 +88,8 @@ fn main() {
     }
 }
 
+/// takes the terminal and runs the loop on it until the terminal closes:
+/// gathering, input, resizing and the pane
 fn run(cache: Cache, warn: f64) {
     let kicks = match kicks(&cache.dir) {
         Ok(kicks) => kicks,
@@ -162,10 +167,9 @@ fn warn_level() -> f64 {
 }
 
 /// the columns an item's line has in this terminal, past the gutter; read on
-/// each render, so the lines follow a resize. 80 columns with no terminal, as
-/// `tput cols` takes
+/// each render, so the lines follow a resize
 fn line_width() -> i64 {
-    term::size().map_or(80, |(_, cols)| cols) as i64 - GUTTER as i64
+    term::size().map_or(NO_TERMINAL_SIZE.1, |(_, cols)| cols) as i64 - GUTTER as i64
 }
 
 /// hands `serve` each gather, its rows written to the cache `dir` in the
@@ -204,11 +208,12 @@ enum Event {
     Tick,
 }
 
-/// waits for the next event, or, while `animating`, for that or the tick
-/// at `next_tick`, then moves `next_tick` on: a tick after a gather while
-/// still, a tick after a tick. Ticks keep to a schedule, so a slow redraw
-/// does not slow the frame rate; behind, the missed ones are dropped, and
-/// the tick comes before an event waiting. None once every sender has gone
+/// waits for the next event or, while `animating`, for that or the tick at
+/// `next_tick`. While not animating, a gather sets `next_tick` one tick from
+/// now. Each tick moves `next_tick` on by one, so a slow redraw does not slow
+/// the frame rate; a tick that is behind is dropped and the schedule restarts
+/// from now, and a tick that is due goes before any event waiting. None once
+/// every sender has gone
 fn next_event(
     animating: bool,
     next_tick: &mut Instant,
@@ -260,8 +265,9 @@ fn kicks(dir: &Path) -> io::Result<Receiver<()>> {
 /// gathers every second, or as soon as a kick comes, and hands each gather
 /// to `send`, rendered, with the value `jumped` had when it began, and
 /// whether a kick came during it, so what it saw on show in the frame may
-/// already be gone; then gathers again at once. Returns once nothing takes
-/// the gathers
+/// already be gone. A kick during a gather gathers again at once; otherwise
+/// the next gather waits for a kick or for `GATHER_EVERY`. Returns once
+/// `send`'s receiver is gone or the kicks stop
 fn gathering(cache: &Cache, warn: f64, kicks: &Receiver<()>, send: &Sender<Event>) {
     loop {
         drained(kicks); // the kicks this gather answers
@@ -353,7 +359,7 @@ struct Pane {
 
 impl Pane {
     fn new(cache: Cache) -> Pane {
-        let (rows, _) = term::size().unwrap_or((24, 80));
+        let (rows, _) = term::size().unwrap_or(NO_TERMINAL_SIZE);
         Pane {
             cache,
             screen: Screen::new(rows),
@@ -448,8 +454,7 @@ impl Sidebar for Pane {
     }
 }
 
-/// A temporary directory for tests, removed when dropped. Short, under
-/// /tmp, as a unix socket's path must fit in 104 bytes on macOS.
+/// A temporary directory for tests, under /tmp, removed when dropped.
 #[cfg(test)]
 mod tempdir {
     use std::path::{Path, PathBuf};
