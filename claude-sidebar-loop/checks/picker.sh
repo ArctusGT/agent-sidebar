@@ -9,7 +9,7 @@
 # follow as its scan returns, and fzf's spinner turns until the last has. `:connect`
 # lists the ssh config's hosts the hosts file lacks (an Include followed, wildcards
 # left out) and appends the one picked to it, a symlink, leaving its comments;
-# `:nope` and Esc change nothing.
+# `:nope` and Esc change nothing; M-w and M-Space close the picker.
 #   picker.sh     (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Four throwaway tmux servers: -L chkpickf is the frame, loading the repo's
 # tmux/tmux-frame.conf under a HOME of its own, -L chkpickw the usual tmux its
@@ -236,6 +236,14 @@ open
 close_picker
 sleep 0.5
 check "Esc opens nothing" is "$(panes)" "$before"
+
+# --- the frame's M-w and M-Space close the picker too, as the popup has the keys
+for k in M-w M-Space; do
+  open
+  key "$k"
+  wait_for "$k to close the picker" 3 not picker_up
+  check "$k closes the picker and opens nothing" is "$(panes)" "$before"
+done
 
 # --- fuzzy first: a path that matches an item picks the item, and makes nothing.
 # `~/Play/al` fuzzy-matches the first item that has it, the session aaaaaaaa in

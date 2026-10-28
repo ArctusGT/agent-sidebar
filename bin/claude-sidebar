@@ -80,7 +80,9 @@
 #                     of the item under the cursor on its host, and the float
 #                     closes when it exits. A host that did not answer is
 #                     marked unreachable, in grey, and picking or typing for
-#                     it opens nothing; Esc opens nothing. Text starting with
+#                     it opens nothing; Esc opens nothing, as do the frame's
+#                     keys for the picker and close-pane (M-Space and M-w by
+#                     default), which close it. Text starting with
 #                     `:` is a command: `:connect` lists the `Host` aliases of
 #                     ~/.ssh/config (and the files it `Include`s) that the
 #                     hosts file does not have, and the one picked is
@@ -223,12 +225,17 @@ start_on() { # $1 ssh host, $2 directory
 # rather than a directory in a worktree or submodule. A `.git` is found to five
 # levels down, so a repo to four below `~`, and hidden directories are skipped,
 # so large trees there do not slow it. So is macOS's ~/Library, where reading
-# other apps' containers makes macOS ask for the terminal's access each time
+# other apps' containers makes macOS ask for the terminal's access each time. A
+# repo inside another repo, such as a clone under ComfyUI/custom_nodes, is left
+# out: it belongs to the repo above it
 repos() {
   echo '~'
   # the home directory's own repo is `~`, printed above
   find "$HOME" -maxdepth 5 \( -name .git -print -prune \) -o \( -name '.*' -prune \) -o \( -path "$HOME/Library" -prune \) 2>/dev/null |
-    awk -v h="$HOME" '{ sub(/\/\.git$/, "") } $0 != h { print "~" substr($0, length(h) + 1) }' |
+    awk -v h="$HOME" '{ sub(/\/\.git$/, "") } $0 != h { repo[$0] = 1 }
+      END { for (r in repo) { p = r; nested = 0
+        while (sub(/\/[^\/]*$/, "", p) && p != h) if (p in repo) { nested = 1; break }
+        if (!nested) print "~" substr(r, length(h) + 1) } }' |
     sort
 }
 
@@ -482,6 +489,21 @@ keys_frame() {
     done < <(key_list "$keys")
   done < <(keys_resolve frame)
   tmux set -g @frame_keys "${bound[*]}"
+}
+
+# the frame's keys for opening the picker and for closing a pane, as fzf spells
+# them (`M-w` as `alt-w`), comma separated: a popup takes its keys from the frame,
+# so the picker binds them itself to close. A key with no fzf spelling is left out
+picker_close_keys() {
+  local action keys sub out=()
+  while IFS=$'\t' read -r action keys _; do
+    [[ $action == picker || $action == close-pane ]] || continue
+    while IFS= read -r sub; do
+      [[ $sub == M-?* && $sub != M-*-* ]] && out+=("alt-$(tr '[:upper:]' '[:lower:]' <<<"${sub#M-}")")
+    done < <(key_list "$keys")
+  done < <(keys_resolve frame 2>/dev/null)
+  local IFS=,
+  echo "${out[*]}"
 }
 
 # the sidebar's fzf binds, as `keys:action` lines
@@ -865,7 +887,7 @@ picker_unreachable() { # $1 ssh host, $2 relay session, $3 heading
 # through the frame's tmux, so the float is gone before a session opens, and a
 # slow host does not hold it open: its scan is left to end on its own
 picker() {
-  local tmp rows out status query chosen host relay pane id dir shown heading path
+  local tmp rows close out status query chosen host relay pane id dir shown heading path
   tmp=$(mktemp -d)
   trap "rm -rf '$tmp'" EXIT
   # every host's heading is filed before fzf starts, so a HEADING typed at once,
@@ -875,7 +897,9 @@ picker() {
   sed -n 's/^H.//p' <<<"$rows" >"$tmp/heads"
   # a query starting with `!` or `:` is a command, not a filter: search is off,
   # so the cursor stays on an item whatever the command says
+  close=$(picker_close_keys)
   out=$(fzf --delimiter $'\x1f' --with-nth 6 --ansi --layout reverse --no-sort --print-query \
+    ${close:+--bind "$close:abort"} \
     --prompt 'start or show> ' --with-shell 'bash -c' \
     --header 'enter: show or start   HEADING:PATH: new directory   ! COMMAND: run in the item'"'"'s directory   :connect: add a host' \
     --bind 'change:transform:case "$FZF_QUERY" in "!"* | ":"*) echo disable-search ;; *) echo enable-search ;; esac' \
@@ -969,7 +993,7 @@ picker_connect() {
     return 0
   fi
   # Esc and ctrl-c leave host empty
-  host=$(fzf --layout reverse --prompt 'connect> ' --header 'enter: add the host to the sidebar   esc: cancel' <<<"$aliases")
+  host=$(fzf --layout reverse --prompt 'connect> ' ${close:+--bind "$close:abort"} --header 'enter: add the host to the sidebar   esc: cancel' <<<"$aliases")
   [[ -z $host ]] || picker_add_host "$file" "$host"
 }
 
