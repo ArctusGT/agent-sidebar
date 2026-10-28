@@ -49,7 +49,7 @@ wanted (slice-view/001 closed undelivered).
 - [x] From the frame's right pane, with focus in any window, the key
       opens the picker listing the Mac's and remote-1's sessions and repos,
       each marked with its host
-- [ ] The keybindings file names no `slice-view` action, and
+- [x] The keybindings file names no `slice-view` action, and
       `claude-sidebar slice-view` is not a command
 - [x] Picking a remote-1 session from it shows that session in the right
       pane through remote-1's relay
