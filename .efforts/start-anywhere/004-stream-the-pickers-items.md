@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** The `M-Space` picker opens at once with every host's sessions, adds each host's repos as that host answers, shows fzf's spinner until the last has, and greys out a host that fails as unreachable
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:**
 
 **Current behavior:**
@@ -39,7 +39,7 @@ them.
 - [x] fzf's spinner is on while a scan is out and off once all are in
 - [x] A failed host's item is greyed and picking it opens nothing
 - [x] picker.sh's existing cases pass
-- [ ] **Maintainer:** On the Mac, `M-Space` opens with sessions at once and
+- [x] **Maintainer:** On the Mac, `M-Space` opens with sessions at once and
       remote-1's repos fill in after
 
 **Out of scope:**
