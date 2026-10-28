@@ -800,6 +800,9 @@ picker_items() { # $1 scratch directory
       push @{$sessions{$f[0]}}, [$f[0], $f[2], $f[1], $f[3], $repo, $name]
     }
     END { for $h (@heads) { print "H", @$h, "\n"; print "S", @$_, "\n" for @{$sessions{$h->[0]}} } }' "$rows")
+  # every host's heading, for a typed HEADING to be found in before its scan
+  # returns: host, relay, label, then 1 where the rows mark it unreachable
+  sed -n 's/^H.//p' <<<"$parsed" >"$tmp/heads"
   # each scan files its host's repos, or a mark that it failed, and then its
   # number on the fifo, which the end of this function reads
   mkfifo "$tmp/done"
@@ -810,8 +813,9 @@ picker_items() { # $1 scratch directory
       # a heading's fields come as: host, relay, label, then 1 where unreachable
       hosts[i]=$host relays[i]=$relay labels[i]=$pane up[i]=$((1 - id))
       if ((up[i])); then
-        # stdout shut, so a scan left running holds nothing of fzf's input open
-        { repos_on "${hosts[i]}" >"$tmp/$i" 2>/dev/null || : >"$tmp/$i.down"; echo "$i" >&3; } >/dev/null &
+        # stdout and stderr shut, so a scan left running holds nothing of fzf's
+        # input open, and fd 3 shut to ssh, which a ControlPersist master would keep
+        { repos_on "${hosts[i]}" 3>&- >"$tmp/$i" 2>/dev/null || : >"$tmp/$i.down"; echo "$i" >&3; } >/dev/null 2>&1 &
         pending=$((pending + 1))
       else
         picker_unreachable "${hosts[i]}" "${relays[i]}" "${labels[i]}"
@@ -855,13 +859,12 @@ picker() {
   tmp=$(mktemp -d)
   trap "rm -rf '$tmp'" EXIT
   # a query starting with `!` is a command, not a filter: search is off, so
-  # the cursor stays on an item whatever the command says. The items are kept
-  # in $tmp/items for a typed HEADING to be looked up in
+  # the cursor stays on an item whatever the command says
   out=$(fzf --delimiter $'\x1f' --with-nth 6 --ansi --layout reverse --no-sort --print-query \
     --prompt 'start or show> ' --with-shell 'bash -c' \
     --header 'enter: show or start   HEADING:PATH: new directory   ! COMMAND: run in the item'"'"'s directory' \
     --bind 'change:transform:case "$FZF_QUERY" in "!"*) echo disable-search ;; *) echo enable-search ;; esac' \
-    < <(picker_items "$tmp" | tee "$tmp/items"))
+    < <(picker_items "$tmp"))
   status=$?
   ((status == 0 || status == 1)) || return 0
   { read -r query; read -r chosen; } <<<"$out"
@@ -871,7 +874,7 @@ picker() {
   if ((status == 1)); then
     IFS=$'\x1f' read -r heading path < <(picker_path "$query")
     if [[ -n $heading ]]; then
-      picker_start_typed "$heading" "$path" "$tmp/items"
+      picker_start_typed "$heading" "$path" "$tmp"
     else
       tmux display-message "not a path: write HEADING:PATH, or a path from ~ or /"
     fi
@@ -897,20 +900,21 @@ picker_path() {
   esac
 }
 
-# start a session in directory $2 on the host headed $1, which the picker's
-# items, in file $3, name
+# start a session in directory $2 on the host headed $1, which the hosts picker_items
+# listed in $3/heads name, whether or not their scans have returned. A host the rows
+# marked down, or whose scan failed ($3/N.down, for its Nth line), opens nothing
 picker_start_typed() {
-  local host relay pane id dir shown found=0
-  while IFS=$'\x1f' read -r host relay pane id dir shown; do
-    shown=${shown#$'\e[2m'} # an unreachable item's grey code, ahead of its heading
-    if [[ ${shown%%  *} == "$1" ]]; then
+  local host relay label down n=0 found=0
+  while IFS=$'\x1f' read -r host relay label down; do
+    if [[ $label == "$1" ]]; then
       found=1
       break
     fi
-  done <"$3"
+    n=$((n + 1))
+  done <"$3/heads"
   if ((!found)); then
     tmux display-message "no host headed $1"
-  elif [[ -z $dir ]]; then
+  elif ((down)) || [[ -e $3/$n.down ]]; then
     tmux display-message "$1 is unreachable: nothing opened"
   else
     picker_open "$host" "$relay" '' '' "$2"

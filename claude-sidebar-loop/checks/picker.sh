@@ -159,8 +159,19 @@ message_shows() { screen | grep -qF -- "$1"; }
 picker_up() { shows 'start or show>'; }
 # the float's lines are all there once fzf counts its items, `N/N`
 loaded() { shows_re ' [0-9]+/[0-9]+ '; }
-# fzf's spinner turns in the info line's first cell while its input is open
+# fzf's spinner turns in the info line's first cell while its input is open: a
+# glyph there (`_` in this terminal's capture, braille in others), blank once it
+# stops. Any non-blank counts. The checks below hold it to both sides: it must
+# be seen on while a scan is out, before anything waits for it to be off
 spinning() { float_text | grep -E '[0-9]+/[0-9]+ ' | head -1 | grep -qE '^ *[x│][^ ]'; }
+# the cursor, which starts on the first item, moved down to the item whose line
+# holds $1, found on the float; fails loudly where no line does
+cursor_to() {
+  local at downs
+  at=$(float_text | grep -E '(local|remote-1)  (session|repo|unreachable)' | grep -nF -- "$1" | head -1 | cut -d: -f1)
+  [[ -n $at ]] || { echo "FAIL  no item line holds '$1'"; fail=1; return 1; }
+  for ((downs = 1; downs < at; downs++)); do key Down; done
+}
 # typed into the float, and waited for there
 typed() { o send-keys -t o: -l "$1"; wait_for "'$1' typed" 3 shows "show> $1"; }
 key() { o send-keys -t o: "$@"; }
@@ -301,10 +312,8 @@ check "~zzq is no path: no directory of that name is made" not test -e "$run/hom
 # The cursor starts on the first item, so it is moved down to the one whose
 # line is $1, found on the float
 for_item() { # $1 the item's line, $2 where pwd must say
-  local at downs
   open
-  at=$(float_text | grep -E '(local|remote-1)  (session|repo|unreachable)' | grep -nF -- "$1" | head -1 | cut -d: -f1)
-  for ((downs = 1; downs < at; downs++)); do key Down; done
+  cursor_to "$1" || { close_picker; return 1; }
   typed '! pwd; sleep 3'
   key Enter
   wait_for "pwd's answer in the float" 5 shows "$2" || { close_picker; return 1; }
@@ -327,6 +336,22 @@ check "remote-1 slow: its repos are listed once the scan returns" shows 'remote-
 wait_for "the spinner to stop" 3 not spinning
 check "remote-1 slow: the spinner is off once the scan is in" not spinning
 close_picker
+# HEADING:PATH typed while remote-1's scan is out, and it has no session to list
+# either, finds the host from the rows
+mkdir "$run/aside"
+mv "$run/host/state/claude-sessions/"*.json "$run/aside"
+refresh_rows
+press
+wait_for "this host's repos" 8 shows 'local  repo     ~/Play/alpha'
+check "remote-1 slow: its scan is still out as the directory is typed" spinning
+check "remote-1 slow: no item of remote-1 is listed to find the host by" not shows_re 'remote-1  (session|repo)'
+typed 'remote-1:~/work/pending'
+key Enter
+wait_for "the directory on remote-1" 10 test -d "$run/host/work/pending"
+check "remote-1 slow: HEADING:PATH typed while its scan is out starts a session there" test -d "$run/host/work/pending"
+wait_for "the session listed in it" 10 group_is remote-1 '~/work/pending' 1
+mv "$run/aside/"*.json "$run/host/state/claude-sessions"
+refresh_rows
 press
 wait_for "this host's repos" 8 shows 'local  repo     ~/Play/alpha'
 t0=$EPOCHREALTIME
@@ -353,8 +378,7 @@ check "remote-1 gone quiet: this host's repos are listed within half a second" t
 check "remote-1 gone quiet: remote-1's session is listed" shows 'remote-1  session  bbbbbbbb'
 check "remote-1 gone quiet: no item for remote-1's repos yet" not shows_re 'remote-1  (repo|unreachable)'
 check "remote-1 gone quiet: the spinner is on while the scan is out" spinning
-at=$(float_text | grep -E '(local|remote-1)  (session|repo|unreachable)' | grep -nF 'remote-1  session  bbbbbbbb' | head -1 | cut -d: -f1)
-for ((downs = 1; downs < at; downs++)); do key Down; done
+cursor_to 'remote-1  session  bbbbbbbb'
 typed '! pwd; sleep 3'
 wait_for "remote-1 marked" 8 shows 'remote-1  unreachable'
 elapsed=$(( (${EPOCHREALTIME/./} - ${t0/./}) / 1000 ))
