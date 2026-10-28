@@ -215,11 +215,12 @@ start_on() { # $1 ssh host, $2 directory
 # `~` itself first. A repo is a directory holding a `.git`, which is a file
 # rather than a directory in a worktree or submodule. A `.git` is found to five
 # levels down, so a repo to four below `~`, and hidden directories are skipped,
-# so large trees there do not slow it
+# so large trees there do not slow it. So is macOS's ~/Library, where reading
+# other apps' containers makes macOS ask for the terminal's access each time
 repos() {
   echo '~'
   # the home directory's own repo is `~`, printed above
-  find "$HOME" -maxdepth 5 \( -name .git -print -prune \) -o \( -name '.*' -prune \) 2>/dev/null |
+  find "$HOME" -maxdepth 5 \( -name .git -print -prune \) -o \( -name '.*' -prune \) -o \( -path "$HOME/Library" -prune \) 2>/dev/null |
     awk -v h="$HOME" '{ sub(/\/\.git$/, "") } $0 != h { print "~" substr($0, length(h) + 1) }' |
     sort
 }
