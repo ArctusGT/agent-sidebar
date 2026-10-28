@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# claude-sidebar [rows|pick N|pin HOST REPO|pin-shown N|kick|edge|jump|attach|new|pick-repo|start|repos|picker|close-pane|keys]: list every Claude session on this host and
+# claude-sidebar [rows|pick N|pin-shown N|kick|edge|jump|attach|new|pick-repo|start|repos|picker|close-pane|keys]: list every Claude session on this host and
 # on each host the hosts file lists, grouped by host, and jump to one. With
-# no argument, runs the list in fzf; Enter or a click jumps, alt-p pins
-# the repo whose first entry the cursor is on, alt-n starts a session in
-# the home directory of the host whose heading or entry the cursor is on, and
-# alt-o picks one of that host's git repos, or `~`, to start a session in.
+# no argument, runs the list in fzf; Enter or a click jumps, alt-n starts a
+# session in the home directory of the host whose heading or entry the cursor
+# is on, and alt-o picks one of that host's git repos, or `~`, to start a
+# session in. The repos holding a hotkey, 1 to 9 and 0, are listed first,
+# above the hosts, each labelled with its host.
 # A background loop, `claude-sidebar-loop`, built from the repo's crate of
 # that name, keeps the list in a cache: it gathers it every second, or at once
 # on a kick, so fzf never waits on a host, renders its frames and shows them
@@ -21,17 +22,18 @@
 # loop's errors, and the keybindings file's, go to
 # ${TMPDIR:-/tmp}/claude-sidebar.log rather than over the list.
 #   rows              print the list once, as fzf reads it
-#   pick N            jump to the entry numbered N (the frame's M-1..9), as
-#                     the running sidebar shows it
-#   pin HOST REPO     ask for a key and pin REPO on ssh host HOST (empty = this
-#                     one) to that entry number, 1 to 9, taking it from any
-#                     repo that had it; 0 unpins REPO, and any other key leaves
-#                     the pins as they are. The pins are in
-#                     ${XDG_STATE_HOME:-~/.local/state}/claude-sidebar/pins
-#   pin-shown N       pin the repo of the agent session on show to entry
-#                     number N (Alt+Shift+1..9, in the usual tmux), as the
-#                     running sidebar shows it; with none on show, says so in
-#                     tmux's message line
+#   pick N            jump to the entry numbered N (the frame's M-1..9 and M-0),
+#                     as the running sidebar shows it; a hotkey's repo with no
+#                     session starts one there, as `new` does, and one on a host
+#                     the hosts file no longer lists says so in tmux's message
+#                     line and starts nothing
+#   pin-shown N       give hotkey N, 0 to 9 (Alt+Shift+0..9, in the usual
+#                     tmux), to the repo of the agent session on show, taking it
+#                     from any repo that held it; for the number the repo
+#                     already holds, remove it. The hotkeys are in
+#                     ${XDG_STATE_HOME:-~/.local/state}/claude-sidebar/pins. As
+#                     the running sidebar shows it; with none on show, says so
+#                     in tmux's message line
 #   kick              have a running sidebar rebuild now (tmux hooks call it
 #                     when a client changes session or window)
 #   edge SIDE TTY PANE [HOST]
@@ -294,6 +296,7 @@ jump-6	frame	M-6	run-shell -b '~/.local/bin/claude-sidebar pick 6'
 jump-7	frame	M-7	run-shell -b '~/.local/bin/claude-sidebar pick 7'
 jump-8	frame	M-8	run-shell -b '~/.local/bin/claude-sidebar pick 8'
 jump-9	frame	M-9	run-shell -b '~/.local/bin/claude-sidebar pick 9'
+jump-0	frame	M-0	run-shell -b '~/.local/bin/claude-sidebar pick 0'
 pin-1	frame	M-!,M-S-1,M-S-!	run-shell -b '~/.local/bin/claude-sidebar pin-shown 1'
 pin-2	frame	M-@,M-S-2,M-S-@	run-shell -b '~/.local/bin/claude-sidebar pin-shown 2'
 pin-3	frame	M-#,M-S-3,M-S-#	run-shell -b '~/.local/bin/claude-sidebar pin-shown 3'
@@ -303,6 +306,7 @@ pin-6	frame	M-^,M-S-6,M-S-^	run-shell -b '~/.local/bin/claude-sidebar pin-shown 
 pin-7	frame	M-&,M-S-7,M-S-&	run-shell -b '~/.local/bin/claude-sidebar pin-shown 7'
 pin-8	frame	M-*,M-S-8,M-S-*	run-shell -b '~/.local/bin/claude-sidebar pin-shown 8'
 pin-9	frame	M-(,M-S-9,M-S-(	run-shell -b '~/.local/bin/claude-sidebar pin-shown 9'
+pin-0	frame	M-),M-S-0,M-S-)	run-shell -b '~/.local/bin/claude-sidebar pin-shown 0'
 cursor-up	frame	C-M-Up	if -F '#{@claude_sidebar}' 'send-keys Up' 'send-keys @KEY@'
 cursor-down	frame	C-M-Down	if -F '#{@claude_sidebar}' 'send-keys Down' 'send-keys @KEY@'
 cursor-enter	frame	C-M-Right	if -F '#{@claude_sidebar}' 'send-keys Enter' 'send-keys @KEY@'
@@ -310,7 +314,6 @@ cursor-left	frame	C-M-Left	if -F '#{!:#{@claude_sidebar}}' 'send-keys @KEY@'
 close-pane	frame	M-w	if -F '#{pane_floating_flag}' 'kill-pane' { if -F '#{@frame_main}' { run-shell -b '~/.local/bin/claude-sidebar close-pane' } }
 picker	frame	M-Space	display-popup -E -w 90% -h 85% '~/.local/bin/claude-sidebar picker'
 jump	fzf	enter,left-click	execute-silent(@SELF@ jump {1} {2} {3} {4})+clear-query
-pin	fzf	alt-p	execute(@SELF@ pin {1} {7})
 new-session	fzf	alt-n	execute-silent(@SELF@ new {1} {3})
 pick-repo	fzf	alt-o	execute(@SELF@ pick-repo {1} {3})
 clear-query	fzf	esc,ctrl-c,ctrl-g,ctrl-q	clear-query
@@ -501,7 +504,7 @@ moved() {
 
 jump() { # $1 ssh host, $2 pane, $3 relay session, $4 session id
   local host=$1 pane=$2 relay=$3 id=$4
-  [[ -n $pane || -n $id ]] || return 0 # nothing to show: a header
+  [[ -n $pane || -n $id ]] || return 0 # nothing to show: a header, or a hotkey's slot with no session
   # inside the frame, move the client in its right pane and focus that pane
   local main client=()
   main=$(frame_main)
@@ -621,10 +624,12 @@ from_frame() {
 # pick the numbered entry $3 places down the list (up for a negative $3) from
 # the first of panes $2 (space-separated) that is a numbered entry on ssh host
 # $1 (empty for this one), so a shell under Claude steps from its window's
-# entry; nothing past either end, or when no pane is one. Down the list rather
-# than by number, as a pin numbers its repo out of the list's order. The
-# panes, not the rows' entry on show, which lags any change by up to a
-# refresh, so a held key walks the list
+# entry; nothing past either end, or when no pane is one. The numbered entries
+# are the hotkey area in number order, and a step onto a hotkey with no session
+# starts one, as `pick` does, but for a hotkey on a host the hosts file no longer
+# lists, which reports "no host" and starts nothing. Down the list rather than by number, as the held
+# numbers need not be consecutive. The panes, not the rows' entry on show,
+# which lags any change by up to a refresh, so a held key walks the list
 step() {
   local entry
   entry=$(perl -0ne 'BEGIN { ($h, $ps, $d) = splice @ARGV, 0, 3; @p = split " ", $ps }
@@ -685,22 +690,6 @@ close_pane() {
   fi
 }
 
-# pin repo $2 on ssh host $1 (empty for this one) to the entry number the next
-# key gives; run from the sidebar's fzf, which hands over its terminal. Only a
-# repo's first entry carries its repo, so from any other this says so instead
-pin() { # $1 ssh host, $2 repo
-  local host=$1 repo=$2 key
-  if [[ -z $repo ]]; then
-    printf '\npin a repo from its first entry'
-    sleep 1
-    return 0
-  fi
-  printf '\npin %s%s to 1-9, 0 unpins: ' "${host:+$host }" "$repo"
-  read -rsn1 key
-  [[ $key == [0-9] ]] || return 0
-  set_pin "$key" "$host" "$repo"
-}
-
 # the session on show in the frame's right pane, as the running sidebar marks
 # it: its ssh host (empty for this one) and its repo, which it carries as the
 # entry leading its repo, joined by \x1f, as read would run empty tab fields
@@ -711,28 +700,31 @@ shown() {
     "$cache/rows.0" 2>/dev/null
 }
 
-# pin the repo on show in the frame's right pane to entry number $1
-pin_shown() { # $1 entry number
+# give hotkey $1 to the repo on show in the frame's right pane, or take it
+# away where the repo holds it already
+pin_shown() { # $1 hotkey
   local host repo
   IFS=$'\x1f' read -r host repo < <(shown)
   if [[ -z $repo ]]; then
-    tmux display-message "no repo on show to pin"
+    tmux display-message "no repo on show to give a hotkey"
     return 0
   fi
-  set_pin "$1" "$host" "$repo"
+  set_hotkey "$1" "$host" "$repo"
 }
 
-# pin repo $3 on ssh host $2 (empty for this one) to entry number $1, taking
-# the number from any repo that had it; 0 unpins the repo
-set_pin() { # $1 number, $2 ssh host, $3 repo
+# give hotkey $1 to repo $3 on ssh host $2 (empty for this one), taking it from
+# any repo that held it; where this repo already holds hotkey $1, take it away.
+# A hotkey is a line of the pins file, so a repo with none has no line
+set_hotkey() { # $1 number, $2 ssh host, $3 repo
   local pins=${XDG_STATE_HOME:-$HOME/.local/state}/claude-sidebar/pins
   mkdir -p "${pins%/*}"
-  # the other pins, less any on this number or for this repo, then this one
-  {
-    [[ -f $pins ]] && awk -F'\t' -v k="$1" -v h="$2" -v r="$3" \
-      '$1 != k && !($2 == h && $3 == r)' "$pins"
-    [[ $1 == 0 ]] || printf '%s\t%s\t%s\n' "$1" "$2" "$3"
-  } | sort -n >"$pins.$$" && mv "$pins.$$" "$pins"
+  [[ -f $pins ]] || : >"$pins"
+  # the other lines, less any for this number or this repo, then this one
+  # unless it was the line for this number
+  awk -F'\t' -v k="$1" -v h="$2" -v r="$3" '
+    $1 == k && $2 == h && $3 == r { held = 1; next }
+    $1 != k && !($2 == h && $3 == r)
+    END { if (!held) printf "%s\t%s\t%s\n", k, h, r }' "$pins" | sort -n >"$pins.$$" && mv "$pins.$$" "$pins"
   kick
 }
 
@@ -746,20 +738,31 @@ position() {
 fzf_do() { curl -sf --unix-socket "$cache/fzf.sock" -X POST http://localhost -d "$1"; }
 
 pick() { # $1 entry number, as the rows number the entries
-  local host pane relay id
+  local host pane relay id repo
   # the running sidebar's list, so N is the number on screen; with none
   # running, a gather of its own
   local rows=$cache/rows.0 once=
   [[ -f $rows ]] || { once=$(mktemp) && rows=$once && claude-sidebar-loop rows >"$rows"; }
-  # the host, pane, relay and session id (fields 1 to 4) of the item whose
-  # entry number (field 5) is N; joined by \x1f, as read would run empty tab
-  # fields together
-  IFS=$'\x1f' read -r host pane relay id < <(perl -0ne 'BEGIN { $n = shift }
+  # the host, pane, relay, session id and repo (fields 1 to 4 and 7) of the
+  # item whose entry number (field 5) is N; joined by \x1f, as read would run
+  # empty tab fields together
+  IFS=$'\x1f' read -r host pane relay id repo < <(perl -0ne 'BEGIN { $n = shift }
     chomp; @f = split /\t/, $_, -1;
-    if ($f[4] ne "" && $f[4] eq $n) { print join("\x1f", @f[0 .. 3]), "\n"; exit }' "$1" "$rows")
+    if ($f[4] ne "" && $f[4] eq $n) { print join("\x1f", @f[0 .. 3, 6]), "\n"; exit }' "$1" "$rows")
   [[ -z $once ]] || rm -f "$once"
-  [[ -n $pane ]] || return 0
-  jump "$host" "$pane" "$relay" "$id"
+  if [[ -n $pane || -n $id ]]; then
+    jump "$host" "$pane" "$relay" "$id"
+  elif [[ -n $host && -z $relay ]]; then
+    # a hotkey on a host the hosts file no longer lists: no relay, as a
+    # listed host always has one
+    tmux display-message "no host $host for hotkey $1"
+    return 0
+  elif [[ -n $repo ]]; then
+    # a hotkey's repo with no session
+    new "$host" "$relay" "$repo"
+  else
+    return 0
+  fi
   [[ -S $cache/fzf.sock ]] && fzf_do "pos($(position 5 "$1"))"
 }
 
@@ -774,20 +777,25 @@ picker_items() {
   local rows=$cache/rows.0 tmp parsed kind host relay pane id repo name label n=0 i
   local -a up=() hosts=() relays=() labels=()
   tmp=$(mktemp -d)
-  # a heading is a row with neither pane nor session id (its fields: host, relay,
-  # label, then 1 where the host is unreachable); the rows' display
-  # lines carry the rest: a session's name is the second, after its picture's
-  # eight cells, and an entry indented under its repo's first starts with two
-  # spaces and a dim, which has no repo of its own
+  # a heading is a row with no pane, session id or entry number (its fields:
+  # host, relay, label, then 1 where the host is unreachable); a placeholder,
+  # which has the number but no session, is left out. A host's sessions follow
+  # its heading, those of its hotkeyed repos too, which the rows list above the
+  # hosts. The rows' display lines carry the rest: a session's name is the
+  # second, after its picture's eight cells, and an entry indented under its
+  # repo's first starts with two spaces and a dim, which has no repo of its own
   parsed=$(perl -CSD -0ne 'BEGIN { $, = "\x1f" } chomp; @f = split /\t/, $_, -1;
     @l = split /\n/, $f[7]; s/\e\[[0-9;]*m//g for @l;
     if ($f[1] eq "" && $f[3] eq "") {
-      $l[0] =~ s/\s+unreachable$//; print "H", $f[0], $f[2], $l[0], ($f[7] =~ /unreachable/ ? 1 : 0), "\n"
+      if ($f[4] eq "") {
+        $l[0] =~ s/\s+unreachable$//; push @heads, [$f[0], $f[2], $l[0], ($f[7] =~ /unreachable/ ? 1 : 0)]
+      }
     } else {
       $repo = $f[6] if $f[7] !~ /^  \e\[2m/;
       $name = $l[1]; $name =~ s/^[\s\x{2580}-\x{259F}]+//;
-      print "S", $f[0], $f[2], $f[1], $f[3], $repo, $name, "\n"
-    }' "$rows")
+      push @{$sessions{$f[0]}}, [$f[0], $f[2], $f[1], $f[3], $repo, $name]
+    }
+    END { for $h (@heads) { print "H", @$h, "\n"; print "S", @$_, "\n" for @{$sessions{$h->[0]}} } }' "$rows")
   while IFS=$'\x1f' read -r kind host relay label unreachable; do
     [[ $kind == H ]] || continue
     hosts[n]=$host relays[n]=$relay labels[n]=$label up[n]=$((1 - unreachable))
@@ -924,7 +932,6 @@ picker_open() { # $1 ssh host, $2 relay session, $3 pane, $4 session id, $5 dire
 case $1 in
   rows) claude-sidebar-loop rows ;;
   pick) pick "$2" ;;
-  pin) pin "$2" "$3" ;;
   pin-shown) pin_shown "$2" ;;
   kick) kick ;;
   edge) edge "$2" "$3" "$4" "$5" ;;

@@ -35,9 +35,9 @@ session's files, as claude-sessions does, and runs claude-sessions over ssh
 on each host the hosts file lists: CLAUDE_SIDEBAR_HOSTS, or
 claude-sidebar/hosts.toml in ${XDG_CONFIG_HOME:-~/.config}. The list is
 drawn the width of the terminal, a context line red at CLAUDE_CTX_WARN
-percent (default 50), each repo numbered
-by its pin in ${XDG_STATE_HOME:-~/.local/state}/claude-sidebar/pins, which
-`claude-sidebar pin` writes.";
+percent (default 50), the repos holding a hotkey listed first and numbered
+by it, from ${XDG_STATE_HOME:-~/.local/state}/claude-sidebar/pins, which
+`claude-sidebar pin-shown` writes.";
 
 /// 8 frames a second
 const TICK: Duration = Duration::from_millis(125);

@@ -103,6 +103,10 @@ session_file() { # $1 state dir, $2 id, $3 pane, $4 cwd
 # a session that records no directory, so is in no repo
 none_pane=$(w new-window -d -P -F '#{pane_id}' -t work: 'sleep 3600')
 session_file "$run/home/state/claude-sessions" dddddddd-0000-4000-8000-000000000004 "$none_pane" ""
+# hotkeys, which the rows list above the hosts: one repo with a session on each
+# host, and one with none
+mkdir -p "$run/home/state/claude-sidebar"
+printf '1\t\t~/Play/alpha\n2\tremote-1\t~/work/gamma\n3\t\t~/Play/ghost\n' >"$run/home/state/claude-sidebar/pins"
 session_file "$run/home/state/claude-sessions" aaaaaaaa-0000-4000-8000-000000000001 "$here_pane" "$run/home/Play/alpha"
 session_file "$run/host/state/claude-sessions" bbbbbbbb-0000-4000-8000-000000000002 "$host_pane" "$run/host/work/gamma"
 # the host's relay: a window of the usual tmux holding a client of the host's tmux,
@@ -192,6 +196,8 @@ check "right pane: this host's home is listed" shows 'local  repo     ~'
 check "right pane: this host's session is listed" shows 'local  session  aaaaaaaa'
 check "right pane: remote-1's repo is listed, marked remote-1" shows 'remote-1  repo     ~/work/gamma'
 check "right pane: remote-1's session is listed" shows 'remote-1  session  bbbbbbbb'
+check "hotkeyed repos: a repo's session is listed once, under its host" is "$(float_text | grep -c 'session  aaaaaaaa')" 1
+check "hotkeyed repos: a placeholder is no host, no item" not shows 'ghost'
 close_picker
 w select-window -t "$relay"
 f select-pane -t "$(f list-panes -F '#{@claude_sidebar} #{pane_id}' | awk '$1 == 1 {print $2}')"
