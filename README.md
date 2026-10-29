@@ -97,12 +97,8 @@ configuration (dotfiles, for the Maintainer's hosts).
 
 - hooks running `claude-sidebar kick` on `client-session-changed` and
   `session-window-changed`, so a running sidebar rebuilds at once
-- `#{E:@claude_wait_marker}` in its status line, with `@claude_wait_marker`
-  drawing `● session:window` for each window carrying `@claude_wait`, and a
-  `MouseDown1Status` binding that jumps to the one clicked
 - `@claude_wait` unset on `after-select-window` and
-  `client-session-changed`, and set by `alert-bell` on an unwatched window
-  carrying `@ssh_tmux`, where a remote Claude rang
+  `client-session-changed`
 - `Cmd+Left`, `Cmd+Up` and `Cmd+Down` (sent as `C-M-arrow`) at a window's edge
   running `claude-sidebar edge SIDE #{client_tty} #{pane_id} #{@ssh_tmux}`
 - `M-MouseDrag1Pane` keeping the drag's start pane in its window's
@@ -165,9 +161,9 @@ The sidebar lists every Claude session on the workstation and on each host
 its hosts file lists, under one heading per host. Each entry
 shows Clawd, Claude Code's mascot, beside its number, repo, name, then state,
 time in that state, a magenta `●` where its window carries `@claude_wait` (a
-turn ended or a question came while nobody looked, which the status bar
-draws as a yellow dot), running subagents (`+N`) and, once its turn is over,
-the Bash tool commands still running under it (`$N`, a dev server or test run
+turn ended or a question came while nobody looked; nothing else shows it, as
+no hook rings a bell or draws in tmux's status bar), running subagents (`+N`)
+and, once its turn is over, the Bash tool commands still running under it (`$N`, a dev server or test run
 it started in the background). Clawd is orange and runs while the
 session works, yellow while it waits on you, looking about, stamping and
 waving every few seconds, and squatting too while its subagents work, and grey

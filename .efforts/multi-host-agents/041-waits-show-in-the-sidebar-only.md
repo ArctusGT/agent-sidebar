@@ -42,7 +42,7 @@
       unchanged
 - [x] With `ssh-tmux` relaying, the local session's bar shows as it does
       without it, and nothing is restored on exit
-- [ ] e2e.sh's `@claude_wait` cases pass, and the README's wiring lists
+- [x] e2e.sh's `@claude_wait` cases pass, and the README's wiring lists
       no bar marker, click binding or `alert-bell` hook
 
 **Out of scope:**
