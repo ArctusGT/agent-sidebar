@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** An idle session with background shells still running animates its clawd, as an idle one with subagents running squats, so a turn that is over but still has work running reads apart from one that is done
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
