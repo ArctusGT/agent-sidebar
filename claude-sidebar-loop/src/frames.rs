@@ -328,7 +328,7 @@ impl Entry {
         // shells still running once its turn is over, as a dev server it
         // started, in the working colour too; while it works its foreground
         // Bash call is one, and expected
-        let shells_label = if session.state != State::Working && session.shells > 0 {
+        let shells_label = if session.state != State::Working && session.shells_running() {
             format!("  {}", paint(&format!("${}", session.shells), ORANGE))
         } else {
             String::new()
@@ -844,7 +844,7 @@ struct Clawd {
     squatting: Vec<usize>,
     waiting: Vec<usize>,
     waiting_on_subagents: Vec<usize>,
-    running_shells: Vec<usize>,
+    checking_shells: Vec<usize>,
     standing: Vec<usize>,
 }
 
@@ -880,7 +880,7 @@ impl Clawd {
         }
         let waiting = pose_ids(waiting_poses);
         let waiting_on_subagents = pose_ids(on_subagents_poses);
-        let running_shells = pose_ids(checking_shells());
+        let checking_shells = pose_ids(checking_shells());
         let standing = pose_ids(vec![pose(STAND)]);
         Clawd {
             poses,
@@ -888,7 +888,7 @@ impl Clawd {
             squatting,
             waiting,
             waiting_on_subagents,
-            running_shells,
+            checking_shells,
             standing,
         }
     }
@@ -905,7 +905,7 @@ impl Clawd {
         match session.state {
             State::Working => (&self.running, 0),
             State::Idle if subagents_running => (&self.squatting, phase()),
-            State::Idle if session.shells > 0 => (&self.running_shells, phase()),
+            State::Idle if session.shells_running() => (&self.checking_shells, phase()),
             State::Waiting if subagents_running => (&self.waiting_on_subagents, phase()),
             State::Waiting => (&self.waiting, phase()),
             State::Idle => (&self.standing, 0),
@@ -1174,7 +1174,7 @@ mod tests {
             &clawd.squatting,
             &clawd.waiting,
             &clawd.waiting_on_subagents,
-            &clawd.running_shells,
+            &clawd.checking_shells,
             &clawd.standing,
         ] {
             assert_eq!(FRAME_COUNT % animation.len(), 0);
@@ -1199,7 +1199,7 @@ mod tests {
     fn an_idle_session_with_shells_checks_its_watch_at_a_phase_from_its_id() {
         let clawd = Clawd::new();
         let (animation, phase) = animation_of("idle", 0, 2);
-        assert_eq!(animation, clawd.running_shells);
+        assert_eq!(animation, clawd.checking_shells);
         assert_eq!(phase, djb2("s1") as usize);
         // the watch check is a pose no other animation takes
         let watch = Wait {
