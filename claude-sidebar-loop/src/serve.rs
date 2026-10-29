@@ -34,15 +34,16 @@ pub struct Gather {
     pub frames: Vec<Frame>,
 }
 
-/// the frames a tick steps over frames of which `repeats` says which repeat
-/// the one before: `POSE_FRAMES` if only multiples of it change, else 1
+/// `POSE_FRAMES` if every frame that differs from the one before starts a
+/// pose, else 1; `repeats` says which frames repeat the one before. Frames
+/// that all repeat, nothing moving, count as starting poses
 fn stride_of(repeats: &[bool]) -> usize {
-    let on_pose_boundaries = repeats.len() % POSE_FRAMES == 0
+    let only_pose_starts_change = repeats.len() % POSE_FRAMES == 0
         && repeats
             .iter()
             .enumerate()
             .all(|(k, &repeat)| repeat || k % POSE_FRAMES == 0);
-    if on_pose_boundaries { POSE_FRAMES } else { 1 }
+    if only_pose_starts_change { POSE_FRAMES } else { 1 }
 }
 
 /// the session on show in the frame's right pane: its item's position in
@@ -61,8 +62,6 @@ pub struct Serve<S> {
     /// for each frame, whether it is the same as the frame before it
     /// (frame 0 as the last)
     repeats: Vec<bool>,
-    /// the frames a tick steps, from the latest gather
-    stride: usize,
     /// whether the pane has rows of the latest gather
     pane_has_rows: bool,
     /// whether the cursor still has to follow the latest gather
@@ -84,7 +83,6 @@ impl<S: Sidebar> Serve<S> {
             frame: 0,
             frames: Vec::new(),
             repeats: Vec::new(),
-            stride: 1,
             pane_has_rows: false,
             follow_pending: false,
             since: String::new(),
@@ -98,11 +96,11 @@ impl<S: Sidebar> Serve<S> {
         self.repeats.contains(&false)
     }
 
-    /// the frames a tick steps: `POSE_FRAMES` while every frame between
-    /// multiples of it repeats the one before, which only sleeping Clawds
-    /// do, else 1. The loop ticks that many frame times apart
+    /// the frames a tick steps: `POSE_FRAMES` while only frames starting a
+    /// pose differ from the one before, as only sleeping Clawds' do, else 1.
+    /// The loop ticks that many frame times apart
     pub fn stride(&self) -> usize {
-        self.stride
+        stride_of(&self.repeats)
     }
 
     /// shows what `gather` rendered
@@ -112,11 +110,9 @@ impl<S: Sidebar> Serve<S> {
             .map(|k| gather.frames[k].items == gather.frames[(k + count - 1) % count].items)
             .collect();
         self.frames = gather.frames;
-        self.stride = stride_of(&self.repeats);
-        // on a multiple of the stride, so the steps land on the frames a pose
-        // starts at; the frame between repeats the pose before it, so nothing
-        // on show changes
-        self.frame -= self.frame % self.stride;
+        // a multiple of the stride, so ticks land on the first frame of a pose;
+        // the frames snapped over repeat the pose on show
+        self.frame -= self.frame % self.stride();
         self.since = gather.since;
         self.follow_pending = !gather.moved;
         // with one moving, the next tick shows the new rows, so the frames
@@ -134,7 +130,7 @@ impl<S: Sidebar> Serve<S> {
 
     /// shows the next frame, if it changes what the pane shows
     pub fn tick(&mut self) {
-        self.frame = (self.frame + self.stride) % self.repeats.len();
+        self.frame = (self.frame + self.stride()) % self.repeats.len();
         let reload = !self.pane_has_rows || !self.repeats[self.frame];
         self.pane_has_rows = true;
         let target = self.follow_target();

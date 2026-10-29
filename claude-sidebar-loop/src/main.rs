@@ -164,7 +164,7 @@ fn serve(mut serve: Serve<Pane>, events: &Receiver<Event>, dir: &Path) {
     let mut next_tick = Instant::now();
     let mut ready = false;
     loop {
-        let every = TICK * serve.stride() as u32;
+        let every = tick_every(&serve);
         match next_event(serve.animating(), every, &mut next_tick, events) {
             Some(Event::Gather(gather)) => {
                 if let Err(err) = write_rows(dir, &gather.frames) {
@@ -176,7 +176,7 @@ fn serve(mut serve: Serve<Pane>, events: &Receiver<Event>, dir: &Path) {
                 }
                 serve.gathered(gather);
                 // a stride that shortened is not waited out at the old tick
-                next_tick = next_tick.min(Instant::now() + TICK * serve.stride() as u32);
+                next_tick = next_tick.min(Instant::now() + tick_every(&serve));
                 // a pane resized since the last draw is drawn at its new size
                 serve.sidebar().draw();
             }
@@ -186,6 +186,11 @@ fn serve(mut serve: Serve<Pane>, events: &Receiver<Event>, dir: &Path) {
             Some(Event::Closed) | None => return,
         }
     }
+}
+
+/// the time between ticks: a frame's time for each frame a tick steps
+fn tick_every(serve: &Serve<Pane>) -> Duration {
+    TICK * serve.stride() as u32
 }
 
 enum Event {

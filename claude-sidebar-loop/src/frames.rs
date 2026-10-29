@@ -888,18 +888,18 @@ fn slumped(belly: bool, z: Option<(usize, usize)>) -> Pose {
 fn sleeping() -> Vec<Pose> {
     let slump = slumped(false, None);
     [
-        slump,
-        slump,
-        slumped(false, Some((9, 1))),
-        slumped(true, Some((9, 1))),
-        slumped(true, Some((11, 0))),
-        slumped(true, Some((13, 0))),
-        slumped(true, None),
-        slump,
-        slump,
-        slump,
-        slump,
-        slump,
+        slump,                             // 0.0 s
+        slump,                             // 0.5
+        slumped(false, Some((9, 1))),      // 1.0
+        slumped(true, Some((9, 1))),       // 1.5
+        slumped(true, Some((11, 0))),      // 2.0
+        slumped(true, Some((13, 0))),      // 2.5
+        slumped(true, None),               // 3.0, the `z` gone
+        slump,                             // 3.5, breathing out
+        slump,                             // 4.0, at rest from here
+        slump,                             // 4.5
+        slump,                             // 5.0
+        slump,                             // 5.5
     ]
     .into_iter()
     .flat_map(|pose| std::iter::repeat_n(pose, POSE_FRAMES))
@@ -991,6 +991,7 @@ impl Clawd {
             State::Waiting if subagents_running => (&self.waiting_on_subagents, phase()),
             State::Waiting => (&self.waiting, phase()),
             State::Idle if now as f64 - session.since > SLEEP_AFTER => {
+                // whole poses, so sleepers change pose on the same frames
                 (&self.sleeping, phase() / POSE_FRAMES * POSE_FRAMES)
             }
             State::Idle => (&self.standing, 0),
