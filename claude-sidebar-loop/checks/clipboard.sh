@@ -40,10 +40,14 @@ saved_type=$(wl-paste --list-types 2>/dev/null | head -1)
 cleanup() {
   env -u TMUX tmux -L $tm kill-server 2>/dev/null
   kill $control_client $fifo_holder $listener_pid 2>/dev/null
-  if [[ -n $saved_type ]]; then wl-copy --type "$saved_type" <"$run/saved"; else wl-copy --clear; fi
+  if [[ -n $saved_type ]]; then copy --type "$saved_type" <"$run/saved"; else copy --clear; fi
   rm -rf "$run"
 }
 trap cleanup EXIT
+
+# wl-copy stays behind to serve the clipboard, and would hold the caller's
+# stdout and stderr open, so a pipe reading them never ends
+copy() { wl-copy "$@" >/dev/null 2>&1; }
 
 # a 1x1 PNG
 printf '\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\1\0\0\0\1\x08\6\0\0\0\x1f\x15\xc4\x89\0\0\0\rIDATx\x9cc\xf8\xff\xff?\0\5\xfe\2\xfe\xa7\x9a\xa0\xa0\0\0\0\0IEND\xaeB`\x82' >"$run/img.png"
@@ -55,13 +59,13 @@ env -u TMUX "$listener" "$run/sock" 2>/dev/null &
 listener_pid=$!
 wait_for "[[ -S $run/sock ]]" listener
 
-wl-copy --type image/png <"$run/img.png"
+copy --type image/png <"$run/img.png"
 if [[ $(ask "$run/sock") == 200 ]] && cmp -s "$run/body" "$run/img.png"; then pass "image on the clipboard: 200 and its bytes"; else fail "image on the clipboard"; fi
 
-printf 'just text' | wl-copy
+printf 'just text' | copy
 if [[ $(ask "$run/sock") == 404 ]]; then pass "text on the clipboard: 404"; else fail "text on the clipboard"; fi
 
-wl-copy --type image/png <"$run/img.png"
+copy --type image/png <"$run/img.png"
 kill $listener_pid; wait $listener_pid 2>/dev/null
 env -u TMUX -u WAYLAND_DISPLAY "$listener" "$run/sock2" 2>/dev/null &
 listener_pid=$!
