@@ -43,8 +43,9 @@ sub capture {
 sub on_path { my ($cmd) = @_; grep { -x "$_/$cmd" } split /:/, $ENV{PATH} // '' }
 
 # $WAYLAND_DISPLAY, else the first attached client of the tmux server in
-# $TMUX that has one; undef with none. Panes need not inherit it: tmux sets
-# a pane's environment from the server's, and the frame's leaves it out.
+# $TMUX that has one; undef with none. The frame's panes lack it, as its
+# tmux server leaves it out, so the login session's display is recovered
+# through a client's environment.
 sub wayland_display {
     return $ENV{WAYLAND_DISPLAY} if length($ENV{WAYLAND_DISPLAY} // '');
     return unless $ENV{TMUX};
@@ -65,9 +66,9 @@ sub wayland_png {
 
 # the Mac clipboard's image as PNG bytes, or ''
 sub mac_png {
+    # osascript prints «data PNGf<hex>», unpacked below
     return on_path('pngpaste')
         ? capture('pngpaste', '-')
-        # osascript prints «data PNGf<hex>»
         : (capture('osascript', '-e', 'the clipboard as «class PNGf»') =~ /PNGf([0-9A-Fa-f]+)/
             ? pack('H*', $1) : '');
 }

@@ -8,7 +8,8 @@
 # Needs a Wayland session, wl-copy/wl-paste and curl. Replaces the clipboard
 # for its run and puts back its text (or its first type) afterwards.
 #   WAYLAND_DISPLAY  the session to use (default: the one in XDG_RUNTIME_DIR)
-# Prints one PASS or FAIL line per case; exits 1 on any FAIL.
+# Prints one PASS or FAIL line per case; exits 1 on any FAIL, and 0 with a
+# SKIP line where there is no Wayland session or a tool is missing.
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 listener=$(dirname "$(dirname "$here")")/bin/ssh-tmux-clipboard
@@ -22,6 +23,12 @@ fi
 run=$(mktemp -d "${TMPDIR:-/tmp}/clip.XXXXXX")
 tm=clipcheck$$
 fails=0
+# wait up to 5 seconds for a command to succeed, else FAIL $2 and leave
+wait_for() { # $1 test command (eval'd), $2 what
+  local i
+  for ((i = 0; i < 50; i++)); do eval "$1" && return 0; sleep 0.1; done
+  fail "$2 never came up"; exit 1
+}
 pass() { echo "PASS $1"; }
 fail() { echo "FAIL $1"; fails=1; }
 
@@ -30,7 +37,7 @@ saved_type=$(wl-paste --list-types 2>/dev/null | head -1)
 [[ -n $saved_type ]] && wl-paste --no-newline --type "$saved_type" >"$run/saved" 2>/dev/null
 cleanup() {
   env -u TMUX tmux -L $tm kill-server 2>/dev/null
-  kill $ctl $listen 2>/dev/null
+  kill $ctl $keep $listen 2>/dev/null
   if [[ -n $saved_type ]]; then wl-copy --type "$saved_type" <"$run/saved"; else wl-copy --clear; fi
   rm -rf "$run"
 }
@@ -44,7 +51,7 @@ ask() { curl -s --max-time 5 --unix-socket "$1" -o "$run/body" -w '%{http_code}'
 
 env -u TMUX "$listener" "$run/sock" 2>/dev/null &
 listen=$!
-until [[ -S $run/sock ]]; do sleep 0.1; done
+wait_for "[[ -S $run/sock ]]" listener
 
 wl-copy --type image/png <"$run/img.png"
 if [[ $(ask "$run/sock") == 200 ]] && cmp -s "$run/body" "$run/img.png"; then pass "image on the clipboard: 200 and its bytes"; else fail "image on the clipboard"; fi
@@ -56,17 +63,20 @@ wl-copy --type image/png <"$run/img.png"
 kill $listen; wait $listen 2>/dev/null
 env -u TMUX -u WAYLAND_DISPLAY "$listener" "$run/sock2" 2>/dev/null &
 listen=$!
-until [[ -S $run/sock2 ]]; do sleep 0.1; done
+wait_for "[[ -S $run/sock2 ]]" listener
 if [[ $(ask "$run/sock2") == 404 ]] && kill -0 $listen 2>/dev/null; then pass "no WAYLAND_DISPLAY: 404, listener still up"; else fail "no WAYLAND_DISPLAY"; fi
 kill $listen
 
 # a pane without WAYLAND_DISPLAY, in a server whose client has it
 tmuxc() { env -u TMUX -u WAYLAND_DISPLAY tmux -L $tm "$@"; }
 tmuxc -f /dev/null new-session -d -s c 'sleep 600'
-sleep 3600 | env -u TMUX WAYLAND_DISPLAY=$WAYLAND_DISPLAY tmux -L $tm -C attach -t c >/dev/null 2>&1 &
+mkfifo "$run/in"
+sleep 3600 >"$run/in" &
+keep=$!
+env -u TMUX WAYLAND_DISPLAY=$WAYLAND_DISPLAY tmux -L $tm -C attach -t c <"$run/in" >/dev/null 2>&1 &
 ctl=$!
-until [[ -n $(tmuxc list-clients 2>/dev/null) ]]; do sleep 0.1; done
+wait_for '[[ -n $(tmuxc list-clients 2>/dev/null) ]]' "tmux client"
 tmuxc new-window -d "env -u WAYLAND_DISPLAY '$listener' '$run/sock3' 2>/dev/null"
-until [[ -S $run/sock3 ]]; do sleep 0.1; done
+wait_for "[[ -S $run/sock3 ]]" listener
 if [[ $(ask "$run/sock3") == 200 ]] && cmp -s "$run/body" "$run/img.png"; then pass "pane without WAYLAND_DISPLAY: session found from the tmux client"; else fail "pane without WAYLAND_DISPLAY"; fi
 exit $fails
