@@ -8,10 +8,12 @@ listing every Claude session on this host and on each remote host it reaches.
 On the workstation, from the repo root:
 
     cargo test --locked --manifest-path claude-sidebar-loop/Cargo.toml
+    claude-sidebar-loop/checks/replay-state.sh
     claude-sidebar-loop/checks/compare-sessions.sh
     claude-sidebar-loop/checks/e2e.sh
 
-`cargo test` should end in `test result: ok`, `compare-sessions.sh` prints
+`cargo test` should end in `test result: ok`, `replay-state.sh` prints each
+sequence's state words and exits 0 with no `FAIL`, `compare-sessions.sh` prints
 `identical` or `DIFFER` for each output it compares, and `e2e.sh` one `ok` or
 `FAIL` line per case, among the timings it prints. The checks build the binary into
 `claude-sidebar-loop/target/` when it is missing.
@@ -21,6 +23,8 @@ binary (`--help` says what each does): `attach.sh` drives `attach`,
 `respawn.sh`, `keys.sh`, `close-pane.sh` and `e2e.sh` drive a sidebar or its
 keys, `picker.sh` drives the frame's `M-Space` picker against stub hosts,
 `wait-daemon.sh` drives the `claude-tmux-status` hook for a daemon job,
+`replay-state.sh` replays hook events through `claude-session-state` and prints
+the state word after each (`replay-state.txt` holds the sequences it checks),
 `compare-sessions.sh` and `compare-rows.py` compare the binary with
 `claude-sessions` and with an earlier revision, `profile.sh` measures
 processor (CPU) use, and `install.sh` runs the repo's installer for each role
@@ -80,8 +84,9 @@ configuration (dotfiles, for the Maintainer's hosts).
 | `SessionStart` | `claude-session-state start` |
 | `UserPromptSubmit` | `claude-tmux-status clear`, then `claude-session-state prompt` |
 | `PreToolUse`, matcher `AskUserQuestion` | `claude-session-state wait` |
-| `PostToolUse` | `claude-session-state resume` |
-| `Notification` | `claude-tmux-status wait`; and, matcher `permission_prompt\|elicitation_dialog`, `claude-session-state wait` |
+| `PermissionRequest` | `claude-session-state wait` |
+| `PostToolUse`, `PostToolUseFailure` | `claude-session-state resume` |
+| `Notification` | `claude-tmux-status wait` |
 | `Stop` | `claude-tmux-status wait`, then `claude-session-state stop` |
 | `SubagentStart` | `claude-session-state agent-on` |
 | `SubagentStop` | `claude-session-state agent-off` |

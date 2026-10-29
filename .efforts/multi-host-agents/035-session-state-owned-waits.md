@@ -68,7 +68,7 @@ No event fires when a prompt is denied by hand.
   misreport is seen
 
 **Acceptance criteria:**
-- [ ] The replay check ships, answers `--help`, and runs the three
+- [x] The replay check ships, answers `--help`, and runs the three
       sequences above and the one-actor sequences to the words stated,
       from a clean checkout on the Mac
 - [ ] With the replay check, a wait raised by a subagent stands through

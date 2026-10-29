@@ -4,13 +4,21 @@
 # ${XDG_STATE_HOME:-~/.local/state}/claude-sessions, which `claude-sessions`
 # reads. EVENT is the hook that ran:
 #   start      SessionStart        file appears, state idle
-#   prompt     UserPromptSubmit    state working
-#   resume     PostToolUse         state working again after a permission prompt
-#   wait       Notification        state waiting (permission prompt, question)
-#   stop       Stop                state idle
+#   prompt     UserPromptSubmit    the main turn opens; clears the main agent's wait
+#   wait       PermissionRequest, PreToolUse for AskUserQuestion
+#                                  the actor the hook fires in (the main agent,
+#                                  or the subagent whose agent_id the input
+#                                  carries) is waiting
+#   resume     PostToolUse, PostToolUseFailure
+#                                  clears that actor's own wait
+#   stop       Stop                the main turn closes; clears the main agent's wait
 #   agent-on   SubagentStart       one more running subagent
-#   agent-off  SubagentStop        one fewer
+#   agent-off  SubagentStop        one fewer; clears that subagent's wait
 #   end        SessionEnd          the session's files are removed
+# The state file's `state` is derived: waiting while any actor waits, else
+# working while the main turn is open, else idle. `waits` lists the actors
+# waiting and `turn` is whether the main turn is open. Another actor's
+# events never clear a wait.
 # Changes only files in that directory, and is silent.
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 dir=${XDG_STATE_HOME:-$HOME/.local/state}/claude-sessions
@@ -33,16 +41,28 @@ claude_pid() {
   echo "$PPID"
 }
 
-# Rewrite the state file through a temp file, so a reader never sees half of
-# one. Keeps `since` unless the state changes.
-set_state() {
-  local new=$1 old='{}'
+# The actor a hook fires in: `main`, or the subagent's id.
+actor=$(jq -r '.agent_id // "main"' <<<"$input")
+
+# Apply OP to the open waits and the main turn, then rewrite the state file
+# through a temp file, so a reader never sees half of one. Keeps `since`
+# unless the derived state changes. OP is one of start, prompt, stop, raise
+# and clear (the last two for $actor).
+update() {
+  local op=$1 old='{}'
   [[ -f $state_file ]] && old=$(<"$state_file")
   jq -n --argjson old "$old" --argjson in "$input" \
-    --arg state "$new" --arg pid "$(claude_pid)" --arg pane "${TMUX_PANE:-}" \
+    --arg op "$op" --arg actor "$actor" --arg pid "$(claude_pid)" --arg pane "${TMUX_PANE:-}" \
     --arg entry "${CLAUDE_CODE_ENTRYPOINT:-}" \
     --argjson now "$(date +%s)" '
-    $old + {
+    ($old.waits // []) as $waits | ($old.turn // false) as $turn
+    | (if $op == "start" then {waits: [], turn: false}
+       elif $op == "prompt" then {waits: ($waits - ["main"]), turn: true}
+       elif $op == "stop" then {waits: ($waits - ["main"]), turn: false}
+       elif $op == "raise" then {waits: ($waits + [$actor] | unique), turn: $turn}
+       else {waits: ($waits - [$actor]), turn: $turn} end) as $new
+    | (if ($new.waits | length) > 0 then "waiting" elif $new.turn then "working" else "idle" end) as $state
+    | $old + $new + {
       session_id: $in.session_id,
       pid: ($old.pid // ($pid | tonumber)),
       cwd: ($in.cwd // $old.cwd),
@@ -54,18 +74,17 @@ set_state() {
 }
 
 case $1 in
-  start) set_state idle ;;
-  prompt) set_state working ;;
-  resume) [[ $(jq -r .state "$state_file" 2>/dev/null) == waiting ]] && set_state working ;;
-  wait) set_state waiting ;;
-  stop) set_state idle ;;
+  start) update start ;;
+  prompt) update prompt ;;
+  wait) update raise ;;
+  resume) [[ -f $state_file ]] && update clear ;;
+  stop) update stop ;;
   agent-on)
-    id=$(jq -r '.agent_id // empty' <<<"$input")
-    [[ -n $id ]] && mkdir -p "$agents" && : >"$agents/$id"
+    [[ $actor != main ]] && mkdir -p "$agents" && : >"$agents/$actor"
     ;;
   agent-off)
-    id=$(jq -r '.agent_id // empty' <<<"$input")
-    [[ -n $id ]] && rm -f "$agents/$id"
+    [[ $actor != main ]] && rm -f "$agents/$actor"
+    [[ -f $state_file ]] && update clear
     ;;
   end) rm -rf "$state_file" "$dir/$sid.context.json" "$agents" ;;
 esac
