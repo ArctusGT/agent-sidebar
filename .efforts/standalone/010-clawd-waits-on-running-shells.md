@@ -32,8 +32,8 @@ stands still like a session with nothing running.
 **Acceptance criteria:**
 - [x] An idle session with `shells` > 0 and no subagents running cycles the
       new poses, at a phase from its id
-- [ ] An idle session with both shells and subagents running squats
-- [ ] Working, waiting and idle with nothing running animate as before
+- [x] An idle session with both shells and subagents running squats
+- [x] Working, waiting and idle with nothing running animate as before
 - [ ] **Maintainer:** On the Mac, an idle session running a dev server reads
       apart from a finished one at a glance
 

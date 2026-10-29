@@ -1219,6 +1219,16 @@ mod tests {
     }
 
     #[test]
+    fn subagents_take_precedence_over_shells_and_other_states_are_unchanged() {
+        let clawd = Clawd::new();
+        assert_eq!(animation_of("idle", 1, 2).0, clawd.squatting);
+        assert_eq!(animation_of("idle", 0, 0).0, clawd.standing);
+        assert_eq!(animation_of("working", 0, 2).0, clawd.running);
+        assert_eq!(animation_of("waiting", 0, 2).0, clawd.waiting);
+        assert_eq!(animation_of("waiting", 1, 2).0, clawd.waiting_on_subagents);
+    }
+
+    #[test]
     fn the_octant_table_has_a_glyph_for_every_cell() {
         assert_eq!(OCTANTS.chars().count(), 256);
     }
