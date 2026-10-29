@@ -12,12 +12,14 @@ age beside it tells them apart.
 
 **Desired behavior:**
 - An idle session whose idle age is over an hour, with no subagents or
-  shells running, shows its clawd asleep, a 4.5 s cycle whose poses each
+  shells running, shows its clawd asleep, a 6 s cycle of 12 poses that each
   hold a whole half-second:
   slumped as he squats, with no floating ribbon and his eyes shut to a
   pixel each; a `z` three pixels square, in his body's colour, rises up and
   off to the right above his head, and as it rises he breathes in, his belly
-  filling the ground between his outer feet, then out once it has gone
+  filling the ground between his outer feet, then out once it has gone; 3
+  more half-second poses of him slumped, at rest, come before the next
+  breath
 - Under an hour, or with anything running, it animates as it does without
   this slice
 - It wakes, back to its usual animation, as soon as its state changes or
