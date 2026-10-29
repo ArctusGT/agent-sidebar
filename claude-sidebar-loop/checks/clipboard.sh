@@ -6,8 +6,10 @@
 # throwaway tmux server (own -L name) whose panes lack WAYLAND_DISPLAY, with a
 # control client that has it.
 # Needs a Wayland session, wl-copy/wl-paste, tmux and curl. Replaces the clipboard
-# for its run and puts back its text (or its first type) afterwards.
+# for its run and puts back its first type afterwards: wl-copy offers one type
+# per call, so a clipboard with several types keeps only the first.
 #   WAYLAND_DISPLAY  the session to use (default: the one in XDG_RUNTIME_DIR)
+#   TMPDIR           where its scratch directory is made (default /tmp)
 # Prints one PASS or FAIL line per case; exits 1 on any FAIL, and 0 with a
 # SKIP line where there is no Wayland session or a tool is missing.
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }

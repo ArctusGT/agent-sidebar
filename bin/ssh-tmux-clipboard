@@ -42,9 +42,9 @@ sub capture {
 sub on_path { my ($cmd) = @_; grep { -x "$_/$cmd" } split /:/, $ENV{PATH} // '' }
 
 # $WAYLAND_DISPLAY, else the first attached client of the tmux server in
-# $TMUX that has one; undef with none. The frame's panes lack it, as its
-# tmux server leaves it out, so the login session's display is recovered
-# through a client's environment.
+# $TMUX that has one; undef with none. A tmux server may leave it out of its
+# panes' environment, so the display is recovered through a client's. With
+# several displays among the clients, the first one carrying one wins.
 sub wayland_display {
     return $ENV{WAYLAND_DISPLAY} if length($ENV{WAYLAND_DISPLAY} // '');
     return unless $ENV{TMUX};
