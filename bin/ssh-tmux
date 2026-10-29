@@ -3,12 +3,11 @@
 # drops (sleep, wifi change, idle timeout).
 # Attaches to the host's most recently used session, or creates `main` if the
 # host has none, and records that client on HOST as @relay_client, the one
-# `claude-tmux-status` there rings. Detaching or exiting the remote tmux ends
-# the loop.
+# `claude-sidebar`'s M-w closes the pane of there. Detaching or exiting the
+# remote tmux ends the loop.
 # Inside tmux ($TMUX_PANE), tags the local window @ssh_tmux, which routes
-# ctrl+left/right to the remote and marks the window on a remote bell, and
-# hides the local session's bar while it runs, so the remote's bar is the one
-# on screen; both are undone on exit.
+# ctrl+left/right to the remote, until it exits. The local session's bar is
+# left as it is.
 # Runs `ssh-tmux-clipboard` for as long as it runs and forwards its socket to
 # the host's ~/.cache/ssh-tmux/clipboard.sock on each connection, which the
 # host's `xclip` stand-in reads, so that Ctrl+V in Claude Code there pastes an
@@ -48,18 +47,11 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
-# tag the local window so a bell from the remote marks it (see alert-bell hook)
-# and window keys pass through to it, and hide the local session's bar so the
-# remote's, with the remote's windows, is the only one on screen
+# tag the local window so window keys pass through to it; untagged on ctrl-c
+# or a kill as well as a normal exit
 if [[ -n $TMUX_PANE ]]; then
-  session=$(tmux display -p -t "$TMUX_PANE" '#{session_id}')
-  tmux set -w -t "$TMUX_PANE" @ssh_tmux "$host" \; set -t "$session" status off
-  # on ctrl-c or a kill as well as a normal exit. The bar is restored by
-  # session id, because after a closed window the pane is already gone
-  untag() {
-    tmux set -wu -t "$TMUX_PANE" @ssh_tmux 2>/dev/null
-    tmux set -u -t "$session" status 2>/dev/null
-  }
+  tmux set -w -t "$TMUX_PANE" @ssh_tmux "$host"
+  untag() { tmux set -wu -t "$TMUX_PANE" @ssh_tmux 2>/dev/null; }
 fi
 
 while :; do

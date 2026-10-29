@@ -40,7 +40,7 @@
 - [ ] The same for a remote-1 session, seen through its relay: its entry is
       marked, and the relay window's bar flags and the local bar are
       unchanged
-- [ ] With `ssh-tmux` relaying, the local session's bar shows as it does
+- [x] With `ssh-tmux` relaying, the local session's bar shows as it does
       without it, and nothing is restored on exit
 - [ ] e2e.sh's `@claude_wait` cases pass, and the README's wiring lists
       no bar marker, click binding or `alert-bell` hook
