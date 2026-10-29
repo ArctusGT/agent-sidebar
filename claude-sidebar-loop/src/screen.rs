@@ -132,10 +132,11 @@ impl Screen {
 }
 
 /// `line` with the cursor's background put back after each reset in it: the
-/// colours `frames` draws end with `RESET`, which clears the background too
+/// colours `frames` draws end with `RESET`, which clears the background too,
+/// and a two-coloured picture cell ends with `39;49`
 fn held_background(line: &str) -> String {
     let mut out = line.to_string();
-    for reset in ["\x1b[0m", "\x1b[m", "\x1b[49m"] {
+    for reset in ["\x1b[0m", "\x1b[m", "\x1b[49m", "\x1b[39;49m"] {
         out = out.replace(reset, &format!("{reset}{CURSOR_BACKGROUND}"));
     }
     out
@@ -220,8 +221,8 @@ mod tests {
     #[test]
     fn the_cursors_background_survives_a_reset_in_its_line() {
         assert_eq!(
-            held_background("a\x1b[0mb\x1b[49mc"),
-            format!("a\x1b[0m{CURSOR_BACKGROUND}b\x1b[49m{CURSOR_BACKGROUND}c")
+            held_background("a\x1b[0mb\x1b[49mc\x1b[39;49md"),
+            format!("a\x1b[0m{CURSOR_BACKGROUND}b\x1b[49m{CURSOR_BACKGROUND}c\x1b[39;49m{CURSOR_BACKGROUND}d")
         );
     }
 
