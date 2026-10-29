@@ -71,7 +71,7 @@ No event fires when a prompt is denied by hand.
 - [x] The replay check ships, answers `--help`, and runs the three
       sequences above and the one-actor sequences to the words stated,
       from a clean checkout on the Mac
-- [ ] With the replay check, a wait raised by a subagent stands through
+- [x] With the replay check, a wait raised by a subagent stands through
       the main agent's `PostToolUse` and `Stop`, and clears on that
       subagent's next `PostToolUse` or its `SubagentStop`
 - [ ] `claude-sessions` and `claude-sidebar-loop sessions` still agree
