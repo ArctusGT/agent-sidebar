@@ -74,8 +74,7 @@ wait a1 waiting
 resume main waiting
 resume a1 working
 
-# a wait with no prompt before it (a session whose script predates the turn
-# record) still reads working once the main agent's tool clears it
+# a wait with no prompt before it reads working once the main agent clears it
 session wait-without-prompt
 wait main waiting
 resume main working

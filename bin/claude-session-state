@@ -11,7 +11,7 @@
 #                                  carries) is waiting
 #   resume     PostToolUse, PostToolUseFailure
 #                                  clears that actor's own wait; the main
-#                                  agent's also opens its turn
+#                                  agent's, if one stood, also opens its turn
 #   stop       Stop                the main turn closes; clears the main agent's wait
 #   agent-on   SubagentStart       one more running subagent
 #   agent-off  SubagentStop        one fewer; clears that subagent's wait
@@ -50,8 +50,7 @@ actor=$(jq -r '.agent_id // "main"' <<<"$input")
 # through a temp file, so a reader never sees half of one. Keeps `since`
 # unless the derived state changes. OP is start, prompt or stop, which move
 # the main turn, or raise and clear, which add or remove $actor from the
-# waits; the main agent's clear of its own wait also opens the turn, since
-# only a tool running inside one can clear it.
+# waits; the main agent's clear of a wait of its own also opens the turn.
 update() {
   local op=$1 old='{}' pid now
   pid=$(claude_pid) now=$(date +%s)
@@ -81,15 +80,15 @@ update() {
 }
 
 # Hooks of parallel actors race on the state file's read and write, so
-# updates hold a mkdir lock (flock is not on a Mac). A lock older than two
-# seconds is stale: its holder died, or stalled past what a hook takes. Waiters
-# take a stale lock over one at a time, through a second mkdir lock, and look
-# again under it, so that none removes a lock another has just taken. A
-# holder stalled past two seconds can still be overwritten.
+# updates hold a mkdir lock (flock is not on a Mac). A stale lock, one its
+# holder died or stalled on, is taken over by one waiter at a time through a
+# second mkdir lock. Both steps check, then act, so a holder stalled past the
+# stale window can still lose its lock.
 lock_dir=$state_file.lock
 held=
 
-# whether directory $1 exists and is older than two seconds. A lock just
+# whether directory $1 exists and is older than two whole seconds, which
+# with whole-second mtimes is a threshold of two to three. A lock just
 # released leaves no mtime, and Linux's `stat -f` prints filesystem facts
 # instead of failing, hence the digits test.
 stale() {
@@ -115,7 +114,8 @@ lock() {
 }
 unlock() { [[ -n $held ]] && rmdir "$lock_dir" 2>/dev/null; held=; }
 
-# whether a clear by $actor would change anything: only a wait of its own
+# whether $actor has a wait standing. A shortcut for resume and agent-off,
+# which then skip the lock: the locked update recomputes from the file.
 wait_stands() {
   jq -e --arg a "$actor" '(.waits // []) | index($a) != null' "$state_file" >/dev/null 2>&1
 }
