@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** The workstation listener that `ssh-tmux` runs for image paste also answers on an Omarchy workstation, reading the Wayland clipboard, so a screenshot taken there pastes with Ctrl+V into Claude Code on a remote host
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [remote-clipboard/001-image-paste-from-the-workstation]
 
 **Current behavior:**
