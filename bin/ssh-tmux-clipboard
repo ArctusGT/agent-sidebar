@@ -3,13 +3,17 @@
 # unix socket SOCKET until killed; `ssh-tmux` runs it and forwards SOCKET to
 # the host. Each connection is a minimal HTTP/1.0 request, so that curl on the
 # host can make it, and is answered with 200 and the image as PNG, or with 404
-# when the clipboard holds none. The image is read with `pngpaste -` where it
-# is installed, else with osascript asking for «class PNGf» (macOS).
+# when the clipboard holds none. On Linux the image is read with `wl-paste
+# --type image/png` (Wayland); on macOS with `pngpaste -` where it is
+# installed, else with osascript asking for «class PNGf». Under Linux the
+# Wayland session is WAYLAND_DISPLAY, else the one an attached client of the
+# tmux server in TMUX has; with neither, every request is answered 404.
 # Changes nothing but SOCKET, which it creates and removes.
 use strict;
 use warnings;
 use IO::Select;
 use IO::Socket::UNIX;
+use POSIX ();
 
 if (($ARGV[0] // '') eq '--help') {
     open my $self, '<', $0 or exit 1;
@@ -25,7 +29,8 @@ sub capture {
     if (!$pid) {
         open STDIN,  '<', '/dev/null';
         open STDERR, '>', '/dev/null';
-        exec @_ or exit 127;
+        # not exit: that would run END and remove the socket
+        exec @_ or POSIX::_exit(127);
     }
     binmode $out;
     local $/;
@@ -36,13 +41,50 @@ sub capture {
 
 sub on_path { my ($cmd) = @_; grep { -x "$_/$cmd" } split /:/, $ENV{PATH} // '' }
 
-# the clipboard's image as PNG bytes, or ''
-sub clipboard_png {
-    my $png = on_path('pngpaste')
+# $WAYLAND_DISPLAY, else the first attached client of the tmux server in
+# $TMUX that has one; undef with none. A tmux server may leave it out of its
+# panes' environment, so the display is recovered through a client's. With
+# several displays among the clients, the first one carrying one wins.
+sub wayland_display {
+    return $ENV{WAYLAND_DISPLAY} if length($ENV{WAYLAND_DISPLAY} // '');
+    return unless $ENV{TMUX};
+    for my $pid (split /\n/, capture('tmux', 'list-clients', '-F', '#{client_pid}')) {
+        my $display = display_of($pid);
+        return $display if defined $display;
+    }
+    return;
+}
+
+# the WAYLAND_DISPLAY in process PID's environment, or undef
+sub display_of {
+    my ($pid) = @_;
+    open my $env, '<', "/proc/$pid/environ" or return;
+    local $/ = "\0";
+    while (<$env>) { return $1 if /\AWAYLAND_DISPLAY=(.+?)\0?\z/ }
+    return;
+}
+
+# the Wayland clipboard's image as PNG bytes, or ''
+sub wayland_png {
+    my $display = wayland_display();
+    return '' unless defined $display;
+    # capture() runs wl-paste with this display in its environment
+    local $ENV{WAYLAND_DISPLAY} = $display;
+    return capture('wl-paste', '--type', 'image/png');
+}
+
+# the Mac clipboard's image as PNG bytes, or ''
+sub mac_png {
+    # osascript prints «data PNGf<hex>», unpacked below
+    return on_path('pngpaste')
         ? capture('pngpaste', '-')
-        # osascript prints «data PNGf<hex>»
         : (capture('osascript', '-e', 'the clipboard as «class PNGf»') =~ /PNGf([0-9A-Fa-f]+)/
             ? pack('H*', $1) : '');
+}
+
+# the clipboard's image as PNG bytes, or ''
+sub clipboard_png {
+    my $png = $^O eq 'linux' ? wayland_png() : mac_png();
     return $png =~ /\A\x89PNG\r\n\x1a\n/ ? $png : '';
 }
 
