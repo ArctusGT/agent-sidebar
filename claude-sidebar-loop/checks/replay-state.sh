@@ -25,6 +25,7 @@ export XDG_STATE_HOME=$work/state
 status=0
 while read -r event actor want; do
   [[ -z $event || $event == '#'* ]] && continue
+  actor=${actor:-main}
   if [[ $event == session ]]; then
     sid=$actor
     rm -rf "$XDG_STATE_HOME"

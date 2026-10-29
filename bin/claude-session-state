@@ -48,23 +48,27 @@ actor=$(jq -r '.agent_id // "main"' <<<"$input")
 # through a temp file, so a reader never sees half of one. Keeps `since`
 # unless the derived state changes. Hooks of parallel actors race on the
 # read and the write, so a mkdir lock (flock is not on a Mac) serialises them;
-# after two seconds it is taken as stale. OP is one of start, prompt, stop, raise
+# a lock held two seconds is stale and is taken over. OP is one of start, prompt, stop, raise
 # and clear (the last two for $actor).
 update() {
-  local op=$1 old='{}' tries=0
+  local op=$1 old='{}' tries=0 pid now
+  pid=$(claude_pid) now=$(date +%s)
   until mkdir "$state_file.lock" 2>/dev/null; do
-    ((++tries > 200)) && break
+    if ((++tries > 200)); then
+      rmdir "$state_file.lock" 2>/dev/null
+      mkdir "$state_file.lock" 2>/dev/null
+      break
+    fi
     sleep 0.01
   done
   [[ -f $state_file ]] && old=$(<"$state_file")
   jq -n --argjson old "$old" --argjson in "$input" \
-    --arg op "$op" --arg actor "$actor" --arg pid "$(claude_pid)" --arg pane "${TMUX_PANE:-}" \
+    --arg op "$op" --arg actor "$actor" --arg pid "$pid" --arg pane "${TMUX_PANE:-}" \
     --arg entry "${CLAUDE_CODE_ENTRYPOINT:-}" \
-    --argjson now "$(date +%s)" '
+    --argjson now "$now" '
     ($old.waits // []) as $waits | ($old.turn // false) as $turn
     | (if $op == "start" then {waits: [], turn: false}
-       elif $op == "prompt" then {waits: ($waits - ["main"]), turn: true}
-       elif $op == "stop" then {waits: ($waits - ["main"]), turn: false}
+       elif $op == "prompt" or $op == "stop" then {waits: ($waits - ["main"]), turn: ($op == "prompt")}
        elif $op == "raise" then {waits: ($waits + [$actor] | unique), turn: $turn}
        else {waits: ($waits - [$actor]), turn: $turn} end) as $new
     | (if ($new.waits | length) > 0 then "waiting" elif $new.turn then "working" else "idle" end) as $state
