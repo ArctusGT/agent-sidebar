@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A session idle for more than an hour, with nothing running, shows its clawd asleep, so the sessions in recent use stand out from the ones left for days
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
