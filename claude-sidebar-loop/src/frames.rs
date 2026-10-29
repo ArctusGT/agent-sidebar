@@ -883,8 +883,8 @@ fn slumped(belly: bool, z: Option<(usize, usize)>) -> Pose {
 
 /// sleep, 6 s at 8 frames a second: 12 poses of `POSE_FRAMES` frames. Slumped
 /// a second; a `z` rises up and off to the right, and as it does he breathes
-/// in; the `z` gone, he breathes out and rests slumped, 2.5 s, before the
-/// next breath
+/// in; once it has gone he breathes out, and he stays slumped, 2.5 s in all,
+/// before the next breath
 fn sleeping() -> Vec<Pose> {
     let slump = slumped(false, None);
     [

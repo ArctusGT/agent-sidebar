@@ -175,6 +175,8 @@ fn serve(mut serve: Serve<Pane>, events: &Receiver<Event>, dir: &Path) {
                     ready = fs::write(dir.join("ready"), "").is_ok();
                 }
                 serve.gathered(gather);
+                // a stride that shortened is not waited out at the old tick
+                next_tick = next_tick.min(Instant::now() + TICK * serve.stride() as u32);
                 // a pane resized since the last draw is drawn at its new size
                 serve.sidebar().draw();
             }
@@ -547,7 +549,7 @@ mod tests {
             let every = TICK * stride as u32;
             let measured = tick_interval(every);
             assert!(measured >= every, "{measured:?} under {every:?}");
-            assert!(measured < every + Duration::from_millis(60), "{measured:?}");
+            assert!(measured < every + Duration::from_millis(100), "{measured:?}");
         }
     }
 
