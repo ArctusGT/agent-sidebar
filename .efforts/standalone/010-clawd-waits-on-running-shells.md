@@ -30,7 +30,7 @@ stands still like a session with nothing running.
 - The new poses, drawn as the existing ones are, 16 by 12 in `pose()` rows
 
 **Acceptance criteria:**
-- [ ] An idle session with `shells` > 0 and no subagents running cycles the
+- [x] An idle session with `shells` > 0 and no subagents running cycles the
       new poses, at a phase from its id
 - [ ] An idle session with both shells and subagents running squats
 - [ ] Working, waiting and idle with nothing running animate as before

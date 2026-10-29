@@ -25,7 +25,7 @@ use crate::pins::Pins;
 use crate::session::{Number, Session, State};
 
 /// the frames a gather renders: every animation (running, squatting,
-/// waiting) loops within them, as each one's length divides it
+/// waiting, checking a watch) loops within them, as each one's length divides it
 pub const FRAME_COUNT: usize = 48;
 
 /// what the frames are rendered for, besides the sessions
@@ -801,6 +801,36 @@ fn waiting() -> Vec<Pose> {
     .collect()
 }
 
+/// a session's turn over with shells still running, 6 s at 8 frames a
+/// second: standing, his left arm up beside his eyes checking a watch, standing,
+/// two glances right at what runs, then standing. The steps add up to 48
+fn checking_shells() -> Vec<Pose> {
+    let held = |frames| Wait { frames, ..STILL };
+    let watch = Wait {
+        frames: 12,
+        eyes: Side::Left,
+        arm: 2,
+        ..STILL
+    };
+    let glance = |frames| Wait {
+        frames,
+        eyes: Side::Right,
+        ..STILL
+    };
+    [
+        held(12),
+        watch,
+        held(4),
+        glance(4),
+        held(3),
+        glance(4),
+        held(9),
+    ]
+    .iter()
+    .flat_map(|step| std::iter::repeat_n(step.pose(), step.frames))
+    .collect()
+}
+
 /// a squat: down and back
 fn squat_down() -> [Pose; 4] {
     [pose(CROUCH), pose(SQUAT), pose(SQUAT), pose(CROUCH)]
@@ -814,6 +844,7 @@ struct Clawd {
     squatting: Vec<usize>,
     waiting: Vec<usize>,
     waiting_on_subagents: Vec<usize>,
+    running_shells: Vec<usize>,
     standing: Vec<usize>,
 }
 
@@ -849,6 +880,7 @@ impl Clawd {
         }
         let waiting = pose_ids(waiting_poses);
         let waiting_on_subagents = pose_ids(on_subagents_poses);
+        let running_shells = pose_ids(checking_shells());
         let standing = pose_ids(vec![pose(STAND)]);
         Clawd {
             poses,
@@ -856,22 +888,24 @@ impl Clawd {
             squatting,
             waiting,
             waiting_on_subagents,
+            running_shells,
             standing,
         }
     }
 
     /// the poses `session` cycles through, as ids into `poses`, a pose a
     /// frame, and its phase into them. Working, he runs, every runner in
-    /// step; idle with subagents running, he squats;
-    /// waiting, he looks about, stamps and waves, and squats too while
-    /// subagents run; each squat and wait at its own phase from the session
-    /// id; otherwise he stands
+    /// step; idle with subagents running, he squats, and with only shells
+    /// running, he checks his watch; waiting, he looks about, stamps and
+    /// waves, and squats too while subagents run; each squat, check and wait
+    /// at its own phase from the session id; otherwise he stands
     fn animation(&self, session: &Session) -> (&[usize], usize) {
         let subagents_running = session.subagents_running();
         let phase = || djb2(&session.id) as usize;
         match session.state {
             State::Working => (&self.running, 0),
             State::Idle if subagents_running => (&self.squatting, phase()),
+            State::Idle if session.shells > 0 => (&self.running_shells, phase()),
             State::Waiting if subagents_running => (&self.waiting_on_subagents, phase()),
             State::Waiting => (&self.waiting, phase()),
             State::Idle => (&self.standing, 0),
@@ -1140,11 +1174,48 @@ mod tests {
             &clawd.squatting,
             &clawd.waiting,
             &clawd.waiting_on_subagents,
+            &clawd.running_shells,
             &clawd.standing,
         ] {
             assert_eq!(FRAME_COUNT % animation.len(), 0);
         }
         assert_eq!(clawd.waiting.len(), 48);
+    }
+
+    /// the animation `Clawd::animation` picks for a session in `state`, with
+    /// `subagents` and `shells` running, and its phase
+    fn animation_of(state: &str, subagents: u64, shells: u64) -> (Vec<usize>, usize) {
+        let text = format!(
+            "{{\"session_id\":\"s1\",\"tmux_pane\":\"%1\",\"state\":\"{state}\",\
+             \"since\":1,\"subagents\":{subagents},\"shells\":{shells}}}"
+        );
+        let session = Session::parse(&crate::json::parse_stream(&text).unwrap()[0]).unwrap();
+        let clawd = Clawd::new();
+        let (animation, phase) = clawd.animation(&session);
+        (animation.to_vec(), phase)
+    }
+
+    #[test]
+    fn an_idle_session_with_shells_checks_its_watch_at_a_phase_from_its_id() {
+        let clawd = Clawd::new();
+        let (animation, phase) = animation_of("idle", 0, 2);
+        assert_eq!(animation, clawd.running_shells);
+        assert_eq!(phase, djb2("s1") as usize);
+        // the watch check is a pose no other animation takes
+        let watch = Wait {
+            eyes: Side::Left,
+            arm: 2,
+            ..STILL
+        }
+        .pose();
+        let glance = Wait {
+            eyes: Side::Right,
+            ..STILL
+        }
+        .pose();
+        let shown: Vec<&Pose> = animation.iter().map(|&id| &clawd.poses[id]).collect();
+        assert!(shown.contains(&&watch) && shown.contains(&&glance));
+        assert_eq!(animation.len(), 48);
     }
 
     #[test]
