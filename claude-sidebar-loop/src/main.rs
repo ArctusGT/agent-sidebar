@@ -52,7 +52,7 @@ by it, from ${XDG_STATE_HOME:-~/.local/state}/claude-sidebar/pins, which
 `claude-sidebar pin-shown` writes.";
 
 /// 8 frames a second; with only sleepers moving, a tick steps `POSE_FRAMES`
-/// frames and comes that many ticks apart, 2 a second
+/// frames and comes that many frame times apart, 2 a second
 const TICK: Duration = Duration::from_millis(125);
 
 /// how long `gathering` waits for a kick after a gather before the next
@@ -189,7 +189,7 @@ fn serve(mut serve: Serve<Pane>, events: &Receiver<Event>, dir: &Path) {
 }
 
 /// the time between ticks: a frame's time for each frame a tick steps
-fn tick_every(serve: &Serve<Pane>) -> Duration {
+fn tick_every<S: Sidebar>(serve: &Serve<S>) -> Duration {
     TICK * serve.stride() as u32
 }
 
@@ -537,24 +537,19 @@ mod tests {
         assert!(kicks.try_recv().is_err());
     }
 
-    /// the time between two ticks `next_event` makes `interval` apart, with
-    /// no other event coming
-    fn tick_interval(interval: Duration) -> Duration {
-        let (_send, events) = mpsc::channel();
-        let mut next_tick = Instant::now();
-        assert!(matches!(next_event(true, interval, &mut next_tick, &events), Some(Event::Tick)));
-        let first = Instant::now();
-        assert!(matches!(next_event(true, interval, &mut next_tick, &events), Some(Event::Tick)));
-        first.elapsed()
-    }
-
     #[test]
-    fn a_tick_comes_every_stride_frames_of_125_ms() {
+    fn a_tick_schedules_the_next_one_interval_on() {
         for stride in [1, frames::POSE_FRAMES] {
             let interval = TICK * stride as u32;
-            let measured = tick_interval(interval);
-            assert!(measured >= interval, "{measured:?} under {interval:?}");
-            assert!(measured < interval + Duration::from_millis(100), "{measured:?}");
+            let (_send, events) = mpsc::channel();
+            let start = Instant::now();
+            let mut next_tick = start;
+            // the first tick is due at once, the second waits out the interval
+            for ticks in 1..=2 {
+                let event = next_event(true, interval, &mut next_tick, &events);
+                assert!(matches!(event, Some(Event::Tick)));
+                assert_eq!(next_tick, start + interval * ticks);
+            }
         }
     }
 

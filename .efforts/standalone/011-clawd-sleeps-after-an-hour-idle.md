@@ -17,9 +17,23 @@ age beside it tells them apart.
   slumped as he squats, with no floating ribbon and his eyes shut to a
   pixel each; a `z` three pixels square, in his body's colour, rises up and
   off to the right above his head, and as it rises he breathes in, his belly
-  filling the ground between his outer feet, then out once it has gone; 3
-  more half-second poses of him slumped, at rest, come before the next
-  breath
+  filling the ground between his outer feet, then out once it has gone. In
+  order, the 12 poses are:
+  1. slumped
+  2. slumped
+  3. slumped, the `z` at its first place
+  4. breathing in, the `z` at its first place
+  5. breathing in, the `z` higher and to the right
+  6. breathing in, the `z` at its last place, highest and furthest right
+  7. breathing in, the `z` gone
+  8. slumped, breathing out
+  9. slumped, breathing out
+  10. slumped, at rest
+  11. slumped, at rest
+  12. slumped, at rest
+
+  Poses 8 and 9 are the breath out, and the 3 added rest poses are 10 to 12,
+  so he is slumped from 8 to 12 for 2.5 s before the next breath.
 - Under an hour, or with anything running, it animates as it does without
   this slice
 - It wakes, back to its usual animation, as soon as its state changes or

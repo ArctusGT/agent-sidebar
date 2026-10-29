@@ -36,7 +36,11 @@ pub struct Gather {
 
 /// `POSE_FRAMES` if every frame that differs from the one before starts a
 /// pose, else 1; `repeats` says which frames repeat the one before. Frames
-/// that all repeat, nothing moving, count as starting poses
+/// that all repeat, nothing moving, count as starting poses.
+///
+/// A stride of `POSE_FRAMES` is safe only because no animation but sleeping
+/// changes only on multiples of it. A future animation that holds its poses
+/// that long would tick at 2 a second too
 fn stride_of(repeats: &[bool]) -> usize {
     let only_pose_starts_change = repeats.len() % POSE_FRAMES == 0
         && repeats

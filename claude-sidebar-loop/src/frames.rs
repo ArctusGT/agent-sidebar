@@ -883,10 +883,11 @@ fn slumped(breathing_in: bool, z: Option<(usize, usize)>) -> Pose {
     pose(rows.each_ref().map(String::as_str))
 }
 
-/// sleep, 6 s at 8 frames a second: 12 poses of `POSE_FRAMES` frames. Slumped
-/// a second; a `z` rises up and off to the right, and as it does he breathes
-/// in; once it has gone he breathes out, and he stays slumped, 2.5 s in all,
-/// before the next breath
+/// sleep, 6 s at 8 frames a second: 12 poses of `POSE_FRAMES` frames, as the
+/// slice lists them. Two slumped, then a `z` rises up and off to the right:
+/// alone in its first place, then three poses of breathing in as it goes; the
+/// `z` gone, one more breathing in; then he breathes out for two slumped
+/// poses and rests slumped for three more before the next breath
 fn sleeping() -> Vec<Pose> {
     let slump = slumped(false, None);
     [
@@ -898,8 +899,8 @@ fn sleeping() -> Vec<Pose> {
         slumped(true, Some((13, 0))),      // 2.5
         slumped(true, None),               // 3.0, the `z` gone
         slump,                             // 3.5, breathing out
-        slump,                             // 4.0, at rest from here
-        slump,                             // 4.5
+        slump,                             // 4.0, breathing out
+        slump,                             // 4.5, at rest from here
         slump,                             // 5.0
         slump,                             // 5.5
     ]
