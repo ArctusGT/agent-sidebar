@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A query starting with `:` in the `M-Space` picker is a command; `:connect` lists the `Host` entries of `~/.ssh/config` the sidebar does not list, and picking one adds it to the sidebar's hosts file so the sidebar gathers from it
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:**
 
 **Current behavior:**
@@ -41,7 +41,7 @@ adds a host.
 - [x] `:nope` reports an unknown command and changes nothing; Esc adds
       nothing
 - [x] `/tmp/x` typed with no match still starts a session in `/tmp/x`
-- [ ] **Maintainer:** On the Mac, `:connect` adds a host from the Mac's
+- [x] **Maintainer:** On the Mac, `:connect` adds a host from the Mac's
       ssh config and the sidebar lists it
 
 **Out of scope:**

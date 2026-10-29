@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** `:connect` in the `M-Space` picker lists the ssh aliases as soon as it is typed, filtered by what follows it, and Tab completes command names and aliases
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:**
 
 **Current behavior:**
@@ -51,7 +51,7 @@ own meaning in the picker.
       nothing
 - [ ] Esc on the aliases adds nothing, and `:nope` still reports an
       unknown command
-- [ ] **Maintainer:** On the Mac, `:connect iot` then Tab then Enter adds
+- [x] **Maintainer:** On the Mac, `:connect iot` then Tab then Enter adds
       `iot-1`
 
 **Out of scope:**
