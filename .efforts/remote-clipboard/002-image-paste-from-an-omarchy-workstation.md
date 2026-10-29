@@ -23,7 +23,7 @@ Omarchy's `Print` screenshot puts the image on the clipboard with `wl-copy
 
 **Key interfaces:**
 - The listener's request and answer, as 001 settled them
-- `wl-paste --list-types` and `wl-paste --type image/png`
+- `wl-paste --type image/png`, whose failure is answered 404
 - `WAYLAND_DISPLAY` and `XDG_RUNTIME_DIR` as a tmux server's panes see
   them
 
@@ -33,7 +33,8 @@ Omarchy's `Print` screenshot puts the image on the clipboard with `wl-copy
 - [ ] The same from an `ssh-tmux` window inside the frame
 - [ ] With text on the clipboard, Ctrl+V there still reports no image, and
       the terminal's paste still pastes the text
-- [ ] With `WAYLAND_DISPLAY` unset in the listener's environment, Ctrl+V
+- [ ] With no Wayland display to be found (none in the listener's
+      environment and none on an attached client of its tmux server), Ctrl+V
       reports no image and `ssh-tmux` stays connected
 
 **Out of scope:**
