@@ -39,7 +39,7 @@ age beside it tells them apart.
       sleeping poses
 - [x] At just under an hour, or with subagents or shells running, it does not
 - [x] A sleeping session wakes on a state change within one gather
-- [ ] With only sleeping and standing sessions listed, the loop renders 2
+- [x] With only sleeping and standing sessions listed, the loop renders 2
       frames a second, and 8 once a session works, waits or squats
 - [ ] **Maintainer:** On the Mac, the day-old sessions read as asleep at a
       glance

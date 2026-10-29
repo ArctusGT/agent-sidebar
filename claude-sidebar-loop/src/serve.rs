@@ -5,8 +5,10 @@
 //! do; with one, at a tick, unless the frame repeats the one before it and
 //! the pane already has this gather's rows. Its cursor moves only when the
 //! right pane's session did, or that session's place in the list, so it is
-//! not taken from an entry being browsed to.
+//! not taken from an entry being browsed to. While the frames change only
+//! every `POSE_FRAMES`, as sleepers' do, a tick steps that many.
 
+use crate::frames::POSE_FRAMES;
 use crate::item::{Frame, Item};
 
 /// The sidebar's cache, as `Serve` reads it, and its pane.
@@ -32,6 +34,17 @@ pub struct Gather {
     pub frames: Vec<Frame>,
 }
 
+/// the frames a tick steps over frames of which `repeats` says which repeat
+/// the one before: `POSE_FRAMES` if only multiples of it change, else 1
+fn stride_of(repeats: &[bool]) -> usize {
+    let on_pose_boundaries = repeats.len() % POSE_FRAMES == 0
+        && repeats
+            .iter()
+            .enumerate()
+            .all(|(k, &repeat)| repeat || k % POSE_FRAMES == 0);
+    if on_pose_boundaries { POSE_FRAMES } else { 1 }
+}
+
 /// the session on show in the frame's right pane: its item's position in
 /// the list, from 1, and its session id
 #[derive(PartialEq)]
@@ -48,6 +61,8 @@ pub struct Serve<S> {
     /// for each frame, whether it is the same as the frame before it
     /// (frame 0 as the last)
     repeats: Vec<bool>,
+    /// the frames a tick steps, from the latest gather
+    stride: usize,
     /// whether the pane has rows of the latest gather
     pane_has_rows: bool,
     /// whether the cursor still has to follow the latest gather
@@ -69,6 +84,7 @@ impl<S: Sidebar> Serve<S> {
             frame: 0,
             frames: Vec::new(),
             repeats: Vec::new(),
+            stride: 1,
             pane_has_rows: false,
             follow_pending: false,
             since: String::new(),
@@ -82,6 +98,13 @@ impl<S: Sidebar> Serve<S> {
         self.repeats.contains(&false)
     }
 
+    /// the frames a tick steps: `POSE_FRAMES` while every frame between
+    /// multiples of it repeats the one before, which only sleeping Clawds
+    /// do, else 1. The loop ticks that many frame times apart
+    pub fn stride(&self) -> usize {
+        self.stride
+    }
+
     /// shows what `gather` rendered
     pub fn gathered(&mut self, gather: Gather) {
         let count = gather.frames.len();
@@ -89,6 +112,11 @@ impl<S: Sidebar> Serve<S> {
             .map(|k| gather.frames[k].items == gather.frames[(k + count - 1) % count].items)
             .collect();
         self.frames = gather.frames;
+        self.stride = stride_of(&self.repeats);
+        // on a multiple of the stride, so the steps land on the frames a pose
+        // starts at; the frame between repeats the pose before it, so nothing
+        // on show changes
+        self.frame -= self.frame % self.stride;
         self.since = gather.since;
         self.follow_pending = !gather.moved;
         // with one moving, the next tick shows the new rows, so the frames
@@ -106,7 +134,7 @@ impl<S: Sidebar> Serve<S> {
 
     /// shows the next frame, if it changes what the pane shows
     pub fn tick(&mut self) {
-        self.frame = (self.frame + 1) % self.repeats.len();
+        self.frame = (self.frame + self.stride) % self.repeats.len();
         let reload = !self.pane_has_rows || !self.repeats[self.frame];
         self.pane_has_rows = true;
         let target = self.follow_target();
@@ -306,6 +334,90 @@ mod tests {
                 "show frame 1"
             ]
         );
+    }
+
+    #[test]
+    fn frames_changing_only_every_pose_are_stepped_a_pose_at_a_tick() {
+        let mut serve = sidebar();
+        // 8 frames in 2 poses of 4: the sleepers' shape
+        let poses = || {
+            (0..8)
+                .map(|k| rows(&format!("pose {}", k / POSE_FRAMES)))
+                .collect::<Vec<_>>()
+        };
+        serve.gathered(gather("j1", poses()));
+        assert_eq!(serve.stride(), POSE_FRAMES);
+        assert!(serve.animating());
+        serve.tick();
+        serve.tick();
+        serve.tick();
+        assert_eq!(
+            sent(&mut serve),
+            ["show pose 1", "pos 2", "show pose 0", "show pose 1"]
+        );
+        // one frame changing off a pose boundary is a clawd that is not asleep
+        let mut moving = poses();
+        moving[5] = rows("other");
+        serve.gathered(gather("j1", moving));
+        assert_eq!(serve.stride(), 1);
+    }
+
+    /// the stride, and whether anything moves, of a serve fed the real frames
+    /// of one session in each of `states`, since the epoch, so idle over an hour
+    fn stride_of_sessions(states: &[&str]) -> (usize, bool) {
+        use crate::frames::{FRAME_COUNT, View, render};
+        let sessions = states
+            .iter()
+            .enumerate()
+            .map(|(n, state)| {
+                let text = format!(
+                    "{{\"session_id\":\"s{n}\",\"tmux_pane\":\"%{n}\",\"state\":\"{state}\",\
+                     \"since\":1,\"subagents\":0}}"
+                );
+                crate::session::Session::parse(&crate::json::parse_stream(&text).unwrap()[0])
+                    .unwrap()
+            })
+            .collect();
+        let host = crate::gather::Host {
+            label: "local".into(),
+            ssh_host: String::new(),
+            relay: String::new(),
+            down: false,
+            on_show: None,
+            sessions,
+        };
+        let view = View {
+            width: 20,
+            warn: 50.0,
+            now: 1_760_000_000,
+            pins: crate::pins::Pins::parse(""),
+        };
+        let frames = render(&[host], &view, FRAME_COUNT);
+        let mut serve = sidebar();
+        serve.gathered(gather("j1", frames.into_iter().map(String::into_bytes).collect()));
+        (serve.stride(), serve.animating())
+    }
+
+    #[test]
+    fn only_sleepers_moving_ticks_a_pose_and_any_other_clawd_ticks_a_frame() {
+        assert_eq!(stride_of_sessions(&["idle", "idle"]), (POSE_FRAMES, true));
+        assert_eq!(stride_of_sessions(&["idle", "working"]), (1, true));
+        assert_eq!(stride_of_sessions(&["idle", "waiting"]), (1, true));
+    }
+
+    #[test]
+    fn a_gather_lands_the_frame_on_a_pose_boundary() {
+        let mut serve = sidebar();
+        serve.gathered(gather("j1", frames(8, true)));
+        for _ in 0..6 {
+            serve.tick();
+        }
+        assert_eq!(serve.frame, 6);
+        let poses: Vec<Vec<u8>> = (0..8)
+            .map(|k| rows(&format!("pose {}", k / POSE_FRAMES)))
+            .collect();
+        serve.gathered(gather("j1", poses));
+        assert_eq!(serve.frame, 4);
     }
 
     #[test]
