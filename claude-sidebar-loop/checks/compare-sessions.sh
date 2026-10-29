@@ -19,9 +19,10 @@
 # recorded in %fx7 that %fx6, listed before it, is tagged with, which keeps
 # its recorded %fx7. Its panes are in an active window or not (`active`).
 # Every state file is one claude-session-state wrote, with a main-agent and a
-# subagent wait standing. Runs every case twice: with the records, and with no records (pids from the
-# state files: live, dead, none). The panes are a file read through a
-# stub tmux first on PATH, so they cannot change between runs. Works in a
+# subagent wait standing. Runs every case twice: with the records, and with no
+# records (pids from the state files: live, dead, none). The panes are a file
+# read through a stub tmux first on PATH, so they cannot change between runs.
+# Works in a
 # temporary directory, which it removes; changes nothing else, and kills only
 # the `sleep` it starts for a live pid and the process group it starts for
 # the one with shells.
@@ -60,12 +61,12 @@ fixture_state() { # $1 dir, $2 sid, $3 pid ("" for none), $4 pane ("" for none),
   # the state file is the one claude-session-state writes (a main-agent and a
   # subagent wait standing, so `waits` and `turn` are in it), with the fields
   # that name this host's processes set to the fixture's
-  local hook=$repo/bin/claude-session-state in
-  in=$(jq -nc --arg s "$2" '{session_id: $s, cwd: "/x"}')
-  XDG_STATE_HOME=$(dirname "$1") "$hook" start <<<"$in"
-  XDG_STATE_HOME=$(dirname "$1") "$hook" prompt <<<"$in"
-  XDG_STATE_HOME=$(dirname "$1") "$hook" wait <<<"$in"
-  XDG_STATE_HOME=$(dirname "$1") "$hook" wait <<<"$(jq -c '. + {agent_id: "a1"}' <<<"$in")"
+  local hook=$repo/bin/claude-session-state hook_input
+  hook_input=$(jq -nc --arg s "$2" '{session_id: $s, cwd: "/x"}')
+  XDG_STATE_HOME=$(dirname "$1") "$hook" start <<<"$hook_input"
+  XDG_STATE_HOME=$(dirname "$1") "$hook" prompt <<<"$hook_input"
+  XDG_STATE_HOME=$(dirname "$1") "$hook" wait <<<"$hook_input"
+  XDG_STATE_HOME=$(dirname "$1") "$hook" wait <<<"$(jq -c '. + {agent_id: "a1"}' <<<"$hook_input")"
   jq -c --arg p "$3" --arg pane "$4" --arg e "${6:-cli}" \
     '. + {pid: (if $p == "" then null else ($p | tonumber) end),
       tmux_pane: (if $pane == "" then null else $pane end), entrypoint: $e, since: 1}' \

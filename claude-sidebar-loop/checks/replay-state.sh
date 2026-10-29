@@ -22,8 +22,8 @@ file=${1:-$here/replay-state.txt}
 work=$(mktemp -d "${TMPDIR:-/tmp}/x.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 export XDG_STATE_HOME=$work/state
-status=0
-while read -r event actor want; do
+exit_status=0
+while read -r event actor expected; do
   [[ -z $event || $event == '#'* ]] && continue
   actor=${actor:-main}
   if [[ $event == session ]]; then
@@ -35,12 +35,12 @@ while read -r event actor want; do
   jq -nc --arg s "$sid" --arg a "$actor" \
     '{session_id: $s, cwd: "/x"} + (if $a == "main" then {} else {agent_id: $a} end)' |
     "$hook" "$event"
-  got=$(jq -r .state "$XDG_STATE_HOME/claude-sessions/$sid.json" 2>/dev/null)
-  if [[ -z $want || $want == "$got" ]]; then
-    printf '  %-10s %-6s %s\n' "$event" "$actor" "$got"
+  actual=$(jq -r .state "$XDG_STATE_HOME/claude-sessions/$sid.json" 2>/dev/null)
+  if [[ -z $expected || $expected == "$actual" ]]; then
+    printf '  %-10s %-6s %s\n' "$event" "$actor" "$actual"
   else
-    printf '  %-10s %-6s %s  FAIL, wanted %s\n' "$event" "$actor" "$got" "$want"
-    status=1
+    printf '  %-10s %-6s %s  FAIL, wanted %s\n' "$event" "$actor" "$actual" "$expected"
+    exit_status=1
   fi
 done <"$file"
-exit $status
+exit $exit_status

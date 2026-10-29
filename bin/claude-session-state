@@ -48,8 +48,9 @@ actor=$(jq -r '.agent_id // "main"' <<<"$input")
 # through a temp file, so a reader never sees half of one. Keeps `since`
 # unless the derived state changes. Hooks of parallel actors race on the
 # read and the write, so a mkdir lock (flock is not on a Mac) serialises them;
-# a lock held two seconds is stale and is taken over. OP is one of start, prompt, stop, raise
-# and clear (the last two for $actor).
+# a lock held two seconds is stale and is taken over. OP is start, prompt or
+# stop, which move the main turn, or raise and clear, which add or remove
+# $actor from the waits.
 update() {
   local op=$1 old='{}' tries=0 pid now
   pid=$(claude_pid) now=$(date +%s)
