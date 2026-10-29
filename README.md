@@ -97,12 +97,8 @@ configuration (dotfiles, for the Maintainer's hosts).
 
 - hooks running `claude-sidebar kick` on `client-session-changed` and
   `session-window-changed`, so a running sidebar rebuilds at once
-- `#{E:@claude_wait_marker}` in its status line, with `@claude_wait_marker`
-  drawing `● session:window` for each window carrying `@claude_wait`, and a
-  `MouseDown1Status` binding that jumps to the one clicked
 - `@claude_wait` unset on `after-select-window` and
-  `client-session-changed`, and set by `alert-bell` on an unwatched window
-  carrying `@ssh_tmux`, where a remote Claude rang
+  `client-session-changed`
 - `Cmd+Left`, `Cmd+Up` and `Cmd+Down` (sent as `C-M-arrow`) at a window's edge
   running `claude-sidebar edge SIDE #{client_tty} #{pane_id} #{@ssh_tmux}`
 - `M-MouseDrag1Pane` keeping the drag's start pane in its window's
@@ -170,11 +166,11 @@ The sidebar lists every Claude session on the workstation and on each host
 its hosts file lists, under one heading per host. Each entry
 shows Clawd, Claude Code's mascot, beside its number, repo, name, then state,
 time in that state, a magenta `●` where its window carries `@claude_wait` (a
-turn ended or a question came while nobody looked, which the status bar
-draws as a yellow dot), running subagents (`+N`) and, once its turn is over,
-the Bash tool commands still running under it (`$N`, a dev server or test run
-it started in the background). Clawd is orange and runs while the
-session works, yellow while it waits on you, looking about, stamping and
+turn ended or a question came while nobody looked; the sidebar is what
+shows it), running subagents (`+N`) and, once its turn is over, the Bash
+tool commands still running under it (`$N`, a dev server or test run it
+started in the background). Clawd is orange and runs while the session
+works, yellow while it waits on you, looking about, stamping and
 waving every few seconds, and squatting too while its subagents work, and grey
 while it is idle, squatting over and over while its subagents still work, or
 checking his watch over and over while only shells (`$N`) still run in the
@@ -201,7 +197,7 @@ These are the default keys, and the file below rebinds the ones it names.
 | `M-1` … `M-9`, `M-0` | the same for the entry numbered 1 to 9, and 0, the tenth; for a number held by a repo with no session, start one there, unless its host is no longer listed (see below) |
 | `M-Shift-1` … `M-Shift-9`, `M-Shift-0` | give that number to the repo of the session on show, so `M-N` comes back to it, taking it from any repo that held it; for the number that repo holds already, take it away |
 | `M-s` | move into the sidebar, and back out |
-| `M-w` | close the pane with focus: a float of the frame, or in the right pane the usual tmux's active pane, on its host where the window is an `ssh-tmux` relay (nothing, where the host has no `@relay_client`, which `ssh-tmux` sets there); in the sidebar nothing |
+| `M-w` | close the pane with focus: a float of the frame, or in the right pane the usual tmux's active pane, on its host where the window is an `ssh-tmux` relay (nothing, where the host has no relay client recorded); in the sidebar nothing |
 | `Cmd+Left` in a window's leftmost pane | move into the sidebar |
 | `Cmd+Up`, `Cmd+Down` in the sidebar | move its cursor |
 | `Cmd+Right` in the sidebar | as `Enter` |

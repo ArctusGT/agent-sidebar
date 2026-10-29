@@ -2,13 +2,11 @@
 # ssh-tmux HOST: attach to tmux on HOST and reconnect when the connection
 # drops (sleep, wifi change, idle timeout).
 # Attaches to the host's most recently used session, or creates `main` if the
-# host has none, and records that client on HOST as @relay_client, the one
-# `claude-tmux-status` there rings. Detaching or exiting the remote tmux ends
-# the loop.
+# host has none, and records that client on HOST as @relay_client. Detaching
+# or exiting the remote tmux ends the loop.
 # Inside tmux ($TMUX_PANE), tags the local window @ssh_tmux, which routes
-# ctrl+left/right to the remote and marks the window on a remote bell, and
-# hides the local session's bar while it runs, so the remote's bar is the one
-# on screen; both are undone on exit.
+# ctrl+left/right to the remote, until it exits. The local session's bar is
+# left as it is.
 # Runs `ssh-tmux-clipboard` for as long as it runs and forwards its socket to
 # the host's ~/.cache/ssh-tmux/clipboard.sock on each connection, which the
 # host's `xclip` stand-in reads, so that Ctrl+V in Claude Code there pastes an
@@ -42,25 +40,14 @@ clip_pid=$!
 cleanup() {
   kill "$clip_pid" 2>/dev/null
   rm -rf "$clip_dir"
-  if [[ -n $TMUX_PANE ]]; then untag; fi
+  [[ -z $TMUX_PANE ]] || tmux set -wu -t "$TMUX_PANE" @ssh_tmux 2>/dev/null
 }
 # the EXIT trap does the undoing; signals only need to exit to reach it
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
-# tag the local window so a bell from the remote marks it (see alert-bell hook)
-# and window keys pass through to it, and hide the local session's bar so the
-# remote's, with the remote's windows, is the only one on screen
-if [[ -n $TMUX_PANE ]]; then
-  session=$(tmux display -p -t "$TMUX_PANE" '#{session_id}')
-  tmux set -w -t "$TMUX_PANE" @ssh_tmux "$host" \; set -t "$session" status off
-  # on ctrl-c or a kill as well as a normal exit. The bar is restored by
-  # session id, because after a closed window the pane is already gone
-  untag() {
-    tmux set -wu -t "$TMUX_PANE" @ssh_tmux 2>/dev/null
-    tmux set -u -t "$session" status 2>/dev/null
-  }
-fi
+# tag the local window so window keys pass through to it until cleanup untags it
+[[ -z $TMUX_PANE ]] || tmux set -w -t "$TMUX_PANE" @ssh_tmux "$host"
 
 while :; do
   forward=()
