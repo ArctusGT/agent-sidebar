@@ -47,8 +47,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
-# tag the local window so window keys pass through to it; cleanup untags it,
-# on ctrl-c or a kill as well as a normal exit
+# tag the local window so window keys pass through to it until cleanup untags it
 [[ -z $TMUX_PANE ]] || tmux set -w -t "$TMUX_PANE" @ssh_tmux "$host"
 
 while :; do

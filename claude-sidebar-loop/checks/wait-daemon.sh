@@ -6,8 +6,8 @@
 # and rings no bell on the pane or a client.
 #   wait-daemon.sh     (runs the repo's bin/claude-tmux-status and claude-sessions)
 # A throwaway tmux server, -L chkwaitd, stands for the usual tmux. A client on
-# a pty, run under script(1), is a client that would hear a bell; a
-# control-mode client attached to one session is someone looking at it. Changes nothing
+# a pty, run under script(1), is one that would hear a bell; a control-mode
+# client attached to one session is someone looking at it. Changes nothing
 # outside its temporary directory; kills only its own server.
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 source "$(dirname "$0")/lib.sh"
@@ -44,7 +44,8 @@ count_bells() { tr -cd '\a' <"$1" 2>/dev/null | wc -c | tr -d ' '; }
 pane_bells() { count_bells "$run/unwatched.out"; }
 bells() { count_bells "$run/relay.out"; }
 
-# positive control: a bell written to the pane's tty and to the client's reaches both captures
+# positive control: a bell written to the pane's tty and to the client's tty
+# reaches both captures
 printf '\a' >"$(tmux_on chkwaitd display -p -t "$unwatched" '#{pane_tty}')"
 printf '\a' >"$(tmux_on chkwaitd list-clients -t relay -F '#{client_tty}')"
 sleep 0.5
