@@ -1,28 +1,15 @@
 #!/usr/bin/env bash
 # Claude Code hook: claude-tmux-status wait|clear, hook JSON on stdin.
-# `wait` (Notification, Stop) marks Claude's tmux window with @claude_wait and
-# rings its bell, plus the ssh-tmux relay client the server records as
-# @relay_client; `clear` (UserPromptSubmit) unmarks it. Marked windows show in
-# the status bar of every session that draws one (@claude_wait_marker in
-# tmux-sidebar/.tmux-sidebar.conf).
-# Reads $TMUX_PANE, which Claude inherits from its pane, and $SSH_CONNECTION.
-# A session with no $TMUX_PANE, run by a `claude daemon`, is marked in the pane
-# `claude-sessions` (beside this script) gives as its `tmux_pane`, if any, and
-# still rings the relay on `wait`, so the Mac marks its ssh window; its `tmux`
-# is whichever the hook's PATH finds, reaching the default server.
+# `wait` (Notification, Stop) marks Claude's tmux window with @claude_wait,
+# which the sidebar's `claude-sessions` reads as the entry's `●`; `clear`
+# (UserPromptSubmit) unmarks it. It rings no bell and draws nothing in tmux's
+# status bar.
+# Reads $TMUX_PANE, which Claude inherits from its pane. A session with no
+# $TMUX_PANE, run by a `claude daemon`, is marked in the pane `claude-sessions`
+# (beside this script) gives as its `tmux_pane`, if any, and nowhere else; its
+# `tmux` is whichever the hook's PATH finds, reaching the default server.
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 hook_json=$(cat)
-
-# tmux forwards a pane's bell only to clients on that pane's session, and the
-# Mac's ssh-tmux client may be on another one: ring it directly. ssh-tmux
-# records it as @relay_client; on a host with none, nothing rings. Matching
-# clients by a tmux* terminal type instead would also ring the Mac's own
-# tmux-frame client.
-ring_relays() {
-  local relay tty
-  relay=$(tmux show -gv @relay_client 2>/dev/null) || return 0
-  tty=$(tmux display -p -c "$relay" '#{client_tty}' 2>/dev/null) && printf '\a' >"$tty"
-}
 
 # the pane showing the session in hook JSON $1, by the rule claude-sessions
 # holds; empty for none
@@ -38,18 +25,13 @@ pane=$TMUX_PANE  # the pane whose window wait marks and clear unmarks
 if [[ -z $pane ]]; then
   [[ $1 == wait ]] || exit 0
   pane=$(pane_showing_session "$hook_json")
-  [[ -n $pane ]] || { ring_relays; exit 0; }
+  [[ -n $pane ]] || exit 0
 fi
 case $1 in
   wait)
-    # no need to flag the window you're already looking at. Over ssh an
-    # attached session doesn't mean you're looking, so still ring the bell:
-    # it passes through ssh and the local tmux marks the ssh window.
+    # no need to flag the window you're already looking at
     viewing=$(tmux display -p -t "$pane" '#{&&:#{window_active},#{session_attached}}')
-    [[ $viewing == 1 && -z $SSH_CONNECTION ]] && exit 0
     [[ $viewing == 1 ]] || tmux set -w -t "$pane" @claude_wait 1
-    tty=$(tmux display -p -t "$pane" '#{pane_tty}') && printf '\a' >"$tty"
-    ring_relays
     ;;
   clear) tmux set -wu -t "$pane" @claude_wait ;;
 esac

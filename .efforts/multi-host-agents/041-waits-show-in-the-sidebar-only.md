@@ -35,7 +35,7 @@
 - The README's "What a host's configuration wires in"
 
 **Acceptance criteria:**
-- [ ] A local Claude's turn ending in an unwatched window marks its entry
+- [x] A local Claude's turn ending in an unwatched window marks its entry
       in the sidebar, rings no bell and changes nothing in tmux's bar
 - [ ] The same for a remote-1 session, seen through its relay: its entry is
       marked, and the relay window's bar flags and the local bar are
