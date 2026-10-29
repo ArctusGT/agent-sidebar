@@ -13,9 +13,10 @@
 hook_json=$(cat)
 
 # whether a client other than the ssh-tmux relay's (@relay_client, on a host
-# with one) shows the window of pane $1: the relay may show another of the
-# workstation's windows, and says nothing about whether anyone looks here
-watched_by_a_local_client() { # $1 pane
+# with one) shows the window of pane $1: the relay's client can be on another
+# session, or be the only one showing this window, and says nothing about
+# whether anyone looks here
+watched_by_a_client_but_the_relay() { # $1 pane
   local window relay
   window=$(tmux display -p -t "$1" '#{window_id}') || return 1
   relay=$(tmux show -gqv @relay_client)
@@ -42,7 +43,7 @@ fi
 case $1 in
   wait)
     # no need to flag the window you're already looking at
-    watched_by_a_local_client "$pane" && exit 0
+    watched_by_a_client_but_the_relay "$pane" && exit 0
     tmux set -w -t "$pane" @claude_wait 1
     ;;
   clear) tmux set -wu -t "$pane" @claude_wait ;;

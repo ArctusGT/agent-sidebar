@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** agent-sidebar stops touching tmux's status bar. A turn ending or a question while nobody looks shows as the sidebar's `●` alone, with no bell, no bar marker and no bar hidden by a relay
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [multi-host-agents/042-daemon-jobs-get-the-unseen-mark]
 
 **Current behavior:**

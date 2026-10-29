@@ -35,11 +35,11 @@ tmux_on chkwaitd set -p -t "$unwatched" @claude_attach "$(sid 1)"
 tmux_on chkwaitd set -p -t "$watched" @claude_attach "$(sid 2)"
 tmux_on chkwaitd set -p -t "$relay_on" @claude_attach "$(sid 4)"
 
-# hook JSON on stdin, no TMUX_PANE, no SSH_CONNECTION
+# hook JSON on stdin, no TMUX_PANE
 hook() { # $1 session number, then any environment to set
   local n=$1; shift
   printf '{"session_id":"%s"}' "$(sid "$n")" |
-    in_scratch env -u TMUX -u TMUX_PANE -u SSH_CONNECTION "$@" "$repo/bin/claude-tmux-status" wait
+    in_scratch env -u TMUX -u TMUX_PANE "$@" "$repo/bin/claude-tmux-status" wait
 }
 waiting() { tmux_on chkwaitd display -p -t "$1" '#{@claude_wait}'; }
 count_bells() { tr -cd '\a' <"$1" 2>/dev/null | wc -c | tr -d ' '; }
