@@ -27,6 +27,9 @@
   binding or the `alert-bell` hook; what it still asks is what the
   sidebar reads (`@claude_wait` unset on `after-select-window` and
   `client-session-changed`)
+- `claude-tmux-status wait` leaves a window unmarked only where a client
+  other than the one `@relay_client` names shows it, whether Claude runs
+  in a pane or as a daemon job
 - The sidebar's `●` shows and clears for local and remote sessions as now
 
 **Key interfaces:**

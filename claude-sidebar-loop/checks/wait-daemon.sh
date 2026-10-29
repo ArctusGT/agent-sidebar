@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Check that `claude-tmux-status wait` run without $TMUX_PANE, as a `claude
 # daemon` runs a background job's hooks, marks @claude_wait on the window of
-# the pane showing the job, unless that window is looked at (a hook that came
-# over ssh marks it regardless). It sets nothing for a session no pane shows,
-# and rings no bell on the pane or a client.
+# the pane showing the job, unless a client other than the relay's
+# (@relay_client) shows that window; a window only the relay shows is marked.
+# It sets nothing for a session no pane shows, and rings no bell on the pane
+# or a client. A hook with $TMUX_PANE is judged the same way.
 #   wait-daemon.sh     (runs the repo's bin/claude-tmux-status and claude-sessions)
 # A throwaway tmux server, -L chkwaitd, stands for the usual tmux. A client on
 # a pty, run under script(1), is one that would hear a bell; a control-mode
@@ -29,9 +30,10 @@ tmux_on chkwaitd pipe-pane -t "$unwatched" -O 'cat >"'"$run"'/unwatched.out"'
 # state files with no tmux_pane, so only the @claude_attach tag on each pane
 # says which pane shows which session
 sid() { printf '%08d-0000-4000-8000-000000000000' "$1"; }
-for n in 1 2 3; do state "$(sid $n)" "" idle; done
+for n in 1 2 3 4; do state "$(sid $n)" "" idle; done
 tmux_on chkwaitd set -p -t "$unwatched" @claude_attach "$(sid 1)"
 tmux_on chkwaitd set -p -t "$watched" @claude_attach "$(sid 2)"
+tmux_on chkwaitd set -p -t "$relay_on" @claude_attach "$(sid 4)"
 
 # hook JSON on stdin, no TMUX_PANE, no SSH_CONNECTION
 hook() { # $1 session number, then any environment to set
@@ -49,7 +51,8 @@ bells() { count_bells "$run/relay.out"; }
 printf '\a' >"$(tmux_on chkwaitd display -p -t "$unwatched" '#{pane_tty}')"
 printf '\a' >"$(tmux_on chkwaitd list-clients -t relay -F '#{client_tty}')"
 sleep 0.5
-check "the captures hear a bell" test "$(pane_bells)" -ge 1 -a "$(bells)" -ge 1
+check "the pane's capture hears a bell" test "$(pane_bells)" -ge 1
+check "the relay's capture hears a bell" test "$(bells)" -ge 1
 pane_bells_before=$(pane_bells)
 hook 1
 sleep 0.5
@@ -63,7 +66,16 @@ hook 3
 sleep 0.5
 check "a session no pane shows marks nothing more" test "$(marks)" = "$marks_before"
 check "a session no pane shows rings no relay" test "$(bells)" -eq "$bells_before"
-# over ssh an attached, active window can still be one the workstation does not show
-hook 2 SSH_CONNECTION="1 2 3 4"
-check "a watched pane's window is marked when the hook came over ssh" test "$(waiting "$watched")" = 1
+# the relay's window alone is shown by the relay's client, which says nothing
+# about the workstation's looking at it
+hook 4
+check "a window only the relay shows is marked (daemon session)" test "$(waiting "$relay_on")" = 1
+tmux_on chkwaitd set -wu -t "$relay_on" @claude_wait
+hook 4 TMUX_PANE="$relay_on"
+check "a window only the relay shows is marked (pane session)" test "$(waiting "$relay_on")" = 1
+# with no relay recorded, its client is any other client
+tmux_on chkwaitd set -wu -t "$relay_on" @claude_wait
+tmux_on chkwaitd set -gu @relay_client
+hook 4
+check "with no @relay_client a client showing the window watches it" test -z "$(waiting "$relay_on")"
 exit $fail

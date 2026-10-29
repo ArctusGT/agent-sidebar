@@ -2,9 +2,8 @@
 # ssh-tmux HOST: attach to tmux on HOST and reconnect when the connection
 # drops (sleep, wifi change, idle timeout).
 # Attaches to the host's most recently used session, or creates `main` if the
-# host has none, and records that client on HOST as @relay_client, the one
-# which `claude-sidebar`'s M-w reads on that host. Detaching or exiting the
-# remote tmux ends the loop.
+# host has none, and records that client on HOST as @relay_client. Detaching
+# or exiting the remote tmux ends the loop.
 # Inside tmux ($TMUX_PANE), tags the local window @ssh_tmux, which routes
 # ctrl+left/right to the remote, until it exits. The local session's bar is
 # left as it is.
