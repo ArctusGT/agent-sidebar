@@ -2,8 +2,8 @@
 # Check that `claude-tmux-status wait` run without $TMUX_PANE, as a `claude
 # daemon` runs a background job's hooks, marks @claude_wait on the window of
 # the pane showing the job, unless that window is looked at (a hook that came
-# over ssh marks it regardless), and sets nothing
-# for a session no pane shows, and rings no bell on the pane or a client.
+# over ssh marks it regardless). It sets nothing for a session no pane shows,
+# and rings no bell on the pane or a client.
 #   wait-daemon.sh     (runs the repo's bin/claude-tmux-status and claude-sessions)
 # A throwaway tmux server, -L chkwaitd, stands for the usual tmux. A client on
 # a pty, run under script(1), is a client that would hear a bell; a
@@ -39,11 +39,18 @@ hook() { # $1 session number
     in_scratch env -u TMUX -u TMUX_PANE -u SSH_CONNECTION "$repo/bin/claude-tmux-status" wait
 }
 waiting() { tmux_on chkwaitd display -p -t "$1" '#{@claude_wait}'; }
+pane_bells() { tr -cd '\a' <"$run/unwatched.out" 2>/dev/null | wc -c | tr -d ' '; }
 bells() { tr -cd '\a' <"$run/relay.out" | wc -c | tr -d ' '; }
 
+# positive control: a bell written to the pane's tty and to the client's reaches both captures
+printf '\a' >"$(tmux_on chkwaitd display -p -t "$unwatched" '#{pane_tty}')"
+printf '\a' >"$(tmux_on chkwaitd list-clients -t relay -F '#{client_tty}')"
+sleep 0.5
+check "the captures hear a bell" test "$(pane_bells)" -ge 1 -a "$(bells)" -ge 1
+pane_bells_before=$(pane_bells)
 hook 1
 sleep 0.5
-check "an unwatched pane rings no bell" test "$(tr -cd '\a' <"$run/unwatched.out" 2>/dev/null | wc -c)" -eq 0
+check "an unwatched pane rings no bell" test "$(pane_bells)" -eq "$pane_bells_before"
 check "an unwatched pane's window is marked" test "$(waiting "$unwatched")" = 1
 hook 2
 check "a watched pane's window is left alone" test -z "$(waiting "$watched")"

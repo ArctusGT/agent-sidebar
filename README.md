@@ -163,8 +163,8 @@ shows Clawd, Claude Code's mascot, beside its number, repo, name, then state,
 time in that state, a magenta `●` where its window carries `@claude_wait` (a
 turn ended or a question came while nobody looked; nothing else shows it, as
 no hook rings a bell or draws in tmux's status bar), running subagents (`+N`)
-and, once its turn is over, the Bash tool commands still running under it (`$N`, a dev server or test run
-it started in the background). Clawd is orange and runs while the
+and, once its turn is over, the Bash tool commands still running under it
+(`$N`, a dev server or test run it started in the background). Clawd is orange and runs while the
 session works, yellow while it waits on you, looking about, stamping and
 waving every few seconds, and squatting too while its subagents work, and grey
 while it is idle, squatting over and over while its subagents still work, or

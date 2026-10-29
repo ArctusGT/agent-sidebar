@@ -21,8 +21,8 @@
 **Desired behavior:**
 - `claude-tmux-status` keeps setting and clearing `@claude_wait`, and
   rings no bell, on its own pane or a relay's
-- `ssh-tmux` leaves the local session's bar as it is and records no
-  `@relay_client`
+- `ssh-tmux` leaves the local session's bar as it is, and records
+  `@relay_client` as now, which `claude-sidebar`'s M-w reads
 - The README no longer asks a host's tmux for the bar marker, its click
   binding or the `alert-bell` hook; what it still asks is what the
   sidebar reads (`@claude_wait` unset on `after-select-window` and

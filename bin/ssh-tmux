@@ -3,7 +3,7 @@
 # drops (sleep, wifi change, idle timeout).
 # Attaches to the host's most recently used session, or creates `main` if the
 # host has none, and records that client on HOST as @relay_client, the one
-# `claude-sidebar`'s M-w closes the pane of there. Detaching or exiting the
+# which `claude-sidebar`'s M-w reads on that host. Detaching or exiting the
 # remote tmux ends the loop.
 # Inside tmux ($TMUX_PANE), tags the local window @ssh_tmux, which routes
 # ctrl+left/right to the remote, until it exits. The local session's bar is
