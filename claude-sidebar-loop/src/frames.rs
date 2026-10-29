@@ -25,7 +25,8 @@ use crate::pins::Pins;
 use crate::session::{Number, Session, State};
 
 /// the frames a gather renders: every animation (running, squatting,
-/// waiting, checking a watch) loops within them, as each one's length divides it
+/// waiting, checking a watch) loops within them, as each one's length
+/// divides it
 pub const FRAME_COUNT: usize = 48;
 
 /// what the frames are rendered for, besides the sessions
@@ -802,8 +803,9 @@ fn waiting() -> Vec<Pose> {
 }
 
 /// a session's turn over with shells still running, 6 s at 8 frames a
-/// second: standing, his left arm up beside his eyes checking a watch, standing,
-/// two glances right at what runs, then standing. The steps add up to 48
+/// second: standing, his left arm up beside his eyes checking a watch,
+/// standing, two glances right at what runs, then standing. The steps add up
+/// to 48
 fn checking_shells() -> Vec<Pose> {
     let held = |frames| Wait { frames, ..STILL };
     let watch = Wait {
@@ -1202,7 +1204,7 @@ mod tests {
         let (animation, phase) = animation_of("idle", 0, 2);
         assert_eq!(animation, clawd.checking_shells);
         assert_eq!(phase, djb2("s1") as usize);
-        // the watch check is a pose the wait never takes; the glance it shares
+        // the watch is a pose the wait never takes; the glance is one it shares
         let watch = Wait {
             eyes: Side::Left,
             arm: 2,
