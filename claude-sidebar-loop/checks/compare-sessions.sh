@@ -18,7 +18,8 @@
 # then %fx5, tagged with it), which takes the tagged %fx5; and a session
 # recorded in %fx7 that %fx6, listed before it, is tagged with, which keeps
 # its recorded %fx7. Its panes are in an active window or not (`active`).
-# Runs every case twice: with the records, and with no records (pids from the
+# Every state file is one claude-session-state wrote, with a main-agent and a
+# subagent wait standing. Runs every case twice: with the records, and with no records (pids from the
 # state files: live, dead, none). The panes are a file read through a
 # stub tmux first on PATH, so they cannot change between runs. Works in a
 # temporary directory, which it removes; changes nothing else, and kills only
@@ -56,9 +57,19 @@ mkdir -p "$work/bin"
 { echo '#!/bin/sh'; echo "exec '$binary' sessions"; } >"$work/new"; chmod +x "$work/new"
 
 fixture_state() { # $1 dir, $2 sid, $3 pid ("" for none), $4 pane ("" for none), $5 used_pct literal, $6 entrypoint
-  jq -nc --arg s "$2" --arg p "$3" --arg pane "$4" --arg e "${6:-cli}" \
-    '{session_id: $s, pid: (if $p == "" then null else ($p | tonumber) end), cwd: "/x",
-      tmux_pane: (if $pane == "" then null else $pane end), entrypoint: $e, state: "idle", since: 1}' >"$1/$2.json"
+  # the state file is the one claude-session-state writes (a main-agent and a
+  # subagent wait standing, so `waits` and `turn` are in it), with the fields
+  # that name this host's processes set to the fixture's
+  local hook=$repo/bin/claude-session-state in
+  in=$(jq -nc --arg s "$2" '{session_id: $s, cwd: "/x"}')
+  XDG_STATE_HOME=$(dirname "$1") "$hook" start <<<"$in"
+  XDG_STATE_HOME=$(dirname "$1") "$hook" prompt <<<"$in"
+  XDG_STATE_HOME=$(dirname "$1") "$hook" wait <<<"$in"
+  XDG_STATE_HOME=$(dirname "$1") "$hook" wait <<<"$(jq -c '. + {agent_id: "a1"}' <<<"$in")"
+  jq -c --arg p "$3" --arg pane "$4" --arg e "${6:-cli}" \
+    '. + {pid: (if $p == "" then null else ($p | tonumber) end),
+      tmux_pane: (if $pane == "" then null else $pane end), entrypoint: $e, since: 1}' \
+    "$1/$2.json" >"$1/$2.json.new" && mv "$1/$2.json.new" "$1/$2.json"
   printf '{"name":"ctx-%s","used_pct":%s}\n' "$2" "${5:-1}" >"$1/$2.context.json"
   mkdir -p "$1/$2.agents"; : >"$1/$2.agents/a1"; : >"$1/$2.agents/a2"
 }

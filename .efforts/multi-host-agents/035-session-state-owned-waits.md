@@ -74,7 +74,7 @@ No event fires when a prompt is denied by hand.
 - [x] With the replay check, a wait raised by a subagent stands through
       the main agent's `PostToolUse` and `Stop`, and clears on that
       subagent's next `PostToolUse` or its `SubagentStop`
-- [ ] `claude-sessions` and `claude-sidebar-loop sessions` still agree
+- [x] `claude-sessions` and `claude-sidebar-loop sessions` still agree
       byte for byte over the shipped comparison, with state files the
       new script wrote
 - [ ] The Maintainer runs the hooks experiment again, with a subagent
