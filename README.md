@@ -152,8 +152,12 @@ stand-in exits 1 as a missing `xclip` does, so Claude Code goes on to
 `wl-paste`, and a plain `ssh` to the host is unchanged. It answers only the two
 calls Claude Code makes; text paste never touches the host's clipboard.
 
-The listener reads the clipboard with `pngpaste -` where installed, else
-`osascript` (macOS). `install.sh` requires `curl` on every host, which the
+The listener reads the clipboard with `wl-paste --type image/png` on Linux
+(Wayland; Omarchy's `Print` puts its screenshot there), else with `pngpaste -`
+where installed, else `osascript` (macOS). Under tmux the frame's panes lack
+`WAYLAND_DISPLAY`, so the listener takes it from an attached client of the
+tmux server when its own environment has none; with no session it answers
+nothing. `claude-sidebar-loop/checks/clipboard.sh` checks the Wayland side. `install.sh` requires `curl` on every host, which the
 stand-in runs, and the stand-in shadows a real `xclip` in `~/.local/bin`: every
 call but the two above fails. sshd does not remove the socket of
 a dropped connection unless `StreamLocalBindUnlink yes` is set, so `ssh-tmux`
