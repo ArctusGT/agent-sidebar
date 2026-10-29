@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Check that `claude-tmux-status wait` run without $TMUX_PANE, as a `claude
 # daemon` runs a background job's hooks, marks @claude_wait on the window of
-# the pane showing the job, unless that window is looked at, and sets nothing
+# the pane showing the job, unless that window is looked at (a hook that came
+# over ssh marks it regardless), and sets nothing
 # for a session no pane shows, and rings no bell on the pane or a client.
 #   wait-daemon.sh     (runs the repo's bin/claude-tmux-status and claude-sessions)
 # A throwaway tmux server, -L chkwaitd, stands for the usual tmux. A client on
@@ -52,4 +53,8 @@ hook 3
 sleep 0.5
 check "a session no pane shows marks nothing more" test "$(marks)" = "$marks_before"
 check "a session no pane shows rings no relay" test "$(bells)" -eq "$bells_before"
+# over ssh an attached, active window can still be one the workstation does not show
+printf '{"session_id":"%s"}' "$(sid 2)" |
+  in_scratch env -u TMUX -u TMUX_PANE SSH_CONNECTION="1 2 3 4" "$repo/bin/claude-tmux-status" wait
+check "a watched pane's window is marked when the hook came over ssh" test "$(waiting "$watched")" = 1
 exit $fail

@@ -2,8 +2,10 @@
 # Claude Code hook: claude-tmux-status wait|clear, hook JSON on stdin.
 # `wait` (Notification, Stop) marks Claude's tmux window with @claude_wait,
 # which the sidebar's `claude-sessions` reads as the entry's `●`; `clear`
-# (UserPromptSubmit) unmarks it. It rings no bell and draws nothing in tmux's
-# status bar.
+# (UserPromptSubmit) unmarks it. Over ssh (`$SSH_CONNECTION`) `wait` marks even
+# a window active in an attached session, as that client may be a relay
+# showing another window. It rings no bell and draws nothing in tmux's status
+# bar.
 # Reads $TMUX_PANE, which Claude inherits from its pane. A session with no
 # $TMUX_PANE, run by a `claude daemon`, is marked in the pane `claude-sessions`
 # (beside this script) gives as its `tmux_pane`, if any, and nowhere else; its
@@ -29,9 +31,12 @@ if [[ -z $pane ]]; then
 fi
 case $1 in
   wait)
-    # no need to flag the window you're already looking at
+    # no need to flag the window you're already looking at. Over ssh an
+    # attached session doesn't mean you're looking (the relay's client may
+    # show another of the workstation's windows), and the sidebar is the only
+    # signal, so mark it.
     viewing=$(tmux display -p -t "$pane" '#{&&:#{window_active},#{session_attached}}')
-    [[ $viewing == 1 ]] || tmux set -w -t "$pane" @claude_wait 1
+    [[ $viewing == 1 && -z $SSH_CONNECTION ]] || tmux set -w -t "$pane" @claude_wait 1
     ;;
   clear) tmux set -wu -t "$pane" @claude_wait ;;
 esac
