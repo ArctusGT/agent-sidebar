@@ -68,6 +68,7 @@ sub display_of {
 sub wayland_png {
     my $display = wayland_display();
     return '' unless defined $display;
+    # capture() runs wl-paste with this display in its environment
     local $ENV{WAYLAND_DISPLAY} = $display;
     return capture('wl-paste', '--type', 'image/png');
 }

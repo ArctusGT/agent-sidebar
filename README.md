@@ -158,11 +158,11 @@ where installed, else `osascript` (macOS); `ssh-tmux-clipboard --help` says how
 it finds the Wayland session under tmux. With none it answers 404.
 `claude-sidebar-loop/checks/clipboard.sh` checks the Wayland side.
 
-`install.sh` requires `curl` on every host, which the
-stand-in runs, and the stand-in shadows a real `xclip` in `~/.local/bin`: every
-call but the two above fails. sshd does not remove the socket of
-a dropped connection unless `StreamLocalBindUnlink yes` is set, so `ssh-tmux`
-removes it over ssh before each connection and the sshd line is not needed.
+`install.sh` requires `curl` on every host, which the stand-in runs, and the
+stand-in shadows a real `xclip` in `~/.local/bin`: every call but the two above
+fails. sshd does not remove the socket of a dropped connection unless
+`StreamLocalBindUnlink yes` is set, so `ssh-tmux` removes it over ssh before
+each connection and the sshd line is not needed.
 
 ## The sidebar
 

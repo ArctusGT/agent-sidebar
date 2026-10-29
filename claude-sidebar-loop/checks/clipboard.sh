@@ -5,7 +5,7 @@
 # no Wayland session is named. The last case runs the listener in a pane of a
 # throwaway tmux server (own -L name) whose panes lack WAYLAND_DISPLAY, with a
 # control client that has it.
-# Needs a Wayland session, wl-copy/wl-paste and curl. Replaces the clipboard
+# Needs a Wayland session, wl-copy/wl-paste, tmux and curl. Replaces the clipboard
 # for its run and puts back its text (or its first type) afterwards.
 #   WAYLAND_DISPLAY  the session to use (default: the one in XDG_RUNTIME_DIR)
 # Prints one PASS or FAIL line per case; exits 1 on any FAIL, and 0 with a
@@ -37,7 +37,7 @@ saved_type=$(wl-paste --list-types 2>/dev/null | head -1)
 [[ -n $saved_type ]] && wl-paste --no-newline --type "$saved_type" >"$run/saved" 2>/dev/null
 cleanup() {
   env -u TMUX tmux -L $tm kill-server 2>/dev/null
-  kill $ctl $keep $listen 2>/dev/null
+  kill $control_client $fifo_holder $listener_pid 2>/dev/null
   if [[ -n $saved_type ]]; then wl-copy --type "$saved_type" <"$run/saved"; else wl-copy --clear; fi
   rm -rf "$run"
 }
@@ -50,7 +50,7 @@ printf '\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\1\0\0\0\1\x08\6\0\0\0\x1f\x15\xc4\x8
 ask() { curl -s --max-time 5 --unix-socket "$1" -o "$run/body" -w '%{http_code}' http://clipboard/; }
 
 env -u TMUX "$listener" "$run/sock" 2>/dev/null &
-listen=$!
+listener_pid=$!
 wait_for "[[ -S $run/sock ]]" listener
 
 wl-copy --type image/png <"$run/img.png"
@@ -60,21 +60,23 @@ printf 'just text' | wl-copy
 if [[ $(ask "$run/sock") == 404 ]]; then pass "text on the clipboard: 404"; else fail "text on the clipboard"; fi
 
 wl-copy --type image/png <"$run/img.png"
-kill $listen; wait $listen 2>/dev/null
+kill $listener_pid; wait $listener_pid 2>/dev/null
 env -u TMUX -u WAYLAND_DISPLAY "$listener" "$run/sock2" 2>/dev/null &
-listen=$!
+listener_pid=$!
 wait_for "[[ -S $run/sock2 ]]" listener
-if [[ $(ask "$run/sock2") == 404 ]] && kill -0 $listen 2>/dev/null; then pass "no WAYLAND_DISPLAY: 404, listener still up"; else fail "no WAYLAND_DISPLAY"; fi
-kill $listen
+if [[ $(ask "$run/sock2") == 404 ]] && kill -0 $listener_pid 2>/dev/null; then pass "no WAYLAND_DISPLAY: 404, listener still up"; else fail "no WAYLAND_DISPLAY"; fi
+kill $listener_pid
 
 # a pane without WAYLAND_DISPLAY, in a server whose client has it
+# tmuxc starts the throwaway server without WAYLAND_DISPLAY, so its panes lack it
 tmuxc() { env -u TMUX -u WAYLAND_DISPLAY tmux -L $tm "$@"; }
 tmuxc -f /dev/null new-session -d -s c 'sleep 600'
 mkfifo "$run/in"
+# the sleep holds the fifo open for writing, so the control client's stdin never hits EOF
 sleep 3600 >"$run/in" &
-keep=$!
+fifo_holder=$!
 env -u TMUX WAYLAND_DISPLAY=$WAYLAND_DISPLAY tmux -L $tm -C attach -t c <"$run/in" >/dev/null 2>&1 &
-ctl=$!
+control_client=$!
 wait_for '[[ -n $(tmuxc list-clients 2>/dev/null) ]]' "tmux client"
 tmuxc new-window -d "env -u WAYLAND_DISPLAY '$listener' '$run/sock3' 2>/dev/null"
 wait_for "[[ -S $run/sock3 ]]" listener
