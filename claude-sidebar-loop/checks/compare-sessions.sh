@@ -22,8 +22,8 @@
 # subagent wait standing. Runs every case twice: with the records, and with no
 # records (pids from the state files: live, dead, none). The panes are a file
 # read through a stub tmux first on PATH, so they cannot change between runs.
-# Works in a
-# temporary directory, which it removes; changes nothing else, and kills only
+# Works in a temporary directory under ${TMPDIR:-/tmp}, which it removes;
+# changes nothing else, and kills only
 # the `sleep` it starts for a live pid and the process group it starts for
 # the one with shells.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }

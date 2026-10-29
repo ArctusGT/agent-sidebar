@@ -11,7 +11,8 @@
 #                              `main` or a subagent's id, then prints the
 #                              state word; with WORD, a different one is a
 #                              FAIL and the exit status 1
-# Works in a temporary directory, which it removes; changes nothing else.
+# Works in a temporary directory under ${TMPDIR:-/tmp}, which it removes;
+# changes nothing else.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
 (( $# <= 1 )) || { usage >&2; exit 2; }

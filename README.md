@@ -77,7 +77,7 @@ The configuration itself stays with the host's own tmux and Claude Code
 configuration (dotfiles, for the Maintainer's hosts).
 
 **Claude Code** (`~/.claude/settings.json`), each command under
-`~/.local/bin/`:
+`~/.local/bin/` (`claude-session-state --help` says what each event does):
 
 | hook | command |
 |---|---|
