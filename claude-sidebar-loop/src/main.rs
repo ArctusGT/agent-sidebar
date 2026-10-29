@@ -29,7 +29,8 @@ const USAGE: &str = "\
 claude-sidebar-loop CACHE: gather the sidebar's sessions every second, or
 at once on a line through the fifo CACHE/kick, render each gather's frames
 into CACHE/rows.0 on, a file a frame, and draw them on the terminal it runs
-in, the sidebar's pane, 8 frames a second while a Clawd moves. A line
+in, the sidebar's pane, 8 frames a second while a Clawd moves, 2 while
+only sleeping ones do. A line
 `pos N` through the fifo puts the cursor on item N, from 1. The loop owns
 the terminal: Up, Down, k, j and the wheel move the cursor, Enter or a click
 runs `claude-sidebar jump` for the entry (CLAUDE_SIDEBAR_SELF, the script's
@@ -50,7 +51,8 @@ percent (default 50), the repos holding a hotkey listed first and numbered
 by it, from ${XDG_STATE_HOME:-~/.local/state}/claude-sidebar/pins, which
 `claude-sidebar pin-shown` writes.";
 
-/// 8 frames a second
+/// 8 frames a second; with only sleepers moving, a tick steps `POSE_FRAMES`
+/// frames and comes that many frame times apart, 2 a second
 const TICK: Duration = Duration::from_millis(125);
 
 /// how long `gathering` waits for a kick after a gather before the next
@@ -162,7 +164,8 @@ fn serve(mut serve: Serve<Pane>, events: &Receiver<Event>, dir: &Path) {
     let mut next_tick = Instant::now();
     let mut ready = false;
     loop {
-        match next_event(serve.animating(), &mut next_tick, events) {
+        let interval = tick_every(&serve);
+        match next_event(serve.animating(), interval, &mut next_tick, events) {
             Some(Event::Gather(gather)) => {
                 if let Err(err) = write_rows(dir, &gather.frames) {
                     eprintln!("claude-sidebar-loop: {err}");
@@ -172,6 +175,8 @@ fn serve(mut serve: Serve<Pane>, events: &Receiver<Event>, dir: &Path) {
                     ready = fs::write(dir.join("ready"), "").is_ok();
                 }
                 serve.gathered(gather);
+                // a stride that shortened is not waited out at the old tick
+                next_tick = next_tick.min(Instant::now() + tick_every(&serve));
                 // a pane resized since the last draw is drawn at its new size
                 serve.sidebar().draw();
             }
@@ -181,6 +186,11 @@ fn serve(mut serve: Serve<Pane>, events: &Receiver<Event>, dir: &Path) {
             Some(Event::Closed) | None => return,
         }
     }
+}
+
+/// the time between ticks: a frame's time for each frame a tick steps
+fn tick_every<S: Sidebar>(serve: &Serve<S>) -> Duration {
+    TICK * serve.stride() as u32
 }
 
 enum Event {
@@ -195,20 +205,21 @@ enum Event {
 }
 
 /// waits for the next event or, while `animating`, for that or the tick at
-/// `next_tick`. While not animating, a gather sets `next_tick` one tick from
-/// now. Each tick moves `next_tick` on by one, so a slow redraw does not slow
-/// the frame rate; a tick that is behind is dropped and the schedule restarts
-/// from now, and a tick that is due goes before any event waiting. None once
-/// every sender has gone
+/// `next_tick`. While not animating, a gather sets `next_tick` `interval` from
+/// now. Each tick moves `next_tick` on by `interval`, so a slow redraw does
+/// not slow the frame rate; a tick that is behind is dropped and the schedule
+/// restarts from now, and a tick that is due goes before any event waiting.
+/// None once every sender has gone
 fn next_event(
     animating: bool,
+    interval: Duration,
     next_tick: &mut Instant,
     events: &Receiver<Event>,
 ) -> Option<Event> {
     if !animating {
         let event = events.recv().ok()?;
         if matches!(event, Event::Gather(_)) {
-            *next_tick = Instant::now() + TICK;
+            *next_tick = Instant::now() + interval;
         }
         return Some(event);
     }
@@ -221,9 +232,9 @@ fn next_event(
         }
     }
     let now = Instant::now();
-    *next_tick += TICK;
+    *next_tick += interval;
     if *next_tick <= now {
-        *next_tick = now + TICK;
+        *next_tick = now + interval;
     }
     Some(Event::Tick)
 }
@@ -524,6 +535,22 @@ mod tests {
         assert!(kicks.recv().is_ok());
         assert!(kicks.recv().is_ok());
         assert!(kicks.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_tick_schedules_the_next_one_interval_on() {
+        for stride in [1, frames::POSE_FRAMES] {
+            let interval = TICK * stride as u32;
+            let (_send, events) = mpsc::channel();
+            let start = Instant::now();
+            let mut next_tick = start;
+            // the first tick is due at once, the second waits out the interval
+            for ticks in 1..=2 {
+                let event = next_event(true, interval, &mut next_tick, &events);
+                assert!(matches!(event, Some(Event::Tick)));
+                assert_eq!(next_tick, start + interval * ticks);
+            }
+        }
     }
 
     #[test]

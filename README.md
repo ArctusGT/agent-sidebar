@@ -173,7 +173,8 @@ session works, yellow while it waits on you, looking about, stamping and
 waving every few seconds, and squatting too while its subagents work, and grey
 while it is idle, squatting over and over while its subagents still work, or
 checking his watch over and over while only shells (`$N`) still run in the
-background. He
+background, and asleep, a `z` rising as he breathes, once it has idled over
+an hour with nothing running. He
 wears a bandana in the session's own colours, the same on every refresh. The
 entry ends in a line across the sidebar showing its context use: filled up to
 the share used, green over its first quarter, then yellow, orange and red,

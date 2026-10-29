@@ -25,9 +25,17 @@ use crate::pins::Pins;
 use crate::session::{Number, Session, State};
 
 /// the frames a gather renders: every animation (running, squatting,
-/// waiting, checking a watch) loops within them, as each one's length
+/// waiting, checking a watch, sleeping) loops within them, as each one's length
 /// divides it
 pub const FRAME_COUNT: usize = 48;
+
+/// the frames a sleeping Clawd holds each pose, half a second at 8 frames a
+/// second. While only sleepers move, the frames change only every
+/// `POSE_FRAMES`, so the loop can step by that many, at 2 a second
+pub const POSE_FRAMES: usize = 4;
+
+/// how long a session idles before its Clawd is asleep, in seconds
+const SLEEP_AFTER: f64 = 3600.0;
 
 /// what the frames are rendered for, besides the sessions
 pub struct View {
@@ -216,7 +224,7 @@ fn render_session(
     frames: &mut [String],
 ) {
     let entry = Entry::new(session, host, place, view);
-    let (animation, phase) = clawd.animation(session);
+    let (animation, phase) = clawd.animation(session, view.now);
     let palette = Palette::new(session);
     let faint = session.pane.is_none() || place.indented;
     // each distinct pose drawn once, as most repeat across the frames
@@ -833,6 +841,74 @@ fn checking_shells() -> Vec<Pose> {
     .collect()
 }
 
+/// Clawd asleep: a squat with no floating ribbon, slumped, his eyes a pixel
+/// each, shut
+const SLUMP: [&str; 12] = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "..BBBBBBBBBBBB..",
+    "..BBBBBBBBBBBB..",
+    "..112233mmmmmm3.",
+    "..112233mmmmmm3.",
+    "..BBB.BBBBB.BB..",
+    "BBBBBBBBBBBBBBBB",
+    "BBBBBBBBBBBBBBBB",
+    "..B.B......B.B..",
+];
+
+/// the feet row of `SLUMP` as he breathes in, his belly filling the ground
+/// between his outer feet
+const BREATH_IN: &str = "..B.BBBBBBBB.B..";
+
+/// a `z` three pixels square in the body's colour, its top left at column
+/// `x`, row `y`
+const Z: [&str; 3] = ["BBB", ".B.", "BBB"];
+
+/// `SLUMP`, breathing in if `breathing_in`, with a `z` whose top left is at
+/// column `x`, row `y`, if `z` is `Some((x, y))`
+fn slumped(breathing_in: bool, z: Option<(usize, usize)>) -> Pose {
+    let mut rows = SLUMP.map(String::from);
+    if breathing_in {
+        rows[SLUMP.len() - 1] = BREATH_IN.into();
+    }
+    if let Some((x, y)) = z {
+        for (dy, line) in Z.iter().enumerate() {
+            for (dx, _) in line.char_indices().filter(|&(_, c)| c == 'B') {
+                rows[y + dy].replace_range(x + dx..x + dx + 1, "B");
+            }
+        }
+    }
+    pose(rows.each_ref().map(String::as_str))
+}
+
+/// sleep, 6 s at 8 frames a second: 12 poses of `POSE_FRAMES` frames, as the
+/// slice lists them. Two slumped, then a `z` rises up and off to the right:
+/// alone in its first place, then three poses of breathing in as it goes; the
+/// `z` gone, one more breathing in; then he breathes out for two slumped
+/// poses and rests slumped for three more before the next breath
+fn sleeping() -> Vec<Pose> {
+    let slump = slumped(false, None);
+    [
+        slump,                             // 0.0 s
+        slump,                             // 0.5
+        slumped(false, Some((9, 1))),      // 1.0
+        slumped(true, Some((9, 1))),       // 1.5
+        slumped(true, Some((11, 0))),      // 2.0
+        slumped(true, Some((13, 0))),      // 2.5
+        slumped(true, None),               // 3.0, the `z` gone
+        slump,                             // 3.5, breathing out
+        slump,                             // 4.0, breathing out
+        slump,                             // 4.5, at rest from here
+        slump,                             // 5.0
+        slump,                             // 5.5
+    ]
+    .into_iter()
+    .flat_map(|pose| std::iter::repeat_n(pose, POSE_FRAMES))
+    .collect()
+}
+
 /// a squat: down and back
 fn squat_down() -> [Pose; 4] {
     [pose(CROUCH), pose(SQUAT), pose(SQUAT), pose(CROUCH)]
@@ -847,6 +923,7 @@ struct Clawd {
     waiting: Vec<usize>,
     waiting_on_subagents: Vec<usize>,
     checking_shells: Vec<usize>,
+    sleeping: Vec<usize>,
     standing: Vec<usize>,
 }
 
@@ -884,6 +961,7 @@ impl Clawd {
         let waiting_on_subagents = pose_ids(on_subagents_poses);
         let checking_shells_poses = checking_shells();
         let checking_shells = pose_ids(checking_shells_poses);
+        let sleeping = pose_ids(sleeping());
         let standing = pose_ids(vec![pose(STAND)]);
         Clawd {
             poses,
@@ -892,6 +970,7 @@ impl Clawd {
             waiting,
             waiting_on_subagents,
             checking_shells,
+            sleeping,
             standing,
         }
     }
@@ -901,8 +980,11 @@ impl Clawd {
     /// step; idle with subagents running, he squats, and with only shells
     /// running, he checks his watch; waiting, he looks about, stamps and
     /// waves, and squats too while subagents run; each squat, check and wait
-    /// at its own phase from the session id; otherwise he stands
-    fn animation(&self, session: &Session) -> (&[usize], usize) {
+    /// at its own phase from the session id; idle with nothing running for
+    /// over `SLEEP_AFTER` seconds, counted to `now`, he sleeps, at a phase
+    /// of whole poses so the sleepers' poses change together on a frame
+    /// that is a multiple of `POSE_FRAMES`; otherwise he stands
+    fn animation(&self, session: &Session, now: i64) -> (&[usize], usize) {
         let subagents_running = session.subagents_running();
         let phase = || djb2(&session.id) as usize;
         match session.state {
@@ -911,6 +993,10 @@ impl Clawd {
             State::Idle if session.shells_running() => (&self.checking_shells, phase()),
             State::Waiting if subagents_running => (&self.waiting_on_subagents, phase()),
             State::Waiting => (&self.waiting, phase()),
+            State::Idle if now as f64 - session.since > SLEEP_AFTER => {
+                // whole poses, so sleepers change pose on the same frames
+                (&self.sleeping, phase() / POSE_FRAMES * POSE_FRAMES)
+            }
             State::Idle => (&self.standing, 0),
         }
     }
@@ -1178,6 +1264,7 @@ mod tests {
             &clawd.waiting,
             &clawd.waiting_on_subagents,
             &clawd.checking_shells,
+            &clawd.sleeping,
             &clawd.standing,
         ] {
             assert_eq!(FRAME_COUNT % animation.len(), 0);
@@ -1188,14 +1275,56 @@ mod tests {
     /// the animation `Clawd::animation` picks for a session in `state`, with
     /// `subagents` and `shells` running, and its phase
     fn animation_of(state: &str, subagents: u64, shells: u64) -> (Vec<usize>, usize) {
+        // 99 s idle, well under the hour that puts a session to sleep
+        animation_after(state, subagents, shells, 99)
+    }
+
+    /// as `animation_of`, for a session that entered `state` `idle_for`
+    /// seconds ago, counted from `since` 1 as the JSON below sets it
+    fn animation_after(
+        state: &str,
+        subagents: u64,
+        shells: u64,
+        idle_for: i64,
+    ) -> (Vec<usize>, usize) {
         let text = format!(
             "{{\"session_id\":\"s1\",\"tmux_pane\":\"%1\",\"state\":\"{state}\",\
              \"since\":1,\"subagents\":{subagents},\"shells\":{shells}}}"
         );
         let session = Session::parse(&crate::json::parse_stream(&text).unwrap()[0]).unwrap();
         let clawd = Clawd::new();
-        let (animation, phase) = clawd.animation(&session);
+        let (animation, phase) = clawd.animation(&session, 1 + idle_for);
         (animation.to_vec(), phase)
+    }
+
+    #[test]
+    fn an_idle_session_over_an_hour_with_nothing_running_sleeps() {
+        let clawd = Clawd::new();
+        let (animation, phase) = animation_after("idle", 0, 0, 3601);
+        assert_eq!(animation, clawd.sleeping);
+        // whole poses, so every sleeper changes pose on a multiple of 4
+        assert_eq!(phase % POSE_FRAMES, 0);
+        assert_eq!(phase, djb2("s1") as usize / POSE_FRAMES * POSE_FRAMES);
+        assert_eq!(animation.len(), 12 * POSE_FRAMES);
+        // each pose holds its 4 frames
+        let shown: Vec<&Pose> = animation.iter().map(|&id| &clawd.poses[id]).collect();
+        for pose in shown.chunks(POSE_FRAMES) {
+            assert!(pose.iter().all(|p| *p == pose[0]));
+        }
+        assert!(shown.contains(&&slumped(true, None)));
+        assert!(shown.contains(&&slumped(false, Some((9, 1)))));
+        assert!(shown.contains(&&slumped(true, Some((13, 0)))));
+    }
+
+    #[test]
+    fn under_an_hour_or_with_anything_running_a_session_does_not_sleep() {
+        let clawd = Clawd::new();
+        assert_eq!(animation_after("idle", 0, 0, 3600).0, clawd.standing);
+        assert_eq!(animation_after("idle", 0, 0, 3599).0, clawd.standing);
+        assert_eq!(animation_after("idle", 1, 0, 9999).0, clawd.squatting);
+        assert_eq!(animation_after("idle", 0, 1, 9999).0, clawd.checking_shells);
+        assert_eq!(animation_after("working", 0, 0, 9999).0, clawd.running);
+        assert_eq!(animation_after("waiting", 0, 0, 9999).0, clawd.waiting);
     }
 
     #[test]
