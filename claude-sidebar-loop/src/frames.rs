@@ -30,8 +30,8 @@ use crate::session::{Number, Session, State};
 pub const FRAME_COUNT: usize = 48;
 
 /// the frames a sleeping Clawd holds each pose, half a second at 8 frames a
-/// second. While only sleepers move, the frames change only every this many,
-/// so the loop can step by this many, at 2 a second
+/// second. While only sleepers move, the frames change only every
+/// `POSE_FRAMES`, so the loop can step by that many, at 2 a second
 pub const POSE_FRAMES: usize = 4;
 
 /// how long a session idles before its Clawd is asleep, in seconds
@@ -858,18 +858,20 @@ const SLUMP: [&str; 12] = [
     "..B.B......B.B..",
 ];
 
-/// `SLUMP` breathing in, his belly filling the ground between his outer feet
-const BELLY: &str = "..B.BBBBBBBB.B..";
+/// the feet row of `SLUMP` as he breathes in, his belly filling the ground
+/// between his outer feet
+const BREATH_IN: &str = "..B.BBBBBBBB.B..";
 
 /// a `z` three pixels square in the body's colour, its top left at column
 /// `x`, row `y`
 const Z: [&str; 3] = ["BBB", ".B.", "BBB"];
 
-/// `SLUMP` with his belly full if `belly`, and a `z` at `z`, a column and row
-fn slumped(belly: bool, z: Option<(usize, usize)>) -> Pose {
+/// `SLUMP`, breathing in if `breathing_in`, with a `z` whose top left is at
+/// column `x`, row `y`, if `z` is `Some((x, y))`
+fn slumped(breathing_in: bool, z: Option<(usize, usize)>) -> Pose {
     let mut rows = SLUMP.map(String::from);
-    if belly {
-        rows[11] = BELLY.into();
+    if breathing_in {
+        rows[SLUMP.len() - 1] = BREATH_IN.into();
     }
     if let Some((x, y)) = z {
         for (dy, line) in Z.iter().enumerate() {
@@ -1272,11 +1274,12 @@ mod tests {
     /// the animation `Clawd::animation` picks for a session in `state`, with
     /// `subagents` and `shells` running, and its phase
     fn animation_of(state: &str, subagents: u64, shells: u64) -> (Vec<usize>, usize) {
+        // 99 s idle, well under the hour that puts a session to sleep
         animation_after(state, subagents, shells, 99)
     }
 
     /// as `animation_of`, for a session that entered `state` `idle_for`
-    /// seconds ago
+    /// seconds ago, counted from `since` 1 as the JSON below sets it
     fn animation_after(
         state: &str,
         subagents: u64,

@@ -164,8 +164,8 @@ fn serve(mut serve: Serve<Pane>, events: &Receiver<Event>, dir: &Path) {
     let mut next_tick = Instant::now();
     let mut ready = false;
     loop {
-        let every = tick_every(&serve);
-        match next_event(serve.animating(), every, &mut next_tick, events) {
+        let interval = tick_every(&serve);
+        match next_event(serve.animating(), interval, &mut next_tick, events) {
             Some(Event::Gather(gather)) => {
                 if let Err(err) = write_rows(dir, &gather.frames) {
                     eprintln!("claude-sidebar-loop: {err}");
@@ -205,21 +205,21 @@ enum Event {
 }
 
 /// waits for the next event or, while `animating`, for that or the tick at
-/// `next_tick`. While not animating, a gather sets `next_tick` `every` from
-/// now. Each tick moves `next_tick` on by `every`, so a slow redraw does not slow
-/// the frame rate; a tick that is behind is dropped and the schedule restarts
-/// from now, and a tick that is due goes before any event waiting. None once
-/// every sender has gone
+/// `next_tick`. While not animating, a gather sets `next_tick` `interval` from
+/// now. Each tick moves `next_tick` on by `interval`, so a slow redraw does
+/// not slow the frame rate; a tick that is behind is dropped and the schedule
+/// restarts from now, and a tick that is due goes before any event waiting.
+/// None once every sender has gone
 fn next_event(
     animating: bool,
-    every: Duration,
+    interval: Duration,
     next_tick: &mut Instant,
     events: &Receiver<Event>,
 ) -> Option<Event> {
     if !animating {
         let event = events.recv().ok()?;
         if matches!(event, Event::Gather(_)) {
-            *next_tick = Instant::now() + every;
+            *next_tick = Instant::now() + interval;
         }
         return Some(event);
     }
@@ -232,9 +232,9 @@ fn next_event(
         }
     }
     let now = Instant::now();
-    *next_tick += every;
+    *next_tick += interval;
     if *next_tick <= now {
-        *next_tick = now + every;
+        *next_tick = now + interval;
     }
     Some(Event::Tick)
 }
@@ -537,24 +537,24 @@ mod tests {
         assert!(kicks.try_recv().is_err());
     }
 
-    /// the time between two ticks `next_event` makes `every` apart, with
+    /// the time between two ticks `next_event` makes `interval` apart, with
     /// no other event coming
-    fn tick_interval(every: Duration) -> Duration {
+    fn tick_interval(interval: Duration) -> Duration {
         let (_send, events) = mpsc::channel();
         let mut next_tick = Instant::now();
-        assert!(matches!(next_event(true, every, &mut next_tick, &events), Some(Event::Tick)));
+        assert!(matches!(next_event(true, interval, &mut next_tick, &events), Some(Event::Tick)));
         let first = Instant::now();
-        assert!(matches!(next_event(true, every, &mut next_tick, &events), Some(Event::Tick)));
+        assert!(matches!(next_event(true, interval, &mut next_tick, &events), Some(Event::Tick)));
         first.elapsed()
     }
 
     #[test]
     fn a_tick_comes_every_stride_frames_of_125_ms() {
         for stride in [1, frames::POSE_FRAMES] {
-            let every = TICK * stride as u32;
-            let measured = tick_interval(every);
-            assert!(measured >= every, "{measured:?} under {every:?}");
-            assert!(measured < every + Duration::from_millis(100), "{measured:?}");
+            let interval = TICK * stride as u32;
+            let measured = tick_interval(interval);
+            assert!(measured >= interval, "{measured:?} under {interval:?}");
+            assert!(measured < interval + Duration::from_millis(100), "{measured:?}");
         }
     }
 
