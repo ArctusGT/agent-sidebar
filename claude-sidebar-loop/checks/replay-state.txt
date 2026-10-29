@@ -73,3 +73,19 @@ agent-on a1 working
 wait a1 waiting
 resume main waiting
 resume a1 working
+
+# a wait with no prompt before it (a session whose script predates the turn
+# record) still reads working once the main agent's tool clears it
+session wait-without-prompt
+wait main waiting
+resume main working
+stop main idle
+
+session wait-without-prompt-then-prompt
+wait main waiting
+prompt main working
+resume main working
+
+session resume-with-nothing-waiting
+start main idle
+resume main idle

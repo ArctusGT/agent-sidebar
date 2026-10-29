@@ -10,10 +10,12 @@
 #                                  or the subagent whose agent_id the input
 #                                  carries) is waiting
 #   resume     PostToolUse, PostToolUseFailure
-#                                  clears that actor's own wait
+#                                  clears that actor's own wait; the main
+#                                  agent's also opens its turn
 #   stop       Stop                the main turn closes; clears the main agent's wait
 #   agent-on   SubagentStart       one more running subagent
 #   agent-off  SubagentStop        one fewer; clears that subagent's wait
+#                                  (a SubagentStop with no agent_id changes nothing)
 #   end        SessionEnd          the session's files are removed
 # The state file's `state` is derived: waiting while any actor waits, else
 # working while the main turn is open, else idle. `waits` lists the actors
@@ -46,22 +48,14 @@ actor=$(jq -r '.agent_id // "main"' <<<"$input")
 
 # Apply OP to the open waits and the main turn, then rewrite the state file
 # through a temp file, so a reader never sees half of one. Keeps `since`
-# unless the derived state changes. Hooks of parallel actors race on the
-# read and the write, so a mkdir lock (flock is not on a Mac) serialises them;
-# a lock held two seconds is stale and is taken over. OP is start, prompt or
-# stop, which move the main turn, or raise and clear, which add or remove
-# $actor from the waits.
+# unless the derived state changes. OP is start, prompt or stop, which move
+# the main turn, or raise and clear, which add or remove $actor from the
+# waits; the main agent's clear of its own wait also opens the turn, since
+# only a tool running inside one can clear it.
 update() {
-  local op=$1 old='{}' tries=0 pid now
+  local op=$1 old='{}' pid now
   pid=$(claude_pid) now=$(date +%s)
-  until mkdir "$state_file.lock" 2>/dev/null; do
-    if ((++tries > 200)); then
-      rmdir "$state_file.lock" 2>/dev/null
-      mkdir "$state_file.lock" 2>/dev/null
-      break
-    fi
-    sleep 0.01
-  done
+  lock
   [[ -f $state_file ]] && old=$(<"$state_file")
   jq -n --argjson old "$old" --argjson in "$input" \
     --arg op "$op" --arg actor "$actor" --arg pid "$pid" --arg pane "${TMUX_PANE:-}" \
@@ -71,7 +65,8 @@ update() {
     | (if $op == "start" then {waits: [], turn: false}
        elif $op == "prompt" or $op == "stop" then {waits: ($waits - ["main"]), turn: ($op == "prompt")}
        elif $op == "raise" then {waits: ($waits + [$actor] | unique), turn: $turn}
-       else {waits: ($waits - [$actor]), turn: $turn} end) as $new
+       else {waits: ($waits - [$actor]),
+             turn: ($turn or ($actor == "main" and ($waits | index("main")) != null))} end) as $new
     | (if ($new.waits | length) > 0 then "waiting" elif $new.turn then "working" else "idle" end) as $state
     | $old + $new + {
       session_id: $in.session_id,
@@ -82,21 +77,61 @@ update() {
       state: $state,
       since: (if $old.state == $state then $old.since else $now end)
     }' >"$state_file.tmp.$$" && mv "$state_file.tmp.$$" "$state_file"
-  rmdir "$state_file.lock" 2>/dev/null
+  unlock
+}
+
+# Hooks of parallel actors race on the state file's read and write, so
+# updates hold a mkdir lock (flock is not on a Mac). A lock older than two
+# seconds is stale: its holder died, or stalled past what a hook takes. Waiters
+# take a stale lock over one at a time, through a second mkdir lock, and look
+# again under it, so that none removes a lock another has just taken. A
+# holder stalled past two seconds can still be overwritten.
+lock_dir=$state_file.lock
+held=
+
+# whether directory $1 exists and is older than two seconds. A lock just
+# released leaves no mtime, and Linux's `stat -f` prints filesystem facts
+# instead of failing, hence the digits test.
+stale() {
+  local mtime
+  mtime=$(stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null)
+  [[ $mtime =~ ^[0-9]+$ ]] && (($(date +%s) - mtime > 2))
+}
+
+lock() {
+  until mkdir "$lock_dir" 2>/dev/null; do
+    if stale "$lock_dir"; then
+      if mkdir "$lock_dir.takeover" 2>/dev/null; then
+        stale "$lock_dir" && rmdir "$lock_dir" 2>/dev/null
+        rmdir "$lock_dir.takeover" 2>/dev/null
+      elif stale "$lock_dir.takeover"; then
+        rmdir "$lock_dir.takeover" 2>/dev/null
+      fi
+    else
+      sleep 0.01
+    fi
+  done
+  held=1
+}
+unlock() { [[ -n $held ]] && rmdir "$lock_dir" 2>/dev/null; held=; }
+
+# whether a clear by $actor would change anything: only a wait of its own
+wait_stands() {
+  jq -e --arg a "$actor" '(.waits // []) | index($a) != null' "$state_file" >/dev/null 2>&1
 }
 
 case $1 in
   start) update start ;;
   prompt) update prompt ;;
   wait) update raise ;;
-  resume) [[ -f $state_file ]] && update clear ;;
+  resume) wait_stands && update clear ;;
   stop) update stop ;;
   agent-on)
     [[ $actor != main ]] && mkdir -p "$agents" && : >"$agents/$actor"
     ;;
   agent-off)
     [[ $actor != main ]] && rm -f "$agents/$actor"
-    [[ -f $state_file ]] && update clear
+    [[ $actor != main ]] && wait_stands && update clear
     ;;
   end) rm -rf "$state_file" "$dir/$sid.context.json" "$agents" ;;
 esac
