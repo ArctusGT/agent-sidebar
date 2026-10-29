@@ -65,3 +65,11 @@ wait a1 waiting
 prompt main waiting
 resume a1 working
 stop main idle
+
+# a failed tool clears its actor's wait as a finished one does
+session failure-clears-own-wait
+prompt main working
+agent-on a1 working
+wait a1 waiting
+resume main waiting
+resume a1 working

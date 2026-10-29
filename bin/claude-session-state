@@ -46,10 +46,16 @@ actor=$(jq -r '.agent_id // "main"' <<<"$input")
 
 # Apply OP to the open waits and the main turn, then rewrite the state file
 # through a temp file, so a reader never sees half of one. Keeps `since`
-# unless the derived state changes. OP is one of start, prompt, stop, raise
+# unless the derived state changes. Hooks of parallel actors race on the
+# read and the write, so a mkdir lock (flock is not on a Mac) serialises them;
+# after two seconds it is taken as stale. OP is one of start, prompt, stop, raise
 # and clear (the last two for $actor).
 update() {
-  local op=$1 old='{}'
+  local op=$1 old='{}' tries=0
+  until mkdir "$state_file.lock" 2>/dev/null; do
+    ((++tries > 200)) && break
+    sleep 0.01
+  done
   [[ -f $state_file ]] && old=$(<"$state_file")
   jq -n --argjson old "$old" --argjson in "$input" \
     --arg op "$op" --arg actor "$actor" --arg pid "$(claude_pid)" --arg pane "${TMUX_PANE:-}" \
@@ -71,6 +77,7 @@ update() {
       state: $state,
       since: (if $old.state == $state then $old.since else $now end)
     }' >"$state_file.tmp.$$" && mv "$state_file.tmp.$$" "$state_file"
+  rmdir "$state_file.lock" 2>/dev/null
 }
 
 case $1 in
