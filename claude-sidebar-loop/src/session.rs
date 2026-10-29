@@ -105,6 +105,11 @@ impl Session {
         self.subagents.value > 0.0
     }
 
+    /// whether it has Bash commands running under it
+    pub fn shells_running(&self) -> bool {
+        self.shells > 0
+    }
+
     /// the session `object` describes, or why it is none: a field missing
     /// where one is required, or of the wrong type
     pub fn parse(object: &Value) -> Result<Session, String> {

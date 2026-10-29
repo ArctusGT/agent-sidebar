@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** An idle session with background shells still running animates its clawd, as an idle one with subagents running squats, so a turn that is over but still has work running reads apart from one that is done
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
@@ -14,10 +14,12 @@ stands still like a session with nothing running.
 
 **Desired behavior:**
 - An idle session with shells running, and no subagents, plays an animation
-  of its own, 7.5 s at 8 frames a second: standing 1.5 s, his left arm up
-  beside his eyes and his eyes left, checking a watch, 1.5 s, standing, then
-  two glances right, at what runs, and standing again. The poses are the
-  wait's own (`Wait { eyes: Left, arm: 2 }` and `Wait { eyes: Right }`)
+  of its own, 6 s (48 frames) at 8 frames a second: standing 1.5 s, his left
+  arm up beside his eyes and his eyes left, checking a watch, 1.5 s, standing
+  0.5 s, a glance right 0.5 s, standing, a second glance 0.5 s, and standing
+  again. The glance is the wait's own pose (`Wait { eyes: Right }`); the
+  watch, `Wait { eyes: Left, arm: 2 }`, is a new combination of the wait's
+  fields that the wait never takes
 - Subagents running take precedence: a session with both squats, as today
 - Each session's animation runs at its own phase from its session id, as the
   squat and the wait do
@@ -30,10 +32,10 @@ stands still like a session with nothing running.
 - The new poses, drawn as the existing ones are, 16 by 12 in `pose()` rows
 
 **Acceptance criteria:**
-- [ ] An idle session with `shells` > 0 and no subagents running cycles the
+- [x] An idle session with `shells` > 0 and no subagents running cycles the
       new poses, at a phase from its id
-- [ ] An idle session with both shells and subagents running squats
-- [ ] Working, waiting and idle with nothing running animate as before
+- [x] An idle session with both shells and subagents running squats
+- [x] Working, waiting and idle with nothing running animate as before
 - [ ] **Maintainer:** On the Mac, an idle session running a dev server reads
       apart from a finished one at a glance
 

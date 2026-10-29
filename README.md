@@ -171,7 +171,9 @@ the Bash tool commands still running under it (`$N`, a dev server or test run
 it started in the background). Clawd is orange and runs while the
 session works, yellow while it waits on you, looking about, stamping and
 waving every few seconds, and squatting too while its subagents work, and grey
-while it is idle, squatting over and over while its subagents still work. He
+while it is idle, squatting over and over while its subagents still work, or
+checking his watch over and over while only shells (`$N`) still run in the
+background. He
 wears a bandana in the session's own colours, the same on every refresh. The
 entry ends in a line across the sidebar showing its context use: filled up to
 the share used, green over its first quarter, then yellow, orange and red,
