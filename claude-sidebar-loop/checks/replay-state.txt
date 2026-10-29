@@ -1,0 +1,90 @@
+# Each line: EVENT ACTOR WORD. See `replay-state.sh --help`.
+
+# one actor
+session one-actor-turn
+start main idle
+prompt main working
+resume main working
+stop main idle
+
+session one-actor-question
+start main idle
+prompt main working
+wait main waiting
+resume main working
+stop main idle
+
+session one-actor-stop-while-waiting
+prompt main working
+wait main waiting
+stop main idle
+
+session one-actor-prompt-while-waiting
+prompt main working
+wait main waiting
+prompt main working
+
+# a question is up and a background subagent's tool completes
+session question-through-subagent-tool
+prompt main working
+agent-on a1 working
+wait main waiting
+resume a1 waiting
+resume a1 waiting
+resume main working
+
+# a subagent's permission prompt is up and the main turn ends
+session subagent-wait-through-main-stop
+prompt main working
+agent-on a1 working
+wait a1 waiting
+resume main waiting
+stop main waiting
+resume a1 idle
+
+# a subagent's wait clears on its own stop
+session subagent-wait-cleared-by-subagent-stop
+prompt main working
+agent-on a1 working
+wait a1 waiting
+resume main waiting
+agent-off a1 working
+stop main idle
+
+# a prompt resolved by a flow that runs no tool hooks: its Notification
+# raises nothing, so the turn reads working and then idle
+session no-tool-hooks
+prompt main working
+stop main idle
+
+# the main agent's wait and a subagent's are separate
+session two-waits
+prompt main working
+wait main waiting
+wait a1 waiting
+prompt main waiting
+resume a1 working
+stop main idle
+
+# a failed tool clears its actor's wait as a finished one does
+session failure-clears-own-wait
+prompt main working
+agent-on a1 working
+wait a1 waiting
+resume main waiting
+resume a1 working
+
+# a wait with no prompt before it reads working once the main agent clears it
+session wait-without-prompt
+wait main waiting
+resume main working
+stop main idle
+
+session wait-without-prompt-then-prompt
+wait main waiting
+prompt main working
+resume main working
+
+session resume-with-nothing-waiting
+start main idle
+resume main idle

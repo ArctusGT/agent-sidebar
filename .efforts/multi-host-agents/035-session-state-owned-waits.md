@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** `claude-session-state` records each wait against the actor it blocks, the main agent or one subagent, and derives the session's state by priority, waiting over working over idle, so a question left for the Maintainer shows as waiting whatever the other actors do, and a wait no event can resolve is never raised
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
@@ -51,7 +51,9 @@ No event fires when a prompt is denied by hand.
   replays to the same words as before.
 - The Maintainer accepted the trade: a dialog raised by a flow with no
   tool hooks, such as the auto-mode setup's save, no longer shows as
-  waiting at all, in place of showing it forever.
+  waiting at all, in place of showing it forever. An MCP elicitation
+  dialog, which the old `Notification` matcher's `elicitation_dialog`
+  raised, no longer shows as waiting either.
 
 **Key interfaces:**
 - `claude-session-state`'s events and the state file it writes under
@@ -68,13 +70,13 @@ No event fires when a prompt is denied by hand.
   misreport is seen
 
 **Acceptance criteria:**
-- [ ] The replay check ships, answers `--help`, and runs the three
+- [x] The replay check ships, answers `--help`, and runs the three
       sequences above and the one-actor sequences to the words stated,
       from a clean checkout on the Mac
-- [ ] With the replay check, a wait raised by a subagent stands through
+- [x] With the replay check, a wait raised by a subagent stands through
       the main agent's `PostToolUse` and `Stop`, and clears on that
       subagent's next `PostToolUse` or its `SubagentStop`
-- [ ] `claude-sessions` and `claude-sidebar-loop sessions` still agree
+- [x] `claude-sessions` and `claude-sidebar-loop sessions` still agree
       byte for byte over the shipped comparison, with state files the
       new script wrote
 - [ ] The Maintainer runs the hooks experiment again, with a subagent
