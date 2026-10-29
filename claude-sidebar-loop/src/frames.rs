@@ -880,7 +880,8 @@ impl Clawd {
         }
         let waiting = pose_ids(waiting_poses);
         let waiting_on_subagents = pose_ids(on_subagents_poses);
-        let checking_shells = pose_ids(checking_shells());
+        let checking_shells_poses = checking_shells();
+        let checking_shells = pose_ids(checking_shells_poses);
         let standing = pose_ids(vec![pose(STAND)]);
         Clawd {
             poses,
@@ -1201,7 +1202,7 @@ mod tests {
         let (animation, phase) = animation_of("idle", 0, 2);
         assert_eq!(animation, clawd.checking_shells);
         assert_eq!(phase, djb2("s1") as usize);
-        // the watch check is a pose no other animation takes
+        // the watch check is a pose the wait never takes; the glance it shares
         let watch = Wait {
             eyes: Side::Left,
             arm: 2,
@@ -1215,6 +1216,8 @@ mod tests {
         .pose();
         let shown: Vec<&Pose> = animation.iter().map(|&id| &clawd.poses[id]).collect();
         assert!(shown.contains(&&watch) && shown.contains(&&glance));
+        let waits: Vec<&Pose> = clawd.waiting.iter().map(|&id| &clawd.poses[id]).collect();
+        assert!(!waits.contains(&&watch));
         assert_eq!(animation.len(), 48);
     }
 
