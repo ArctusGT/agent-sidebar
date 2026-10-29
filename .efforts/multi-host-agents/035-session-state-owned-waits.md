@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** `claude-session-state` records each wait against the actor it blocks, the main agent or one subagent, and derives the session's state by priority, waiting over working over idle, so a question left for the Maintainer shows as waiting whatever the other actors do, and a wait no event can resolve is never raised
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:**
 
 **Current behavior:**
@@ -79,12 +79,12 @@ No event fires when a prompt is denied by hand.
 - [x] `claude-sessions` and `claude-sidebar-loop sessions` still agree
       byte for byte over the shipped comparison, with state files the
       new script wrote
-- [ ] The Maintainer runs the hooks experiment again, with a subagent
+- [x] The Maintainer runs the hooks experiment again, with a subagent
       command that does prompt, and sees the sidebar hold waiting while
       the question is up as the subagent completes, and sees waiting
       clear after denying the subagent's prompt once that subagent
       moves on or stops
-- [ ] A session that ran the auto-mode setup's save reads idle in the
+- [x] A session that ran the auto-mode setup's save reads idle in the
       sidebar once the chat ends, on the Mac and on remote-1 after stow
 
 **Out of scope:**
