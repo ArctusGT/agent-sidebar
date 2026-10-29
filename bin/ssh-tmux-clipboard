@@ -29,9 +29,8 @@ sub capture {
     if (!$pid) {
         open STDIN,  '<', '/dev/null';
         open STDERR, '>', '/dev/null';
-        { no warnings 'exec'; exec @_ }
         # not exit: that would run END and remove the socket
-        POSIX::_exit(127);
+        exec @_ or POSIX::_exit(127);
     }
     binmode $out;
     local $/;
@@ -50,16 +49,25 @@ sub wayland_display {
     return $ENV{WAYLAND_DISPLAY} if length($ENV{WAYLAND_DISPLAY} // '');
     return unless $ENV{TMUX};
     for my $pid (split /\n/, capture('tmux', 'list-clients', '-F', '#{client_pid}')) {
-        open my $env, '<', "/proc/$pid/environ" or next;
-        local $/ = "\0";
-        while (<$env>) { return $1 if /\AWAYLAND_DISPLAY=(.+?)\0?\z/ }
+        my $display = display_of($pid);
+        return $display if defined $display;
     }
+    return;
+}
+
+# the WAYLAND_DISPLAY in process PID's environment, or undef
+sub display_of {
+    my ($pid) = @_;
+    open my $env, '<', "/proc/$pid/environ" or return;
+    local $/ = "\0";
+    while (<$env>) { return $1 if /\AWAYLAND_DISPLAY=(.+?)\0?\z/ }
     return;
 }
 
 # the Wayland clipboard's image as PNG bytes, or ''
 sub wayland_png {
-    my $display = wayland_display() // return '';
+    my $display = wayland_display();
+    return '' unless defined $display;
     local $ENV{WAYLAND_DISPLAY} = $display;
     return capture('wl-paste', '--type', 'image/png');
 }
