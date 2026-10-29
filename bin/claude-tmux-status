@@ -36,7 +36,8 @@ case $1 in
     # show another of the workstation's windows), and the sidebar is the only
     # signal, so mark it.
     viewing=$(tmux display -p -t "$pane" '#{&&:#{window_active},#{session_attached}}')
-    [[ $viewing == 1 && -z $SSH_CONNECTION ]] || tmux set -w -t "$pane" @claude_wait 1
+    [[ $viewing == 1 && -z $SSH_CONNECTION ]] && exit 0
+    tmux set -w -t "$pane" @claude_wait 1
     ;;
   clear) tmux set -wu -t "$pane" @claude_wait ;;
 esac

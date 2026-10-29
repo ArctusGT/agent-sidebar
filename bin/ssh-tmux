@@ -41,18 +41,15 @@ clip_pid=$!
 cleanup() {
   kill "$clip_pid" 2>/dev/null
   rm -rf "$clip_dir"
-  if [[ -n $TMUX_PANE ]]; then untag; fi
+  [[ -z $TMUX_PANE ]] || tmux set -wu -t "$TMUX_PANE" @ssh_tmux 2>/dev/null
 }
 # the EXIT trap does the undoing; signals only need to exit to reach it
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
-# tag the local window so window keys pass through to it; untagged on ctrl-c
-# or a kill as well as a normal exit
-if [[ -n $TMUX_PANE ]]; then
-  tmux set -w -t "$TMUX_PANE" @ssh_tmux "$host"
-  untag() { tmux set -wu -t "$TMUX_PANE" @ssh_tmux 2>/dev/null; }
-fi
+# tag the local window so window keys pass through to it; cleanup untags it,
+# on ctrl-c or a kill as well as a normal exit
+[[ -z $TMUX_PANE ]] || tmux set -w -t "$TMUX_PANE" @ssh_tmux "$host"
 
 while :; do
   forward=()

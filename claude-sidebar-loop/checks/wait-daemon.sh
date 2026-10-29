@@ -34,13 +34,15 @@ tmux_on chkwaitd set -p -t "$unwatched" @claude_attach "$(sid 1)"
 tmux_on chkwaitd set -p -t "$watched" @claude_attach "$(sid 2)"
 
 # hook JSON on stdin, no TMUX_PANE, no SSH_CONNECTION
-hook() { # $1 session number
-  printf '{"session_id":"%s"}' "$(sid "$1")" |
-    in_scratch env -u TMUX -u TMUX_PANE -u SSH_CONNECTION "$repo/bin/claude-tmux-status" wait
+hook() { # $1 session number, then any environment to set
+  local n=$1; shift
+  printf '{"session_id":"%s"}' "$(sid "$n")" |
+    in_scratch env -u TMUX -u TMUX_PANE -u SSH_CONNECTION "$@" "$repo/bin/claude-tmux-status" wait
 }
 waiting() { tmux_on chkwaitd display -p -t "$1" '#{@claude_wait}'; }
-pane_bells() { tr -cd '\a' <"$run/unwatched.out" 2>/dev/null | wc -c | tr -d ' '; }
-bells() { tr -cd '\a' <"$run/relay.out" | wc -c | tr -d ' '; }
+count_bells() { tr -cd '\a' <"$1" 2>/dev/null | wc -c | tr -d ' '; }
+pane_bells() { count_bells "$run/unwatched.out"; }
+bells() { count_bells "$run/relay.out"; }
 
 # positive control: a bell written to the pane's tty and to the client's reaches both captures
 printf '\a' >"$(tmux_on chkwaitd display -p -t "$unwatched" '#{pane_tty}')"
@@ -61,7 +63,6 @@ sleep 0.5
 check "a session no pane shows marks nothing more" test "$(marks)" = "$marks_before"
 check "a session no pane shows rings no relay" test "$(bells)" -eq "$bells_before"
 # over ssh an attached, active window can still be one the workstation does not show
-printf '{"session_id":"%s"}' "$(sid 2)" |
-  in_scratch env -u TMUX -u TMUX_PANE SSH_CONNECTION="1 2 3 4" "$repo/bin/claude-tmux-status" wait
+hook 2 SSH_CONNECTION="1 2 3 4"
 check "a watched pane's window is marked when the hook came over ssh" test "$(waiting "$watched")" = 1
 exit $fail
