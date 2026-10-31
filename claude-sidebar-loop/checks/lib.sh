@@ -60,6 +60,21 @@ state() { # $1 id, $2 pane, $3 state, $4 cwd
   mv "$run/state/claude-sessions/$1.json.new" "$run/state/claude-sessions/$1.json"
 }
 
+# PATH with each directory holding command $1 swapped for a copy of it without $1
+path_without() { # $1 command
+  local dir dirs cmd mirror path=
+  IFS=: read -r -a dirs <<<"$PATH"
+  for dir in "${dirs[@]}"; do
+    if [[ -e $dir/$1 ]]; then
+      mirror=$(mktemp -d "$run/path.XXXXXX")
+      for cmd in "$dir"/*; do [[ ${cmd##*/} == "$1" ]] || ln -s "$cmd" "$mirror/"; done
+      dir=$mirror
+    fi
+    path+=${path:+:}$dir
+  done
+  echo "$path"
+}
+
 fail=0
 check() { # $1 description, $2.. test
   local what=$1; shift

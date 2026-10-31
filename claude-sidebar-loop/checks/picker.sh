@@ -10,7 +10,8 @@
 # lists the ssh config's hosts the hosts file lacks as it is typed (an Include
 # followed, wildcards left out), filters them by what follows, brings the sessions
 # back when it is deleted, completes on Tab, and Enter appends the pick, or the
-# alias named, to the hosts file, a symlink, leaving its comments;
+# alias named, to the hosts file, a symlink, leaving its comments, and runs
+# `push` to it (the stub ssh reaches remote-1's HOME, whose links it leaves);
 # `:nope` and Esc change nothing; M-w and M-Space close the picker.
 #   picker.sh     (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Four throwaway tmux servers: -L chkpickf is the frame, loading the repo's
@@ -189,7 +190,7 @@ refresh_rows() {
     mv "$run/claude-sidebar/rows.new" "$run/claude-sidebar/rows.0"
 }
 # M-Space on the frame's client, as the frame's own key table takes it
-press() { f send-keys -K -c "$client" M-Space; }
+press() { f send-keys -K -c "$client" M-Space & } # tmux 3.8 holds send-keys -K until the popup it opens closes
 open() { refresh_rows; press; wait_for "the picker" 5 picker_up; wait_for "the items" 10 loaded; wait_for "the scans" 10 not spinning; }
 close_picker() { key Escape; wait_for "the picker to close" 3 not picker_up; }
 float_gone() { [[ -z $(float_text) ]]; }
@@ -559,6 +560,8 @@ key Enter
 wait_for "the host appended" 5 grep -q 'ssh = "build.lab"' "$run/dotfiles/hosts.toml"
 check "the pick is appended with a name without a dot" grep -qxF 'name = "build-lab"' "$run/dotfiles/hosts.toml"
 check "the hosts file is still a symlink" test -L "$run/hosts.toml"
+wait_for "the push's report in the log" 8 grep -qs 'build.lab: left untouched' "$run/claude-sidebar.log"
+check ":connect pushes to the host it adds, and reports in the log" grep -qs 'build.lab: left untouched' "$run/claude-sidebar.log"
 check "the existing tables and comments are as they were" cmp -s <(head -c "$(stat -c %s "$run/hosts.before")" "$run/dotfiles/hosts.toml") "$run/hosts.before"
 check "the pick is the file's second [[host]] table" is "$(grep -cx '\[\[host\]\]' "$run/dotfiles/hosts.toml")" 2
 check "the loop's next gather lists the host's heading" grep -qa 'build-lab' <(env_for "$run/home" "$run/bin:$PATH" claude-sidebar-loop rows)

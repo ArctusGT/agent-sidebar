@@ -131,20 +131,6 @@ refuses_extra_argument() { # $1 case
 }
 check "a second argument prints usage, exits 2 and changes nothing" refuses_extra_argument extra
 
-# PATH with each directory holding command $1 swapped for a copy of it without $1
-path_without() { # $1 command
-  local dir dirs cmd mirror path=
-  IFS=: read -r -a dirs <<<"$PATH"
-  for dir in "${dirs[@]}"; do
-    if [[ -e $dir/$1 ]]; then
-      mirror=$(mktemp -d "$run/path.XXXXXX")
-      for cmd in "$dir"/*; do [[ ${cmd##*/} == "$1" ]] || ln -s "$cmd" "$mirror/"; done
-      dir=$mirror
-    fi
-    path+=${path:+:}$dir
-  done
-  echo "$path"
-}
 no_jq=$(path_without jq)
 lacks_jq() ( PATH=$no_jq; ! command -v jq >/dev/null )
 
