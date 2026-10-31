@@ -327,7 +327,7 @@ REMOTE
 # summary. A host-side file whose working tree differs from HEAD is named as not
 # pushed. Fails where the checkout has no commit or the host did not take it
 push_host() { # $1 ssh host
-  local host=$1 script=$self repo list sources dirty work line status=0
+  local host=$1 script=$self repo list sources dirty work tree line status=0
   [[ -L $script ]] && script=$(readlink "$script")
   repo=$(cd "$(dirname "$script")/.." && pwd)
   list=$(git -C "$repo" show HEAD:host-side 2>/dev/null) || {
@@ -343,15 +343,16 @@ push_host() { # $1 ssh host
   done <<<"$dirty"
   work=$(mktemp -d) || return 1
   # shellcheck disable=SC2086
-  git -C "$repo" archive HEAD host-side $sources | tar -x -C "$work" || { rm -rf "$work"; return 1; }
+  git -C "$repo" archive HEAD host-side $sources >"$work/src.tar" && tar -xf "$work/src.tar" -C "$work" || { rm -rf "$work"; return 1; }
   mkdir -p "$work/out/bin" "$work/out/state"
   while read -r source name; do
-    cp -p "$work/$source" "$work/out/bin/$name"
+    cp -p "$work/$source" "$work/out/bin/$name" || { echo "$host: not pushed, cannot stage $name"; rm -rf "$work"; return 1; }
   done <<<"$list"
   # the hash of the host-side files' blobs at HEAD, so it is the same for every
   # host pushed from one commit, whatever it took
   # shellcheck disable=SC2086
-  git -C "$repo" ls-tree HEAD -- host-side $sources | git hash-object --stdin >"$work/out/state/stamp"
+  tree=$(git -C "$repo" ls-tree HEAD -- host-side $sources) || { rm -rf "$work"; return 1; }
+  git hash-object --stdin <<<"$tree" >"$work/out/state/stamp"
   git -C "$repo" rev-parse HEAD >"$work/out/state/commit"
   # the master the loop's gather keeps, opened here if no gather has yet
   ssh_opts+=(-o ControlMaster=auto -o ControlPersist=60)
