@@ -19,7 +19,7 @@ sequence's state words and exits 0 with no `FAIL`, `compare-sessions.sh` prints
 `claude-sidebar-loop/target/` when it is missing.
 
 `claude-sidebar-loop/checks/` holds the scripts that check the sidebar and the
-binary (`--help` says what each does): `attach.sh` drives `attach`,
+binary (`--help` says what each does): `attach.sh` drives `attach`, `push.sh` drives `push` to stub hosts,
 `respawn.sh`, `keys.sh`, `close-pane.sh` and `e2e.sh` drive a sidebar or its
 keys, `picker.sh` drives the frame's `M-Space` picker against stub hosts,
 `wait-daemon.sh` drives the `claude-tmux-status` hook for a daemon job,
@@ -48,28 +48,39 @@ switches only that pane. Detaching the right pane closes the frame.
 
 ## Install on a host
 
-From a clone of this repo, on the host:
+On the workstation, from a clone of this repo:
 
-    ./install.sh workstation   # the workstation, which runs the frame
-    ./install.sh host          # a remote the workstation's sidebar lists
+    ./install.sh workstation
 
-Each script lands in `~/.local/bin` as a symlink into the clone, and on the
-workstation the frame's config as `~/.tmux-frame.conf`, so a pull updates
-them. The binary is built from the clone and copied to
-`~/.local/bin/claude-sidebar-loop`; run `install.sh` again after a pull to
-rebuild it. `host` installs what the workstation runs there:
-`claude-sessions`, the three scripts the hooks call (`claude-session-state`,
-`claude-statusline`, `claude-tmux-status`), and `claude-sidebar` with the
-binary, which the workstation runs there as `claude-sidebar attach` to open a
-background session, `claude-sidebar repos` to list the host's git repos and
-`claude-sidebar start` to start a new session in one of them or in `~`, and
-`xclip`, a stand-in for Claude Code's image paste (below).
-`workstation` adds `ssh-tmux`, `ssh-tmux-clipboard`, which `ssh-tmux` runs,
+Each script lands in `~/.local/bin` as a symlink into the clone, and the
+frame's config as `~/.tmux-frame.conf`, so a pull updates them. The binary is
+built from the clone and copied to `~/.local/bin/claude-sidebar-loop`; run
+`install.sh` again after a pull to rebuild it. `workstation` installs the host
+side below and adds `ssh-tmux`, `ssh-tmux-clipboard`, which `ssh-tmux` runs,
 `tmux-frame` and `tmux-mirror`.
 
 `install.sh` names any prerequisite that is missing (`--help` lists them per
 role), or a target already holding a file or a link elsewhere, and then
 changes nothing. A second run prints `nothing to change`.
+
+A remote host needs no clone and no build. From the workstation:
+
+    claude-sidebar push HOST
+
+puts the host side on HOST (an ssh destination, as the hosts file names
+them) from the clone's last commit, never its working tree, and `:connect` in
+the picker runs it for the host it adds. The host side is what `host-side`
+lists, which `install.sh host` links from a clone on the host itself and `push`
+copies as files: `claude-sessions`, the three scripts the hooks call (`claude-session-state`, `claude-statusline`,
+`claude-tmux-status`), `claude-sidebar`, which the workstation runs there as
+`claude-sidebar attach` to open a background session, `claude-sidebar repos` to
+list the host's git repos and `claude-sidebar start` to start a new session in
+one of them or in `~`, and `xclip`, a stand-in for Claude Code's image paste
+(below), which `push` leaves off a host with a real one, and removes where an
+earlier push left it. The host also keeps `stamp`, a hash of those files at the commit pushed, and `commit`, in
+`${XDG_STATE_HOME:-~/.local/state}/claude-sidebar`. `claude-sidebar push --help`
+says the rest. A host where any of the five scripts is a link, as its own
+`install.sh host` makes them, is left untouched.
 
 ## What a host's configuration wires in
 
@@ -127,8 +138,9 @@ wildcards left out) that the file lacks, filtered by what follows it, Tab
 completes it, and Enter appends the one picked, or the one named, as a table,
 its `name` the alias with `.` and `:` made `-` (and a number after it where
 another host, or `local`, has the name). The loop rereads the file at each
-gather. The new host runs the hook side only once `install.sh host` has been
-run on it.
+gather. The new host runs the hook side once `:connect` has pushed it there
+(its summary, such as `iot-1: pushed, missing jq`, shows in tmux's message
+line, and the whole report is in `${TMPDIR:-/tmp}/claude-sidebar.log`).
 
 A second relay to the same host adds a second client to its tmux, and the
 sidebar's jumps can then move the wrong one. A relay the sidebar did not

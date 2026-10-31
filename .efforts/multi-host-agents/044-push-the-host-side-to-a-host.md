@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** The workstation puts the sidebar's host side on a remote host over ssh, from its checkout's last commit, so a host needs no checkout of this repo, no `install.sh host` run by hand, and no loop built there
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
@@ -56,24 +56,24 @@ sessions through `claude-sidebar-loop sessions`, a reader
   rather than copy
 
 **Acceptance criteria:**
-- [ ] `attach` opens a background session's pane with no
+- [x] `attach` opens a background session's pane with no
       `claude-sidebar-loop` on the host, and `install.sh host` no longer
       builds the loop
-- [ ] `push` to a host with nothing installed leaves the host side in
+- [x] `push` to a host with nothing installed leaves the host side in
       `~/.local/bin`, and the sidebar lists the host's sessions from the
       next gather
-- [ ] A host-side file changed but not committed is not pushed, and
+- [x] A host-side file changed but not committed is not pushed, and
       `push` names it
-- [ ] A second `push` from the same commit changes nothing on the host
-- [ ] The stamp is the same across two hosts pushed from one commit, one
+- [x] A second `push` from the same commit changes nothing on the host
+- [x] The stamp is the same across two hosts pushed from one commit, one
       with a real `xclip` and one without, and changes when a host-side
       file does; the commit is recorded beside it
-- [ ] The stand-in lands on a host with no `xclip` and not on one with
+- [x] The stand-in lands on a host with no `xclip` and not on one with
       it, and the report says which
-- [ ] A missing prerequisite is named, and the scripts still land
-- [ ] A host installed with `install.sh host` from its own checkout is
+- [x] A missing prerequisite is named, and the scripts still land
+- [x] A host installed with `install.sh host` from its own checkout is
       left as it was
-- [ ] `:connect` pushes to the host it adds and reports in tmux's message
+- [x] `:connect` pushes to the host it adds and reports in tmux's message
       line and the log
 - [ ] **Maintainer:** From the Mac, `:connect iot-1` (or a push to it)
       leaves iot-1 listing its sessions and its repos in the picker
