@@ -5,8 +5,8 @@
 # is the same on a host with a real xclip as on one without and moves with a
 # host-side file, the commit beside it; the xclip stand-in lands only where the
 # host has none, and one an earlier push left is removed once the host has
-# one; a script that lost its exec bit is pushed again; a missing jq, bash 5, tmux or curl, and a missing claude, are
-# named with the scripts still landing; a host installed with install.sh host is
+# one; a script that lost its exec bit is pushed again; a missing jq, bash 5,
+# tmux or curl, and a missing claude, are named with the scripts still landing; a host installed with install.sh host is
 # left as it was; `--tmux` writes the log and ends in a tmux message.
 #   push.sh          (no arguments)
 # The checkout is a scratch git repo holding copies of the host-side files, so

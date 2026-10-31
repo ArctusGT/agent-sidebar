@@ -111,29 +111,29 @@
 #                     put the host side on ssh host HOST, an ssh destination
 #                     as the hosts file names them, from the HEAD of this
 #                     checkout (never its working tree: a file changed since
-#                     is named as not pushed), over the sidebar's ssh master, so the host needs
-#                     no checkout and no install.sh. Puts in ~/.local/bin,
-#                     each replaced whole, beside and renamed, claude-sessions,
-#                     claude-session-state, claude-statusline,
+#                     is named as not pushed), over the sidebar's ssh master,
+#                     so the host needs no checkout and no install.sh. Puts in
+#                     ~/.local/bin, each replaced whole, beside and renamed,
+#                     claude-sessions, claude-session-state, claude-statusline,
 #                     claude-tmux-status, claude-sidebar and, only where the
 #                     host has no xclip of its own on its PATH, xclip, the
 #                     stand-in for Claude Code's image paste, which a push
-#                     removes where an earlier one left it and the host now has
-#                     a real xclip. Also puts in
+#                     removes where an earlier push left it and the host now
+#                     has a real xclip. Also puts in
 #                     ${XDG_STATE_HOME:-~/.local/state}/claude-sidebar the
 #                     stamp, a hash of those files at HEAD (the same for every
 #                     host pushed from one commit), and commit, the commit.
 #                     (host-side lists them: install.sh reads it too.) Names a
-#                     prerequisite the host lacks (jq, bash 5, tmux, curl) and a
-#                     host with no claude on its PATH, and still pushes. A
-#                     host whose scripts in ~/.local/bin are links, from its
-#                     own install.sh host, is left untouched. The last line
-#                     of the report is its summary. With --tmux, as the
-#                     picker's :connect runs it, the report goes to
-#                     ${TMPDIR:-/tmp}/claude-sidebar.log and the summary to
-#                     tmux's message line. What a push put on a host stays
-#                     when the host leaves the hosts file: take it off by
-#                     hand, the files and state directory named above
+#                     prerequisite the host lacks (jq, bash 5, tmux, curl) and
+#                     a host with no claude on its PATH, and still pushes. A
+#                     host where any of the five scripts in ~/.local/bin is a
+#                     link, as its own install.sh host makes them, is left
+#                     untouched. The last line of the report is its summary.
+#                     With --tmux, as the picker's :connect runs it, the
+#                     report goes to ${TMPDIR:-/tmp}/claude-sidebar.log and
+#                     the summary to tmux's message line. What a push put on a
+#                     host stays when the host leaves the hosts file: take it
+#                     off by hand, the files and state directory named above
 #   keys frame        apply the keybindings file: bind the frame's keys in the
 #                     tmux it runs under (the frame's conf calls it, and a
 #                     reload of that conf calls it again). The file is
