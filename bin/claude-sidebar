@@ -330,10 +330,11 @@ push_host() { # $1 ssh host
   local host=$1 script=$self repo list sources dirty work line status=0
   [[ -L $script ]] && script=$(readlink "$script")
   repo=$(cd "$(dirname "$script")/.." && pwd)
-  if ! list=$(git -C "$repo" show HEAD:host-side 2>/dev/null | awk '$1 !~ /^#/ && NF == 2'); then
+  list=$(git -C "$repo" show HEAD:host-side 2>/dev/null) || {
     echo "$host: not pushed, $repo is no checkout of agent-sidebar with a commit: push runs from the workstation's"
     return 1
-  fi
+  }
+  list=$(awk '$1 !~ /^#/ && NF == 2' <<<"$list")
   sources=$(awk '{print $1}' <<<"$list")
   # shellcheck disable=SC2086
   dirty=$(git -C "$repo" diff --name-only HEAD -- host-side $sources)

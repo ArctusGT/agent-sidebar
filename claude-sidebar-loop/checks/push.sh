@@ -150,6 +150,10 @@ chmod +x "$run/bin/tmux"
 check "--tmux: the message line gets the summary" grep -qxF 'display-message tmuxhost: pushed' "$run/messages"
 check "--tmux: the log gets the whole report" grep -q 'tmuxhost: pushed claude-sessions' "$run/claude-sidebar.log"
 
+# a copy of the script outside any checkout names that, not git's error
+mkdir -p "$run/loose/bin"
+cp "$sidebar" "$run/loose/bin/"
+check "push from outside a checkout names that and exits 1" grep -q 'no checkout of agent-sidebar' <("$run/loose/bin/claude-sidebar" push somehost 2>&1)
 check "push with no host prints usage and exits 2" test "$("$sidebar" push 2>/dev/null; echo $?)" = 2
 check "push --help lists the files it puts on a host" grep -q 'claude-tmux-status, claude-sidebar and' <("$sidebar" push --help)
 exit $fail
