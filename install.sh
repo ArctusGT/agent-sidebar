@@ -4,9 +4,9 @@
 # on a workstation the loop built from this checkout as
 # ~/.local/bin/claude-sidebar-loop. A pull updates the scripts; running it again
 # rebuilds the loop. A host needs no checkout: `claude-sidebar push` from a
-# workstation puts what `host` links on it (the list is `host-side`). Also points this
-# checkout's git at dev/githooks (core.hooksPath), which git never takes up
-# from a pull: post-merge there removes an agent's worktree once merged.
+# workstation puts on it what `host` links, as listed in `host-side`. Also
+# points this checkout's git at dev/githooks (core.hooksPath), which git never
+# takes up from a pull: post-merge there removes an agent's worktree once merged.
 #   install.sh host          a remote whose sessions a workstation's sidebar
 #                            lists and opens: claude-sessions,
 #                            claude-session-state, claude-statusline,
@@ -30,7 +30,8 @@ bin=$HOME/.local/bin
 # each target and the file in this checkout it links to, side by side
 targets=() sources=()
 link() { targets+=("$1"); sources+=("$2"); }
-# a host's part, then what the workstation adds for the frame
+# what the workstation adds for the frame; a host's part is the list in
+# host-side, read below
 scripts=()
 needs=(jq bash:5.0 tmux curl)
 (( $# == 1 )) || { usage >&2; exit 2; }

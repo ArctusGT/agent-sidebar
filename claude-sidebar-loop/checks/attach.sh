@@ -14,7 +14,8 @@ scratch chkattach
 cleanup() { tmux_on chkattach kill-server 2>/dev/null; kill $live 2>/dev/null; rm -rf "$run"; }
 trap cleanup EXIT
 
-# a stub loop records any run of it, as a host with the loop would answer
+# lib.sh links the crate's loop here; a stub in its place records any run, and
+# claude-sessions stays the repo's own script
 rm "$run/bin/claude-sidebar-loop"
 printf '#!/bin/sh\necho spawned >>"%s/spawns"\n' "$run" >"$run/bin/claude-sidebar-loop"
 chmod +x "$run/bin/claude-sidebar-loop"

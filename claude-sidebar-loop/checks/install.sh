@@ -4,9 +4,9 @@
 # and a missing prerequisite.
 # Prints one ok or FAIL line per case.
 #   install.sh   (no arguments)
-# Builds the loop into the crate's target/, as the workstation install does. Changes
-# nothing outside its temporary directory, where each case's git config is
-# too (GIT_CONFIG); keeps the real CARGO_HOME and
+# The workstation case builds the loop into the crate's target/, as the installer
+# does. Changes nothing outside its temporary directory, where each case's git
+# config is too (GIT_CONFIG); keeps the real CARGO_HOME and
 # RUSTUP_HOME, so cargo finds its toolchain under the scratch HOME. TMPDIR
 # chooses where that directory goes.
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
@@ -40,9 +40,9 @@ source_of() { # $1 name
   esac
 }
 
-# whether HOME=$run/$1's ~/.local/bin holds links named $2 (and, where $3 is
-# loop, the loop), each pointing at its file in this checkout
-links_exactly() { # $1 case, $2 names, $3 loop or nothing
+# whether HOME=$run/$1's ~/.local/bin holds links named $2, each pointing at its
+# file in this checkout, and nothing else but the file $3 when one is given
+links_exactly() { # $1 case, $2 names, $3 an extra file's name, or nothing
   local bin=$run/$1/.local/bin name
   [[ $(cd "$bin" && ls | tr '\n' ' ') == "$(printf '%s\n' $2 $3 | sort | tr '\n' ' ')" ]] || return 1
   for name in $2; do

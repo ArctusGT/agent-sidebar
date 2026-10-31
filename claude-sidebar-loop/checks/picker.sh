@@ -190,7 +190,7 @@ refresh_rows() {
     mv "$run/claude-sidebar/rows.new" "$run/claude-sidebar/rows.0"
 }
 # M-Space on the frame's client, as the frame's own key table takes it
-press() { f send-keys -K -c "$client" M-Space & } # tmux 3.8 holds send-keys -K until the popup it opens closes
+press() { f send-keys -K -c "$client" M-Space & } # backgrounded: tmux 3.8 holds send-keys -K until the popup it opens closes
 open() { refresh_rows; press; wait_for "the picker" 5 picker_up; wait_for "the items" 10 loaded; wait_for "the scans" 10 not spinning; }
 close_picker() { key Escape; wait_for "the picker to close" 3 not picker_up; }
 float_gone() { [[ -z $(float_text) ]]; }

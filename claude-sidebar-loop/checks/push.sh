@@ -5,8 +5,8 @@
 # is the same on a host with a real xclip as on one without and moves with a
 # host-side file, the commit beside it; the xclip stand-in lands only where the
 # host has none; a missing jq, bash 5, tmux or curl, and a missing claude, are
-# named with the scripts still landing; a host installed with install.sh host is left
-# as it was; `--tmux` writes the log and ends in a tmux message.
+# named with the scripts still landing; a host installed with install.sh host is
+# left as it was; `--tmux` writes the log and ends in a tmux message.
 #   push.sh          (no arguments)
 # The checkout is a scratch git repo holding copies of the host-side files, so
 # a commit and a changed file there touch nothing real. A stub ssh runs each
@@ -79,6 +79,7 @@ check "the report says the stand-in landed" grep -q 'xclip, the stand-in' "$run/
 check "the commit is recorded" test "$(cat "$(state_of plain)/commit")" = "$(git -C "$run/co" rev-parse HEAD)"
 check "the stamp is recorded" test -s "$(state_of plain)/stamp"
 check "the pushed claude-sessions runs on the host" test -z "$(HOME=$(home_of plain) XDG_STATE_HOME= "$(bin_of plain)/claude-sessions")"
+# the five scripts, xclip, then the stamp and the commit
 check "nothing but the files and the state is left behind" test "$(cd "$(home_of plain)" && find . -type f | wc -l | tr -d " ")" = 8
 
 # a second push from the same commit writes nothing
