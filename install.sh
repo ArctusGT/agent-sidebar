@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
 # install.sh: put the Claude sessions sidebar in place for this host's role, as
 # symlinks into this checkout at the paths the scripts call each other by, and
-# the loop built from this checkout as ~/.local/bin/claude-sidebar-loop. A pull
-# updates the scripts; running it again rebuilds the loop. Also points this
+# on a workstation the loop built from this checkout as
+# ~/.local/bin/claude-sidebar-loop. A pull updates the scripts; running it again
+# rebuilds the loop. A host needs no checkout: `claude-sidebar push` from a
+# workstation puts what `host` links on it (the list is `host-side`). Also points this
 # checkout's git at dev/githooks (core.hooksPath), which git never takes up
 # from a pull: post-merge there removes an agent's worktree once merged.
 #   install.sh host          a remote whose sessions a workstation's sidebar
 #                            lists and opens: claude-sessions,
 #                            claude-session-state, claude-statusline,
-#                            claude-tmux-status, claude-sidebar and the loop,
+#                            claude-tmux-status, claude-sidebar and
 #                            ~/.local/bin/xclip, a stand-in answering
 #                            Claude Code's image paste from the workstation
-#   install.sh workstation   the host's part, plus ssh-tmux,
+#   install.sh workstation   the host's part and the loop, plus ssh-tmux,
 #                            ssh-tmux-clipboard, tmux-frame, tmux-mirror and
 #                            tmux/tmux-frame.conf as ~/.tmux-frame.conf
-# Needs jq, bash 5, tmux, cargo 1.92 and curl (which the xclip stand-in runs)
-# for both roles, and fzf 0.74 and perl for the workstation. Changes
+# Needs jq, bash 5, tmux and curl (which the xclip stand-in runs) for both
+# roles, and cargo 1.92, fzf 0.74 and perl for the workstation. Changes
 # nothing while one is missing, or while
 # a target holds anything but its link into this checkout, or the checkout's
 # core.hooksPath names somewhere else.
@@ -29,21 +31,24 @@ bin=$HOME/.local/bin
 targets=() sources=()
 link() { targets+=("$1"); sources+=("$2"); }
 # a host's part, then what the workstation adds for the frame
-scripts=(claude-sessions claude-session-state claude-statusline claude-tmux-status claude-sidebar)
-needs=(jq bash:5.0 tmux cargo:1.92 curl)
+scripts=()
+needs=(jq bash:5.0 tmux curl)
 (( $# == 1 )) || { usage >&2; exit 2; }
 case $1 in
   --help) usage; exit 0 ;;
   host) ;;
   workstation)
     scripts+=(ssh-tmux ssh-tmux-clipboard tmux-frame tmux-mirror)
-    needs+=(fzf:0.74 perl)
+    needs+=(cargo:1.92 fzf:0.74 perl)
     link "$HOME/.tmux-frame.conf" "$repo/tmux/tmux-frame.conf" ;;
   *) usage >&2; exit 2 ;;
 esac
 role=$1
+while read -r source name; do
+  case $source in '' | '#'*) continue ;; esac
+  link "$bin/$name" "$repo/$source"
+done <"$repo/host-side"
 for name in "${scripts[@]}"; do link "$bin/$name" "$repo/bin/$name"; done
-link "$bin/xclip" "$repo/bin/xclip-from-workstation"
 
 version_of() { # $1 a command; the first major.minor its --version prints
   "$1" --version 2>/dev/null | awk 'match($0, /[0-9]+\.[0-9]+/) {print substr($0, RSTART, RLENGTH); exit}'
@@ -92,7 +97,7 @@ for i in "${!targets[@]}"; do
 done
 # the loop is copied in place, over a real file such as cargo install left,
 # but never through a link
-if [[ -L $bin/claude-sidebar-loop ]]; then
+if [[ $role == workstation && -L $bin/claude-sidebar-loop ]]; then
   echo "install.sh: ~/.local/bin/claude-sidebar-loop links to $(readlink "$bin/claude-sidebar-loop"), where the loop is copied" >&2
   taken=1
 fi
@@ -104,19 +109,21 @@ if [[ -n $hooks && $hooks != dev/githooks && $hooks != "$repo/dev/githooks" ]]; 
 fi
 (( taken )) && { echo "install.sh: changed nothing; move those aside and run it again" >&2; exit 1; }
 
-crate=$repo/claude-sidebar-loop
-cargo build --quiet --locked --release --manifest-path "$crate/Cargo.toml" --target-dir "$crate/target" || exit 1
 changed=0
 mkdir -p "$bin"
-built=$crate/target/release/claude-sidebar-loop
-# cargo install would replace the loop on every run, built or not; a copy made
-# only when the build differs leaves a second run changing nothing. The copy is
-# renamed into place, so a running loop keeps the file it started from
-if ! cmp -s "$built" "$bin/claude-sidebar-loop"; then
-  cp "$built" "$bin/.claude-sidebar-loop.new" &&
-    mv -f "$bin/.claude-sidebar-loop.new" "$bin/claude-sidebar-loop" || exit 1
-  echo "installed ~/.local/bin/claude-sidebar-loop"
-  changed=1
+if [[ $role == workstation ]]; then
+  crate=$repo/claude-sidebar-loop
+  cargo build --quiet --locked --release --manifest-path "$crate/Cargo.toml" --target-dir "$crate/target" || exit 1
+  built=$crate/target/release/claude-sidebar-loop
+  # cargo install would replace the loop on every run, built or not; a copy made
+  # only when the build differs leaves a second run changing nothing. The copy is
+  # renamed into place, so a running loop keeps the file it started from
+  if ! cmp -s "$built" "$bin/claude-sidebar-loop"; then
+    cp "$built" "$bin/.claude-sidebar-loop.new" &&
+      mv -f "$bin/.claude-sidebar-loop.new" "$bin/claude-sidebar-loop" || exit 1
+    echo "installed ~/.local/bin/claude-sidebar-loop"
+    changed=1
+  fi
 fi
 
 for i in "${todo[@]}"; do

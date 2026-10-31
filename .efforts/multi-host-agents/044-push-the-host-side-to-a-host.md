@@ -56,7 +56,7 @@ sessions through `claude-sidebar-loop sessions`, a reader
   rather than copy
 
 **Acceptance criteria:**
-- [ ] `attach` opens a background session's pane with no
+- [x] `attach` opens a background session's pane with no
       `claude-sidebar-loop` on the host, and `install.sh host` no longer
       builds the loop
 - [ ] `push` to a host with nothing installed leaves the host side in

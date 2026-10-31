@@ -4,7 +4,7 @@
 # and a missing prerequisite.
 # Prints one ok or FAIL line per case.
 #   install.sh   (no arguments)
-# Builds the loop into the crate's target/, as the installer does. Changes
+# Builds the loop into the crate's target/, as the workstation install does. Changes
 # nothing outside its temporary directory, where each case's git config is
 # too (GIT_CONFIG); keeps the real CARGO_HOME and
 # RUSTUP_HOME, so cargo finds its toolchain under the scratch HOME. TMPDIR
@@ -40,11 +40,11 @@ source_of() { # $1 name
   esac
 }
 
-# whether HOME=$run/$1's ~/.local/bin holds links named $2 (and the loop), each
-# pointing at its file in this checkout
-links_exactly() { # $1 case, $2 names
+# whether HOME=$run/$1's ~/.local/bin holds links named $2 (and, where $3 is
+# loop, the loop), each pointing at its file in this checkout
+links_exactly() { # $1 case, $2 names, $3 loop or nothing
   local bin=$run/$1/.local/bin name
-  [[ $(cd "$bin" && ls | tr '\n' ' ') == "$(printf '%s\n' $2 claude-sidebar-loop | sort | tr '\n' ' ')" ]] || return 1
+  [[ $(cd "$bin" && ls | tr '\n' ' ') == "$(printf '%s\n' $2 $3 | sort | tr '\n' ' ')" ]] || return 1
   for name in $2; do
     [[ -L $bin/$name && $(readlink "$bin/$name") == "$(source_of "$name")" ]] || return 1
   done
@@ -63,13 +63,13 @@ frame_config_linked() { # $1 case
 install_in host host
 check "host: exits 0" test $? -eq 0
 check "host: links its scripts and xclip, nothing else" links_exactly host "$host_links"
-check "host: installs the loop" loop_installed host
+check "host: builds and installs no loop" test ! -e "$run/host/.local/bin/claude-sidebar-loop"
 check "host: leaves the frame's config out" test ! -e "$run/host/.tmux-frame.conf" -a ! -L "$run/host/.tmux-frame.conf"
 check "host: points the checkout's hooks at dev/githooks" hooks_set host
 
 install_in ws workstation
 check "workstation: exits 0" test $? -eq 0
-check "workstation: links the host's links and the frame's scripts, nothing else" links_exactly ws "$workstation_links"
+check "workstation: links the host's links and the frame's scripts, nothing else" links_exactly ws "$workstation_links" claude-sidebar-loop
 check "workstation: installs the loop" loop_installed ws
 check "workstation: links the frame's config" frame_config_linked ws
 check "workstation: points the checkout's hooks at dev/githooks" hooks_set ws
@@ -131,21 +131,21 @@ refuses_extra_argument() { # $1 case
 }
 check "a second argument prints usage, exits 2 and changes nothing" refuses_extra_argument extra
 
-# PATH with each directory holding jq swapped for a copy of it without jq
-no_jq_path() {
+# PATH with each directory holding command $1 swapped for a copy of it without $1
+path_without() { # $1 command
   local dir dirs cmd mirror path=
   IFS=: read -r -a dirs <<<"$PATH"
   for dir in "${dirs[@]}"; do
-    if [[ -e $dir/jq ]]; then
+    if [[ -e $dir/$1 ]]; then
       mirror=$(mktemp -d "$run/path.XXXXXX")
-      for cmd in "$dir"/*; do [[ ${cmd##*/} == jq ]] || ln -s "$cmd" "$mirror/"; done
+      for cmd in "$dir"/*; do [[ ${cmd##*/} == "$1" ]] || ln -s "$cmd" "$mirror/"; done
       dir=$mirror
     fi
     path+=${path:+:}$dir
   done
   echo "$path"
 }
-no_jq=$(no_jq_path)
+no_jq=$(path_without jq)
 lacks_jq() ( PATH=$no_jq; ! command -v jq >/dev/null )
 
 # whether $2 under HOME=$run/$1, with PATH lacking jq, names jq, exits
@@ -158,5 +158,13 @@ names_missing_jq() { # $1 case, $2 role
 check "the PATH made for the next cases lacks jq" lacks_jq
 check "host: with PATH lacking jq, names jq and links nothing" names_missing_jq nojq-host host
 check "workstation: with PATH lacking jq, names jq and links nothing" names_missing_jq nojq-ws workstation
+
+
+# whether host under HOME=$run/nocargo, with PATH lacking cargo, installs
+no_cargo=$(path_without cargo)
+installs_without_cargo() {
+  ( PATH=$no_cargo; ! command -v cargo >/dev/null && install_in nocargo host )
+}
+check "host: with PATH lacking cargo, installs: it builds nothing" installs_without_cargo
 
 exit $fail
