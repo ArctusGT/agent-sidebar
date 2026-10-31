@@ -4,7 +4,8 @@
 # naming a changed file as not pushed; a second push changes nothing; the stamp
 # is the same on a host with a real xclip as on one without and moves with a
 # host-side file, the commit beside it; the xclip stand-in lands only where the
-# host has none; a missing jq, bash 5, tmux or curl, and a missing claude, are
+# host has none, and one an earlier push left is removed once the host has
+# one; a script that lost its exec bit is pushed again; a missing jq, bash 5, tmux or curl, and a missing claude, are
 # named with the scripts still landing; a host installed with install.sh host is
 # left as it was; `--tmux` writes the log and ends in a tmux message.
 #   push.sh          (no arguments)
@@ -125,10 +126,11 @@ check "the commit moved with it" test "$(cat "$(state_of plain)/commit")" = "$(g
 # a stand-in left by an earlier push is removed once the host has a real xclip
 mkdir -p "$run/hosts/stale"
 push stale >/dev/null 2>&1
+check "the first push to the host left the stand-in" test -f "$(bin_of stale)/xclip"
 echo "$run/realx:$base_path" >"$run/hosts/stale/path"
 push stale >"$run/stale.out" 2>&1
-check "a stand-in an earlier push left is removed where the host now has xclip, and the report says so" \
-  test ! -e "$(bin_of stale)/xclip" && grep -q 'removed the stand-in' "$run/stale.out"
+check "a stand-in an earlier push left is removed where the host now has xclip" test ! -e "$(bin_of stale)/xclip"
+check "the report says it removed the stand-in" grep -q 'removed the stand-in' "$run/stale.out"
 check "the host's own script files are all still there" has_pushed stale "$run/co" no
 # a script that lost its exec bit is replaced, though its content is the same
 chmod -x "$(bin_of plain)/claude-sessions"

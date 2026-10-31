@@ -76,7 +76,7 @@ copies as files: `claude-sessions`, the three scripts the hooks call (`claude-se
 `claude-sidebar attach` to open a background session, `claude-sidebar repos` to
 list the host's git repos and `claude-sidebar start` to start a new session in
 one of them or in `~`, and `xclip`, a stand-in for Claude Code's image paste
-(below), which `push` leaves off a host with a real one. The host also keeps
+(below), which `push` leaves off a host with a real one, and removes where an earlier push left it. The host also keeps
 `stamp`, a hash of those files at the commit pushed, and `commit`, in
 `${XDG_STATE_HOME:-~/.local/state}/claude-sidebar`. `claude-sidebar push --help`
 says the rest. A host whose scripts are links from its own `install.sh host` is

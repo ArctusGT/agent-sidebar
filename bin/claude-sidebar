@@ -117,7 +117,9 @@
 #                     claude-session-state, claude-statusline,
 #                     claude-tmux-status, claude-sidebar and, only where the
 #                     host has no xclip of its own on its PATH, xclip, the
-#                     stand-in for Claude Code's image paste. Also puts in
+#                     stand-in for Claude Code's image paste, which a push
+#                     removes where an earlier one left it and the host now has
+#                     a real xclip. Also puts in
 #                     ${XDG_STATE_HOME:-~/.local/state}/claude-sidebar the
 #                     stamp, a hash of those files at HEAD (the same for every
 #                     host pushed from one commit), and commit, the commit.
@@ -361,8 +363,9 @@ push_host() { # $1 ssh host
   git -C "$repo" rev-parse HEAD >"$work/out/state/commit"
   # the master the loop's gather keeps, opened here if no gather has yet
   ssh_opts+=(-o ControlMaster=auto -o ControlPersist=60)
-  COPYFILE_DISABLE=1 tar -c -C "$work/out" . |
-    host_ssh "$host" "sh -c '$(push_remote_script)'" >"$work/report" 2>"$work/err" || status=$?
+  COPYFILE_DISABLE=1 tar -c -C "$work/out" . >"$work/send.tar" ||
+    { echo "$host: not pushed, could not pack the files"; rm -rf "$work"; return 1; }
+  host_ssh "$host" "sh -c '$(push_remote_script)'" <"$work/send.tar" >"$work/report" 2>"$work/err" || status=$?
   while IFS= read -r line; do echo "$host: $line"; done <"$work/report"
   ((!status)) || echo "$host: not pushed, ssh or its commands failed ($status): $(tr '\n' ' ' <"$work/err")"
   rm -rf "$work"
