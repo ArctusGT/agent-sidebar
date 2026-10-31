@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** The workstation puts the sidebar's host side on a remote host over ssh, from its checkout's last commit, so a host needs no checkout of this repo, no `install.sh host` run by hand, and no loop built there
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
