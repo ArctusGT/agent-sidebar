@@ -11,10 +11,11 @@ hand or from `:connect`. A change to the scripts, the loop or the hooks
 waits on a push to each host.
 
 **Desired behavior:**
-- Each remote host's answer to a gather carries the stamp 044 records, or
-  none where nothing was pushed
-- Where it is missing or differs from the stamp of the workstation's
-  checkout, the sidebar pushes to that host, one push per host at a time,
+- Each remote host's answer to a gather carries the stamp and commit 044
+  records, or none where nothing was pushed
+- Where the stamp is missing, or differs from the stamp of the
+  workstation's `HEAD` and the host's commit is an ancestor of that
+  `HEAD`, the sidebar pushes to that host, one push per host at a time,
   in the background, without slowing the gather
 - A push that fails is not retried at every gather: it waits until the
   workstation's stamp changes or a set time has passed, and the host's
@@ -23,6 +24,11 @@ waits on a push to each host.
   never pushed to, and its heading says it is on its own checkout where
   its stamp differs
 - A host being pushed to says so in its heading until the push ends
+- A host whose stamp differs and whose commit is not an ancestor of the
+  workstation's `HEAD`, newer, on another branch, or one the workstation
+  has not fetched, is left as it is, and its heading says it was pushed
+  from another checkout; so two workstations on different commits never
+  push over each other in turn
 
 **Key interfaces:**
 - The remote command each gather runs, which grows the stamp
@@ -38,6 +44,9 @@ waits on a push to each host.
       gather
 - [ ] A host on its own checkout is never pushed to, and is marked where
       its stamp differs
+- [ ] A host pushed from a commit the workstation's `HEAD` does not
+      contain is not pushed to, and is marked; one pushed from an
+      ancestor of `HEAD` is
 - [ ] A gather while a push is out takes no longer than one without
 - [ ] **Maintainer:** On the Mac, a pulled change reaches remote-1 and
       iot-1 without running anything on either

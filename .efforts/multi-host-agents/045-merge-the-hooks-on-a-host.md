@@ -26,7 +26,8 @@ that configuration runs the scripts and records nothing.
 - A `settings.json` that does not parse is left untouched, and `push` says
   so
 - The sidebar's own hook set is written down once, in the repo, and both
-  `push` and the README's table read from or point at it
+  `push` and the README's table read from or point at it; `push` reads it
+  from `HEAD`, as 044 reads the scripts
 - A command path the hook set names, once written to a host, keeps
   working there. Claude Code runs the hooks it read at start, so a
   process started before a command moved runs the old path for as long
