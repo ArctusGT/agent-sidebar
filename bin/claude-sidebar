@@ -108,10 +108,10 @@
 #                     a session's only window is left, as closing it would
 #                     end the usual tmux's client, and the frame with it
 #   push [--tmux] HOST
-#                     put the host side on ssh host HOST, one named in the
-#                     hosts file, from the HEAD of this checkout (never its
-#                     working tree: a file changed since is named as not
-#                     pushed), over the sidebar's ssh master, so the host needs
+#                     put the host side on ssh host HOST, an ssh destination
+#                     as the hosts file names them, from the HEAD of this
+#                     checkout (never its working tree: a file changed since
+#                     is named as not pushed), over the sidebar's ssh master, so the host needs
 #                     no checkout and no install.sh. Puts in ~/.local/bin,
 #                     each replaced whole, beside and renamed, claude-sessions,
 #                     claude-session-state, claude-statusline,
@@ -280,7 +280,7 @@ fi
 mkdir -p "$bin" "$state" || exit 1
 changed=0
 put() { # $1 staged file, $2 target, $3 label
-  if cmp -s "$1" "$2" 2>/dev/null; then
+  if cmp -s "$1" "$2" 2>/dev/null && { [ ! -x "$1" ] || [ -x "$2" ]; }; then
     echo "unchanged $3"
   else
     cp "$1" "$2.new.$$" && mv -f "$2.new.$$" "$2" || { rm -f "$2.new.$$"; echo "could not write $3"; exit 1; }
@@ -300,6 +300,10 @@ for file in "$stage"/bin/*; do
     put "$file" "$bin/$name" "$name"
   elif [ -n "$real_xclip" ]; then
     echo "xclip: the host has $real_xclip, so the stand-in is not installed"
+    # one from an earlier push would shadow the real one, ~/.local/bin being first
+    if [ ! -L "$bin/xclip" ] && grep -q "^# xclip-from-workstation" "$bin/xclip" 2>/dev/null; then
+      rm -f "$bin/xclip" && echo "removed the stand-in an earlier push left in ~/.local/bin/xclip" && changed=1
+    fi
   elif [ -L "$bin/xclip" ]; then
     echo "xclip: ~/.local/bin/xclip is a link, left as it is"
   else
@@ -341,9 +345,10 @@ push_host() { # $1 ssh host
   while IFS= read -r line; do
     [[ -z $line ]] || echo "$host: not pushed, its working tree differs from HEAD: $line"
   done <<<"$dirty"
-  work=$(mktemp -d) || return 1
+  work=$(mktemp -d) || { echo "$host: not pushed, no temporary directory"; return 1; }
   # shellcheck disable=SC2086
-  git -C "$repo" archive HEAD host-side $sources >"$work/src.tar" && tar -xf "$work/src.tar" -C "$work" || { rm -rf "$work"; return 1; }
+  git -C "$repo" archive HEAD host-side $sources >"$work/src.tar" && tar -xf "$work/src.tar" -C "$work" ||
+    { echo "$host: not pushed, could not read HEAD's host-side files"; rm -rf "$work"; return 1; }
   mkdir -p "$work/out/bin" "$work/out/state"
   while read -r source name; do
     cp -p "$work/$source" "$work/out/bin/$name" || { echo "$host: not pushed, cannot stage $name"; rm -rf "$work"; return 1; }
@@ -351,7 +356,7 @@ push_host() { # $1 ssh host
   # the hash of the host-side files' blobs at HEAD, so it is the same for every
   # host pushed from one commit, whatever it took
   # shellcheck disable=SC2086
-  blobs=$(git -C "$repo" ls-tree HEAD -- host-side $sources) || { rm -rf "$work"; return 1; }
+  blobs=$(git -C "$repo" ls-tree HEAD -- host-side $sources) || { echo "$host: not pushed, could not read HEAD's host-side files"; rm -rf "$work"; return 1; }
   git hash-object --stdin <<<"$blobs" >"$work/out/state/stamp"
   git -C "$repo" rev-parse HEAD >"$work/out/state/commit"
   # the master the loop's gather keeps, opened here if no gather has yet

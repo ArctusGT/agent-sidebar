@@ -21,7 +21,7 @@ run=$(mktemp -d "${TMPDIR:-/tmp}/chkpush.XXXXXX")
 trap 'rm -rf "$run"' EXIT
 export TMPDIR=$run GIT_AUTHOR_NAME=x GIT_AUTHOR_EMAIL=x@x GIT_COMMITTER_NAME=x GIT_COMMITTER_EMAIL=x@x
 
-# a checkout of the host-side files as of now, one commit
+# a checkout of the host-side files as this checkout has them, in one commit
 mkdir -p "$run/co/bin" "$run/bin"
 cp "$repo/host-side" "$run/co/"
 while read -r source _; do
@@ -121,6 +121,19 @@ push plain >"$run/plain2.out" 2>&1
 check "a changed host-side file at a new commit is pushed" grep -qx 'plain: pushed claude-tmux-status' "$run/plain2.out"
 check "the stamp changed" test "$(cat "$(state_of plain)/stamp")" != "$before_stamp"
 check "the commit moved with it" test "$(cat "$(state_of plain)/commit")" = "$(git -C "$run/co" rev-parse HEAD)"
+
+# a stand-in left by an earlier push is removed once the host has a real xclip
+mkdir -p "$run/hosts/stale"
+push stale >/dev/null 2>&1
+echo "$run/realx:$base_path" >"$run/hosts/stale/path"
+push stale >"$run/stale.out" 2>&1
+check "a stand-in an earlier push left is removed where the host now has xclip, and the report says so" \
+  test ! -e "$(bin_of stale)/xclip" && grep -q 'removed the stand-in' "$run/stale.out"
+check "the host's own script files are all still there" has_pushed stale "$run/co" no
+# a script that lost its exec bit is replaced, though its content is the same
+chmod -x "$(bin_of plain)/claude-sessions"
+push plain >/dev/null 2>&1
+check "a script that lost its exec bit is pushed again" test -x "$(bin_of plain)/claude-sessions"
 
 # a prerequisite the host lacks is named, and the scripts land
 mkdir -p "$run/hosts/nojq"

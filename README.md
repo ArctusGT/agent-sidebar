@@ -19,8 +19,7 @@ sequence's state words and exits 0 with no `FAIL`, `compare-sessions.sh` prints
 `claude-sidebar-loop/target/` when it is missing.
 
 `claude-sidebar-loop/checks/` holds the scripts that check the sidebar and the
-binary (`--help` says what each does): `attach.sh` drives `attach`,
-`push.sh` drives `push` to stub hosts,
+binary (`--help` says what each does): `attach.sh` drives `attach`, `push.sh` drives `push` to stub hosts,
 `respawn.sh`, `keys.sh`, `close-pane.sh` and `e2e.sh` drive a sidebar or its
 keys, `picker.sh` drives the frame's `M-Space` picker against stub hosts,
 `wait-daemon.sh` drives the `claude-tmux-status` hook for a daemon job,
@@ -68,11 +67,11 @@ A remote host needs no clone and no build. From the workstation:
 
     claude-sidebar push HOST
 
-puts the host side on HOST (an `ssh` of the hosts file) from the clone's last
-commit, never its working tree, and `:connect` in the picker runs it for the
-host it adds. The host side is what `host-side` lists, which `install.sh host`
-links from a clone on the host itself and `push` copies as files: `claude-sessions`,
-the three scripts the hooks call (`claude-session-state`, `claude-statusline`,
+puts the host side on HOST (an ssh destination, as the hosts file names
+them) from the clone's last commit, never its working tree, and `:connect` in
+the picker runs it for the host it adds. The host side is what `host-side`
+lists, which `install.sh host` links from a clone on the host itself and `push`
+copies as files: `claude-sessions`, the three scripts the hooks call (`claude-session-state`, `claude-statusline`,
 `claude-tmux-status`), `claude-sidebar`, which the workstation runs there as
 `claude-sidebar attach` to open a background session, `claude-sidebar repos` to
 list the host's git repos and `claude-sidebar start` to start a new session in
