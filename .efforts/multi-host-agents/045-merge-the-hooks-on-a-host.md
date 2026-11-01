@@ -31,14 +31,14 @@ show in the sidebar.
 **Acceptance criteria:**
 - [ ] A push to a host with no `settings.json` leaves one, and a new
       session there shows in the sidebar with its state
-- [ ] A push to a host with a `settings.json` leaves the file unchanged,
+- [x] A push to a host with a `settings.json` leaves the file unchanged,
       and the report says so and names `--settings`
-- [ ] `push --settings` writes the sidebar's file and keeps the host's
+- [x] `push --settings` writes the sidebar's file and keeps the host's
       as a backup; a second `push --settings` never loses the host's
       original
-- [ ] A session started before a push that changes the scripts goes on
+- [x] A session started before a push that changes the scripts goes on
       updating its state after it
-- [ ] The README's account of the hooks matches what a push writes
+- [x] The README's account of the hooks matches what a push writes
 - [ ] **Maintainer:** On rpi-1, once it has `jq` and `claude`, a push
       leaves a new session there showing in the sidebar with its state
 

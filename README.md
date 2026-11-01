@@ -78,8 +78,10 @@ list the host's git repos and `claude-sidebar start` to start a new session in
 one of them or in `~`, and `xclip`, a stand-in for Claude Code's image paste
 (below), which `push` leaves off a host with a real one, and removes where an
 earlier push left it. The host also keeps `stamp`, a hash of those files at the commit pushed, and `commit`, in
-`${XDG_STATE_HOME:-~/.local/state}/claude-sidebar`. `claude-sidebar push --help`
-says the rest. A host where any of the five scripts is a link, as its own
+`${XDG_STATE_HOME:-~/.local/state}/claude-sidebar`. It writes `~/.claude/settings.json`
+from `host-settings.json` where the host has none, and says so where it leaves the
+host's own; `push --settings HOST` replaces it, keeping the host's as `settings.json.bak`.
+`claude-sidebar push --help` says the rest. A host where any of the five scripts is a link, as its own
 `install.sh host` makes them, is left untouched.
 
 ## What a host's configuration wires in
@@ -87,22 +89,12 @@ says the rest. A host where any of the five scripts is a link, as its own
 The configuration itself stays with the host's own tmux and Claude Code
 configuration (dotfiles, for the Maintainer's hosts).
 
-**Claude Code** (`~/.claude/settings.json`), each command under
-`~/.local/bin/` (`claude-session-state --help` says what each event does):
-
-| hook | command |
-|---|---|
-| `SessionStart` | `claude-session-state start` |
-| `UserPromptSubmit` | `claude-tmux-status clear`, then `claude-session-state prompt` |
-| `PreToolUse`, matcher `AskUserQuestion` | `claude-session-state wait` |
-| `PermissionRequest` | `claude-session-state wait` |
-| `PostToolUse`, `PostToolUseFailure` | `claude-session-state resume` |
-| `Notification` | `claude-tmux-status wait` |
-| `Stop` | `claude-tmux-status wait`, then `claude-session-state stop` |
-| `SubagentStart` | `claude-session-state agent-on` |
-| `SubagentStop` | `claude-session-state agent-off` |
-| `SessionEnd` | `claude-session-state end` |
-| `statusLine` | `claude-statusline` |
+**Claude Code** (`~/.claude/settings.json`): the hooks that record each
+session's state and the status line, each a command under `~/.local/bin/`
+(`claude-session-state --help` says what each event does). They are listed in
+`host-settings.json`, the file `push` writes to a host that has no
+`settings.json` and `push --settings` writes over one that has, and nowhere
+else. A host with settings of its own gets those hooks added by hand.
 
 **The usual tmux**, the one the frame's right pane attaches to:
 
