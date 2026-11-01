@@ -265,8 +265,9 @@ start_on() { # $1 ssh host, $2 directory
 }
 
 # what `push` runs on the host, as the one argument of its `sh -c`, so it holds
-# no single quote, after `replace=1;` for --settings. The tar stream on its stdin
-# holds bin/NAME for each script, settings.json and state/stamp and state/commit. Prints a line per file and, last, the summary.
+# no single quote, with 1 as its argument for --settings. The tar stream on its
+# stdin holds bin/NAME for each script, settings.json, state/stamp and
+# state/commit. Prints a line per file and, last, the summary.
 # Each file is copied beside its target and renamed over it, so a hook running
 # meanwhile runs the old script or the new, and one already the same is not
 # touched. Nothing is touched where a script in ~/.local/bin is a link, which is
@@ -291,6 +292,7 @@ fi
 mkdir -p "$bin" "$state" || exit 1
 changed=0
 kept=0
+replace=$1
 put() { # $1 staged file, $2 target, $3 label
   if cmp -s "$1" "$2" 2>/dev/null && { [ ! -x "$1" ] || [ -x "$2" ]; }; then
     echo "unchanged $3"
@@ -323,22 +325,24 @@ for file in "$stage"/bin/*; do
   fi
 done
 settings=$HOME/.claude/settings.json
-if [ ! -e "$settings" ] && [ ! -L "$settings" ]; then
-  replace=1
-elif cmp -s "$stage/settings.json" "$settings"; then
-  replace=0
+[ -e "$settings" ] || [ -L "$settings" ] && has_own=1 || has_own=0
+write=$replace
+[ $has_own = 0 ] && write=1
+if [ $has_own = 1 ] && cmp -s "$stage/settings.json" "$settings"; then
+  write=0
   echo "unchanged settings.json"
-elif [ "$replace" != 1 ]; then
+elif [ $has_own = 1 ] && [ $replace != 1 ]; then
   echo "settings.json: the host has its own, left as it is; push --settings replaces it and keeps it as settings.json.bak"
   kept=1
 fi
-if [ "$replace" = 1 ] && ! cmp -s "$stage/settings.json" "$settings"; then
+if [ $write = 1 ]; then
   mkdir -p "$HOME/.claude" || exit 1
-  if [ -e "$settings" ] || [ -L "$settings" ]; then
-    # the first backup is the host own file and stays; a later one is dated
+  if [ $has_own = 1 ]; then
+    # the first backup is the host own file and stays; a later one is dated. A
+    # copy, so the path never lacks a file: put renames the new one over it
     backup=$settings.bak
     [ -e "$backup" ] || [ -L "$backup" ] && backup=$backup.$(date +%s).$$
-    mv "$settings" "$backup" && echo "kept the host settings.json as ${backup#$HOME/}" || { echo "could not back up settings.json"; exit 1; }
+    cp -Pp "$settings" "$backup" && echo "kept the host settings.json as ${backup#$HOME/}" || { echo "could not back up settings.json"; exit 1; }
   fi
   put "$stage/settings.json" "$settings" "settings.json"
 fi
@@ -397,7 +401,7 @@ push_host() { # $1 ssh host, $2 replace the host's settings.json: 1 or 0
   ssh_opts+=(-o ControlMaster=auto -o ControlPersist=60)
   COPYFILE_DISABLE=1 tar -c -C "$work/out" . >"$work/send.tar" ||
     { echo "$host: not pushed, could not pack the files"; rm -rf "$work"; return 1; }
-  host_ssh "$host" "sh -c 'replace=$replace; $(push_remote_script)'" <"$work/send.tar" >"$work/report" 2>"$work/err" || status=$?
+  host_ssh "$host" "sh -c '$(push_remote_script)' sh $replace" <"$work/send.tar" >"$work/report" 2>"$work/err" || status=$?
   while IFS= read -r line; do echo "$host: $line"; done <"$work/report"
   ((!status)) || echo "$host: not pushed, ssh or its commands failed ($status): $(tr '\n' ' ' <"$work/err")"
   rm -rf "$work"

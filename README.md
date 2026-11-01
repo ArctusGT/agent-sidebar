@@ -78,10 +78,8 @@ list the host's git repos and `claude-sidebar start` to start a new session in
 one of them or in `~`, and `xclip`, a stand-in for Claude Code's image paste
 (below), which `push` leaves off a host with a real one, and removes where an
 earlier push left it. The host also keeps `stamp`, a hash of those files at the commit pushed, and `commit`, in
-`${XDG_STATE_HOME:-~/.local/state}/claude-sidebar`. It writes `~/.claude/settings.json`
-from `host-settings.json` where the host has none, and says so where it leaves the
-host's own; `push --settings HOST` replaces it, keeping the host's as `settings.json.bak`.
-`claude-sidebar push --help` says the rest. A host where any of the five scripts is a link, as its own
+`${XDG_STATE_HOME:-~/.local/state}/claude-sidebar`. It writes `host-settings.json` as `~/.claude/settings.json` where the host has
+none. `claude-sidebar push --help` says the rest. A host where any of the five scripts is a link, as its own
 `install.sh host` makes them, is left untouched.
 
 ## What a host's configuration wires in
