@@ -182,11 +182,11 @@ settings_of() { echo "$(home_of "$1")/.claude/settings.json"; }
 check "a host with none gets the sidebar's settings.json" cmp -s "$run/co/host-settings.json" "$(settings_of plain)"
 check "the report says it was written" grep -qx 'plain: pushed settings.json' "$run/plain.out"
 fire() { # $1 host, $2 hook event: each command the host's settings.json holds for it
-  local home=$(home_of "$1") command
+  local home=$(home_of "$1") cmd
   jq -r --arg e "$2" '.hooks[$e][].hooks[].command' "$(settings_of "$1")" |
-    while IFS= read -r command; do
+    while IFS= read -r cmd; do
       echo '{"session_id":"s1","cwd":"/x"}' |
-        env -u XDG_STATE_HOME HOME="$home" PATH="$(bin_of "$1"):$base_path" sh -c "$command"
+        env -u XDG_STATE_HOME HOME="$home" PATH="$(bin_of "$1"):$base_path" sh -c "$cmd"
     done
 }
 session_state() { jq -r .state "$(home_of "$1")/.local/state/claude-sessions/s1.json" 2>/dev/null; }
@@ -224,7 +224,9 @@ check "a second --settings: what it displaced is kept too" grep -q '"own": 2' "$
 push --settings ownfile >"$run/s3.out" 2>&1
 check "--settings on the sidebar's own file changes nothing" grep -qx 'ownfile: up to date' "$run/s3.out"
 push --settings ownlink >/dev/null 2>&1
-check "--settings on a link: the link is the backup and its target untouched" test -L "$(settings_of ownlink).bak" -a ! -L "$(settings_of ownlink)" -a "$(cat "$run/dot.json")" = '{"own": 1}'
+check "--settings on a link: the link is kept as the backup" test -L "$(settings_of ownlink).bak"
+check "--settings on a link: the host has the sidebar's file in its place" cmp -s "$run/co/host-settings.json" "$(settings_of ownlink)"
+check "--settings on a link: its target is untouched" test "$(cat "$run/dot.json")" = '{"own": 1}'
 "$sidebar" push --settings --tmux flagorder >/dev/null 2>&1
 check "--settings and --tmux parse in either order" grep -q 'flagorder: pushed settings.json' "$run/claude-sidebar.log"
 check "push --help names --settings" grep -q -- '--settings' <("$sidebar" push --help)
@@ -245,5 +247,6 @@ check "no hook failed during the push" test ! -s "$run/during.out"
 fire plain Stop
 check "the session started before the push still records its state after it" test "$(session_state plain)" = idle
 fire plain UserPromptSubmit
-check "and is working on its next prompt, by the new script" test "$(session_state plain)" = working -a "$(tail -1 "$(bin_of plain)/claude-session-state")" = '# three'
+check "and is working on its next prompt" test "$(session_state plain)" = working
+check "the script it ran is the one the push put there" test "$(tail -1 "$(bin_of plain)/claude-session-state")" = '# three'
 exit $fail

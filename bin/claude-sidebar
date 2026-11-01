@@ -325,13 +325,16 @@ for file in "$stage"/bin/*; do
   fi
 done
 settings=$HOME/.claude/settings.json
-[ -e "$settings" ] || [ -L "$settings" ] && has_own=1 || has_own=0
-write=$replace
-[ $has_own = 0 ] && write=1
-if [ $has_own = 1 ] && cmp -s "$stage/settings.json" "$settings"; then
+if [ -e "$settings" ] || [ -L "$settings" ]; then has_own=1; else has_own=0; fi
+if [ $has_own = 0 ]; then
+  write=1
+elif cmp -s "$stage/settings.json" "$settings"; then
   write=0
   echo "unchanged settings.json"
-elif [ $has_own = 1 ] && [ $replace != 1 ]; then
+elif [ $replace = 1 ]; then
+  write=1
+else
+  write=0
   echo "settings.json: the host has its own, left as it is; push --settings replaces it and keeps it as settings.json.bak"
   kept=1
 fi
@@ -341,7 +344,7 @@ if [ $write = 1 ]; then
     # the first backup is the host own file and stays; a later one is dated. A
     # copy, so the path never lacks a file: put renames the new one over it
     backup=$settings.bak
-    [ -e "$backup" ] || [ -L "$backup" ] && backup=$backup.$(date +%s).$$
+    if [ -e "$backup" ] || [ -L "$backup" ]; then backup=$backup.$(date +%s).$$; fi
     cp -Pp "$settings" "$backup" && echo "kept the host settings.json as ${backup#$HOME/}" || { echo "could not back up settings.json"; exit 1; }
   fi
   put "$stage/settings.json" "$settings" "settings.json"
@@ -387,7 +390,8 @@ push_host() { # $1 ssh host, $2 replace the host's settings.json: 1 or 0
   git -C "$repo" archive HEAD host-side host-settings.json $sources >"$work/src.tar" && tar -xf "$work/src.tar" -C "$work" ||
     { echo "$host: not pushed, could not read HEAD's host-side files"; rm -rf "$work"; return 1; }
   mkdir -p "$work/out/bin" "$work/out/state"
-  cp "$work/host-settings.json" "$work/out/settings.json"
+  cp "$work/host-settings.json" "$work/out/settings.json" ||
+    { echo "$host: not pushed, cannot stage settings.json"; rm -rf "$work"; return 1; }
   while read -r source name; do
     cp -p "$work/$source" "$work/out/bin/$name" || { echo "$host: not pushed, cannot stage $name"; rm -rf "$work"; return 1; }
   done <<<"$manifest"
@@ -417,7 +421,10 @@ push() { # [--help] [--tmux] [--settings] HOST
     return 0
   fi
   while [[ $1 == --tmux || $1 == --settings ]]; do
-    [[ $1 == --tmux ]] && tmux=1 || replace=1
+    case $1 in
+      --tmux) tmux=1 ;;
+      --settings) replace=1 ;;
+    esac
     shift
   done
   [[ $# == 1 && $1 != -* ]] || { "$self" --help >&2; return 2; }
