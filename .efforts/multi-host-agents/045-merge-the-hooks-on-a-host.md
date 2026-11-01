@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A push gives a host with no Claude Code settings the sidebar's hooks and status line, so its sessions show in the sidebar with no dotfiles applied; a host with settings of its own keeps them unless asked to replace them
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [multi-host-agents/044-push-the-host-side-to-a-host]
 
 **Current behavior:**

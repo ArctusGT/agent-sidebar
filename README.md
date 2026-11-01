@@ -71,17 +71,16 @@ puts the host side on HOST (an ssh destination, as the hosts file names
 them) from the clone's last commit, never its working tree, and `:connect` in
 the picker runs it for the host it adds. The host side is what `host-side`
 lists, which `install.sh host` links from a clone on the host itself and `push`
-copies as files: `claude-sessions`, the three scripts the hooks call (`claude-session-state`, `claude-statusline`,
-`claude-tmux-status`), `claude-sidebar`, which the workstation runs there as
+copies as files: `claude-sessions`, the three scripts the hooks and status line
+call (`claude-session-state`, `claude-statusline`, `claude-tmux-status`),
+`claude-sidebar`, which the workstation runs there as
 `claude-sidebar attach` to open a background session, `claude-sidebar repos` to
 list the host's git repos and `claude-sidebar start` to start a new session in
 one of them or in `~`, and `xclip`, a stand-in for Claude Code's image paste
 (below), which `push` leaves off a host with a real one, and removes where an
-earlier push left it. The host also keeps `stamp`, a hash of those files and `host-settings.json` at
-the commit pushed, and `commit`, in
-`${XDG_STATE_HOME:-~/.local/state}/claude-sidebar`. `claude-sidebar push --help`
-says the rest, `~/.claude/settings.json` included. A host where any of the five scripts
-is a link, as its own `install.sh host` makes them, is left untouched.
+earlier push left it. `claude-sidebar push --help` says the rest: the state a
+host keeps, and its `~/.claude/settings.json`. A host where any of the five
+scripts is a link, as its own `install.sh host` makes them, is left untouched.
 
 ## What a host's configuration wires in
 
@@ -91,9 +90,9 @@ configuration (dotfiles, for the Maintainer's hosts).
 **Claude Code** (`~/.claude/settings.json`): the hooks that record each
 session's state and mark a finished turn or a question, and the status line,
 each a command under `~/.local/bin/` (`claude-session-state --help` says what
-each event does). They are listed in `host-settings.json`, which `push` writes
-as the host's `settings.json` (`push --help` says when). A host with settings of
-its own gets those hooks added by hand.
+each event does). They are listed in `host-settings.json`; `push --help` says
+when it becomes the host's `settings.json`. A host with settings of its own gets
+those hooks added by hand.
 
 **The usual tmux**, the one the frame's right pane attaches to:
 
