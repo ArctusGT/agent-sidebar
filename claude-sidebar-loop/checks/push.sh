@@ -1,13 +1,6 @@
 #!/usr/bin/env bash
-# Check `claude-sidebar push HOST`: to a host with nothing installed it puts the
-# host side in ~/.local/bin, from the checkout's HEAD and not its working tree,
-# naming a changed file as not pushed; a second push changes nothing; the stamp
-# is the same on a host with a real xclip as on one without and moves with a
-# host-side file, the commit beside it; the xclip stand-in lands only where the
-# host has none, and one an earlier push left is removed once the host has
-# one; a script that lost its exec bit is pushed again; a missing jq, bash 5,
-# tmux or curl, and a missing claude, are named with the scripts still landing; a host installed with install.sh host is
-# left as it was; `--tmux` writes the log and ends in a tmux message.
+# Check `claude-sidebar push HOST` against stub hosts: what lands in ~/.local/bin,
+# the state files and ~/.claude/settings.json, and what the report says.
 #   push.sh          (no arguments)
 # The checkout is a scratch git repo holding copies of the host-side files, so
 # a commit and a changed file there touch nothing real. A stub ssh runs each
@@ -24,7 +17,7 @@ export TMPDIR=$run GIT_AUTHOR_NAME=x GIT_AUTHOR_EMAIL=x@x GIT_COMMITTER_NAME=x G
 
 # a checkout of the host-side files as this checkout has them, in one commit
 mkdir -p "$run/co/bin" "$run/bin"
-cp "$repo/host-side" "$run/co/"
+cp "$repo/host-side" "$repo/host-settings.json" "$run/co/"
 while read -r source _; do
   case $source in '' | '#'*) continue ;; esac
   cp -p "$repo/$source" "$run/co/$source"
@@ -80,8 +73,8 @@ check "the report says the stand-in landed" grep -q 'xclip, the stand-in' "$run/
 check "the commit is recorded" test "$(cat "$(state_of plain)/commit")" = "$(git -C "$run/co" rev-parse HEAD)"
 check "the stamp is recorded" test -s "$(state_of plain)/stamp"
 check "the pushed claude-sessions runs on the host" test -z "$(HOME=$(home_of plain) XDG_STATE_HOME= "$(bin_of plain)/claude-sessions")"
-# the five scripts, xclip, then the stamp and the commit
-check "nothing but the files and the state is left behind" test "$(cd "$(home_of plain)" && find . -type f | wc -l | tr -d " ")" = 8
+# the five scripts, xclip, settings.json, then the stamp and the commit
+check "nothing but the files and the state is left behind" test "$(cd "$(home_of plain)" && find . -type f | wc -l | tr -d " ")" = 9
 
 # a second push from the same commit writes nothing
 second_push_changes_nothing() { # $1 host
@@ -172,4 +165,84 @@ cp "$sidebar" "$run/loose/bin/"
 check "push from outside a checkout names that and exits 1" grep -q 'no checkout of agent-sidebar' <("$run/loose/bin/claude-sidebar" push somehost 2>&1)
 check "push with no host prints usage and exits 2" test "$("$sidebar" push 2>/dev/null; echo $?)" = 2
 check "push --help lists the files it puts on a host" grep -q 'claude-tmux-status, claude-sidebar and' <("$sidebar" push --help)
+# settings.json: written where the host has none. Its hooks, run as Claude Code
+# runs them on the host, record a new session in the host's state files
+settings_of() { echo "$(home_of "$1")/.claude/settings.json"; }
+check "a host with none gets the sidebar's settings.json" cmp -s "$run/co/host-settings.json" "$(settings_of plain)"
+check "the report says it was written" grep -qx 'plain: pushed settings.json' "$run/plain.out"
+fire() { # $1 host, $2 hook event: each command the host's settings.json holds for it
+  local home=$(home_of "$1") cmd
+  jq -r --arg e "$2" '.hooks[$e][].hooks[].command' "$(settings_of "$1")" |
+    while IFS= read -r cmd; do
+      echo '{"session_id":"s1","cwd":"/x"}' |
+        env -u XDG_STATE_HOME HOME="$home" PATH="$(bin_of "$1"):$base_path" sh -c "$cmd"
+    done
+}
+session_state() { jq -r .state "$(home_of "$1")/.local/state/claude-sessions/s1.json" 2>/dev/null; }
+fire plain SessionStart
+check "SessionStart through the pushed settings: a session is recorded, idle" test "$(session_state plain)" = idle
+fire plain UserPromptSubmit
+check "UserPromptSubmit through them: working" test "$(session_state plain)" = working
+fire plain Stop
+check "Stop through them: idle again" test "$(session_state plain)" = idle
+check "every command in it is a script the push puts on the host" test -z "$(jq -r '.. | .command? // empty' "$run/co/host-settings.json" | awk '{sub(/^~\/.local\/bin\//, ""); print $1}' | sort -u | while read -r n; do grep -q " $n\$" "$run/co/host-side" || echo "$n"; done)"
+
+# a host with a settings.json of its own, a link too, keeps it and is told how to replace it
+echo '{"own": 1}' >"$run/dot.json"
+for kind in file link; do
+  mkdir -p "$run/hosts/own$kind/home/.claude"
+  if [[ $kind == file ]]; then cp "$run/dot.json" "$(settings_of own$kind)"; else ln -s "$run/dot.json" "$(settings_of own$kind)"; fi
+  push own$kind >"$run/own$kind.out" 2>&1
+  check "own $kind: the settings.json is as it was" test "$(cat "$(settings_of own$kind)")" = '{"own": 1}'
+  check "own $kind: the report says so and names --settings" grep -q "own$kind: settings.json: it differs from host-settings.json at HEAD, left as it is; push --settings" "$run/own$kind.out"
+  check "own $kind: the summary says it was kept" grep -qx "own$kind: pushed, differing settings.json kept" "$run/own$kind.out"
+  check "own $kind: the scripts landed" has_pushed own$kind "$run/co" yes
+done
+check "own link: it is still the link" test -L "$(settings_of ownlink)"
+
+# --settings replaces it, the first backup being the host's own and never lost
+push --settings ownfile >"$run/s1.out" 2>&1
+check "--settings: the host has the sidebar's file" cmp -s "$run/co/host-settings.json" "$(settings_of ownfile)"
+check "--settings: the host's own is the backup" test "$(cat "$(settings_of ownfile).bak")" = '{"own": 1}'
+check "--settings: the report names the backup" grep -q "kept the host settings.json as .claude/settings.json.bak" "$run/s1.out"
+echo '{"own": 2}' >"$(settings_of ownfile)"
+push --settings ownfile >"$run/s2.out" 2>&1
+check "a second --settings: the sidebar's file again" cmp -s "$run/co/host-settings.json" "$(settings_of ownfile)"
+check "a second --settings: the host's original is still the .bak" test "$(cat "$(settings_of ownfile).bak")" = '{"own": 1}'
+check "a second --settings: what it displaced is kept too" grep -q '"own": 2' "$(settings_of ownfile)".bak.*
+push --settings ownfile >"$run/s3.out" 2>&1
+check "--settings on the sidebar's own file changes nothing" grep -qx 'ownfile: up to date' "$run/s3.out"
+push --settings ownlink >/dev/null 2>&1
+check "--settings on a link: the link is kept as the backup" test -L "$(settings_of ownlink).bak"
+check "--settings on a link: the host has the sidebar's file in its place" cmp -s "$run/co/host-settings.json" "$(settings_of ownlink)"
+check "--settings on a link: its target is untouched" test "$(cat "$run/dot.json")" = '{"own": 1}'
+"$sidebar" push --settings --tmux flagorder >/dev/null 2>&1
+check "--settings and --tmux parse in either order" grep -q 'flagorder: pushed settings.json' "$run/claude-sidebar.log"
+check "push --help names --settings" grep -q -- '--settings' <("$sidebar" push --help)
+
+# a session started before a push that changes the scripts goes on recording:
+# the hooks run the script at its fixed path each time, and a push replaces it
+# whole, so a hook firing during the push runs the old script or the new, never a half
+fire plain SessionStart
+fire plain UserPromptSubmit
+{ for i in $(seq 40); do fire plain PostToolUse || echo failed; done; } >"$run/during.out" 2>&1 &
+firing=$!
+echo '# three' >>"$run/co/bin/claude-session-state"
+git -C "$run/co" commit -q -am third
+push plain >"$run/plain3.out" 2>&1
+wait $firing
+check "the push replaced claude-session-state while the session's hooks were firing" grep -qx 'plain: pushed claude-session-state' "$run/plain3.out"
+check "no hook failed during the push" test ! -s "$run/during.out"
+fire plain Stop
+check "the session started before the push still records its state after it" test "$(session_state plain)" = idle
+fire plain UserPromptSubmit
+check "and is working on its next prompt" test "$(session_state plain)" = working
+check "the script it ran is the one the push put there" test "$(tail -1 "$(bin_of plain)/claude-session-state")" = '# three'
+
+# a copy an earlier push wrote, left behind when host-settings.json changes, is
+# not told from a host's own: the report says it differs and names --settings
+echo '{"hooks": {}}' >"$(settings_of ownfile)"
+push ownfile >"$run/stale-settings.out" 2>&1
+check "a stale copy of the sidebar's settings.json is kept, and reported as differing" grep -q "ownfile: settings.json: it differs from host-settings.json at HEAD, left as it is; push --settings" "$run/stale-settings.out"
+check "and is as it was" test "$(cat "$(settings_of ownfile)")" = '{"hooks": {}}'
 exit $fail

@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A push gives a host with no Claude Code settings the sidebar's hooks and status line, so its sessions show in the sidebar with no dotfiles applied; a host with settings of its own keeps them unless asked to replace them
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [multi-host-agents/044-push-the-host-side-to-a-host]
 
 **Current behavior:**
@@ -29,16 +29,16 @@ show in the sidebar.
 - The README's section on what a host's configuration wires in
 
 **Acceptance criteria:**
-- [ ] A push to a host with no `settings.json` leaves one, and a new
+- [x] A push to a host with no `settings.json` leaves one, and a new
       session there shows in the sidebar with its state
-- [ ] A push to a host with a `settings.json` leaves the file unchanged,
+- [x] A push to a host with a `settings.json` leaves the file unchanged,
       and the report says so and names `--settings`
-- [ ] `push --settings` writes the sidebar's file and keeps the host's
+- [x] `push --settings` writes the sidebar's file and keeps the host's
       as a backup; a second `push --settings` never loses the host's
       original
-- [ ] A session started before a push that changes the scripts goes on
+- [x] A session started before a push that changes the scripts goes on
       updating its state after it
-- [ ] The README's account of the hooks matches what a push writes
+- [x] The README's account of the hooks matches what a push writes
 - [ ] **Maintainer:** On rpi-1, once it has `jq` and `claude`, a push
       leaves a new session there showing in the sidebar with its state
 
@@ -49,3 +49,7 @@ show in the sidebar.
   sidebar's file
 - Installing Claude Code, jq or dotfiles on a host
 - The workstation's own `settings.json`
+
+**Open for the Maintainer:** a host that took the sidebar's `settings.json` is
+not updated when the hook set changes; it is reported as differing and needs
+`push --settings`.
