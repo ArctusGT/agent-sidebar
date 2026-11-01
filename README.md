@@ -77,11 +77,10 @@ copies as files: `claude-sessions`, the three scripts the hooks call (`claude-se
 list the host's git repos and `claude-sidebar start` to start a new session in
 one of them or in `~`, and `xclip`, a stand-in for Claude Code's image paste
 (below), which `push` leaves off a host with a real one, and removes where an
-earlier push left it. The host also keeps `stamp`, a hash of those files at the
-commit pushed, and `commit`, in
-`${XDG_STATE_HOME:-~/.local/state}/claude-sidebar`. It writes
-`host-settings.json` as `~/.claude/settings.json` where the host has none.
-`claude-sidebar push --help` says the rest. A host where any of the five scripts
+earlier push left it. The host also keeps `stamp`, a hash of those files and `host-settings.json` at
+the commit pushed, and `commit`, in
+`${XDG_STATE_HOME:-~/.local/state}/claude-sidebar`. `claude-sidebar push --help`
+says the rest, `~/.claude/settings.json` included. A host where any of the five scripts
 is a link, as its own `install.sh host` makes them, is left untouched.
 
 ## What a host's configuration wires in
@@ -90,11 +89,11 @@ The configuration itself stays with the host's own tmux and Claude Code
 configuration (dotfiles, for the Maintainer's hosts).
 
 **Claude Code** (`~/.claude/settings.json`): the hooks that record each
-session's state and the status line, each a command under `~/.local/bin/`
-(`claude-session-state --help` says what each event does). They are listed in
-`host-settings.json`, the file `push` writes to a host that has no
-`settings.json` and `push --settings` writes over one that has, and nowhere
-else. A host with settings of its own gets those hooks added by hand.
+session's state and mark a finished turn or a question, and the status line,
+each a command under `~/.local/bin/` (`claude-session-state --help` says what
+each event does). They are listed in `host-settings.json`, which `push` writes
+as the host's `settings.json` (`push --help` says when). A host with settings of
+its own gets those hooks added by hand.
 
 **The usual tmux**, the one the frame's right pane attaches to:
 

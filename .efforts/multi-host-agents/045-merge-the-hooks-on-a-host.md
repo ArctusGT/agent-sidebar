@@ -49,3 +49,7 @@ show in the sidebar.
   sidebar's file
 - Installing Claude Code, jq or dotfiles on a host
 - The workstation's own `settings.json`
+
+**Open for the Maintainer:** a host that took the sidebar's `settings.json` is
+not updated when the hook set changes; it is reported as differing and needs
+`push --settings`.

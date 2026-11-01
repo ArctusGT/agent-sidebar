@@ -121,18 +121,20 @@
 #                     removes where an earlier push left it and the host now
 #                     has a real xclip. Also puts in
 #                     ${XDG_STATE_HOME:-~/.local/state}/claude-sidebar the
-#                     stamp, a hash of those files at HEAD (the same for every
-#                     host pushed from one commit), and commit, the commit.
+#                     stamp, a hash of those files and host-settings.json at HEAD (the
+#                     same for every host pushed from one commit), and commit, the commit.
 #                     Also puts host-settings.json at ~/.claude/settings.json
 #                     where the host has none (a link counts as one), so its
 #                     sessions record their state and show in the sidebar. A
-#                     host that has one keeps it, and the report says so.
+#                     host that has one keeps it, and the report says it differs
+#                     from host-settings.json at HEAD (a copy an earlier push
+#                     wrote, before host-settings.json changed, reads the same).
 #                     --settings replaces it, keeping the host's own as
 #                     ~/.claude/settings.json.bak (a later --settings keeps
 #                     that and dates the one it displaces). Nothing is merged:
 #                     a host's own file gets the hooks by hand, from
 #                     host-settings.json
-#                     (host-side lists them: install.sh reads it too.) Names a
+#                     (host-side lists the scripts: install.sh reads it too.) Names a
 #                     prerequisite the host lacks (jq, bash 5, tmux, curl) and
 #                     a host with no claude on its PATH, and still pushes. A
 #                     host where any of the five scripts in ~/.local/bin is a
@@ -337,7 +339,7 @@ elif [ $replace_settings = 1 ]; then
   write_settings=1
 else
   write_settings=0
-  echo "settings.json: the host has its own, left as it is; push --settings replaces it and keeps it as settings.json.bak"
+  echo "settings.json: it differs from host-settings.json at HEAD, left as it is; push --settings replaces it and keeps it as settings.json.bak"
   kept=1
 fi
 if [ $write_settings = 1 ]; then
@@ -362,7 +364,7 @@ major=$(bash -c "echo \${BASH_VERSINFO[0]}" 2>/dev/null)
 [ "${major:-0}" -ge 5 ] 2>/dev/null || missing="$missing, bash 5"
 summary=pushed
 [ $changed = 1 ] || summary="up to date"
-[ $kept = 0 ] || summary="$summary, own settings.json kept"
+[ $kept = 0 ] || summary="$summary, differing settings.json kept"
 [ -z "$missing" ] || summary="$summary, missing ${missing#, }"
 command -v claude >/dev/null 2>&1 || summary="$summary, no claude on PATH"
 echo "$summary"

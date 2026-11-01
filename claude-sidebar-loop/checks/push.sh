@@ -1,18 +1,6 @@
 #!/usr/bin/env bash
-# Check `claude-sidebar push HOST`: to a host with nothing installed it puts the
-# host side in ~/.local/bin, from the checkout's HEAD and not its working tree,
-# naming a changed file as not pushed; a second push changes nothing; the stamp
-# is the same on a host with a real xclip as on one without and moves with a
-# host-side file, the commit beside it; the xclip stand-in lands only where the
-# host has none, and one an earlier push left is removed once the host has
-# one; a script that lost its exec bit is pushed again; a missing jq, bash 5,
-# tmux or curl, and a missing claude, are named with the scripts still landing;
-# a host installed with install.sh host is left as it was; a host with no
-# settings.json gets host-settings.json, whose hooks take a new session into the
-# host's state files, and one with a settings.json (a link too) keeps it, the
-# report naming `--settings`, which replaces it keeping the host's as a backup
-# that a second one never loses; `--tmux` writes the log and ends in a tmux
-# message.
+# Check `claude-sidebar push HOST` against stub hosts: what lands in ~/.local/bin,
+# the state files and ~/.claude/settings.json, and what the report says.
 #   push.sh          (no arguments)
 # The checkout is a scratch git repo holding copies of the host-side files, so
 # a commit and a changed file there touch nothing real. A stub ssh runs each
@@ -206,8 +194,8 @@ for kind in file link; do
   if [[ $kind == file ]]; then cp "$run/dot.json" "$(settings_of own$kind)"; else ln -s "$run/dot.json" "$(settings_of own$kind)"; fi
   push own$kind >"$run/own$kind.out" 2>&1
   check "own $kind: the settings.json is as it was" test "$(cat "$(settings_of own$kind)")" = '{"own": 1}'
-  check "own $kind: the report says so and names --settings" grep -q "own$kind: settings.json: the host has its own, left as it is; push --settings" "$run/own$kind.out"
-  check "own $kind: the summary says it was kept" grep -qx "own$kind: pushed, own settings.json kept" "$run/own$kind.out"
+  check "own $kind: the report says so and names --settings" grep -q "own$kind: settings.json: it differs from host-settings.json at HEAD, left as it is; push --settings" "$run/own$kind.out"
+  check "own $kind: the summary says it was kept" grep -qx "own$kind: pushed, differing settings.json kept" "$run/own$kind.out"
   check "own $kind: the scripts landed" has_pushed own$kind "$run/co" yes
 done
 check "own link: it is still the link" test -L "$(settings_of ownlink)"
@@ -250,4 +238,11 @@ check "the session started before the push still records its state after it" tes
 fire plain UserPromptSubmit
 check "and is working on its next prompt" test "$(session_state plain)" = working
 check "the script it ran is the one the push put there" test "$(tail -1 "$(bin_of plain)/claude-session-state")" = '# three'
+
+# a copy an earlier push wrote, left behind when host-settings.json changes, is
+# not told from a host's own: the report says it differs and names --settings
+echo '{"hooks": {}}' >"$(settings_of ownfile)"
+push ownfile >"$run/stale-settings.out" 2>&1
+check "a stale copy of the sidebar's settings.json is kept, and reported as differing" grep -q "ownfile: settings.json: it differs from host-settings.json at HEAD, left as it is; push --settings" "$run/stale-settings.out"
+check "and is as it was" test "$(cat "$(settings_of ownfile)")" = '{"hooks": {}}'
 exit $fail
