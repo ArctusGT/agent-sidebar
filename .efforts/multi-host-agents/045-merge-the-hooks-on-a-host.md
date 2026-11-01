@@ -1,70 +1,51 @@
-## Merge the hooks on a host
+## Give a host the sidebar's Claude settings
 
 **Category:** enhancement
-**Summary:** A push also writes the sidebar's Claude Code hooks and status line into the host's `~/.claude/settings.json`, leaving the rest of that file as it was, so a pushed host records its sessions with no dotfiles applied
-**Status:** needs-triage
+**Summary:** A push gives a host with no Claude Code settings the sidebar's hooks and status line, so its sessions show in the sidebar with no dotfiles applied; a host with settings of its own keeps them unless asked to replace them
+**Status:** ready-for-agent
 **blocked-by:** [multi-host-agents/044-push-the-host-side-to-a-host]
 
 **Current behavior:**
-The hooks that record each session's state (`SessionStart`,
-`UserPromptSubmit`, `PreToolUse` on `AskUserQuestion`, `PostToolUse`,
-`Notification`, `Stop`, `SubagentStart`, `SubagentStop`, `SessionEnd`) and
-the `statusLine` are wired into `~/.claude/settings.json` by the host's
-own configuration, dotfiles for the Maintainer's hosts. The README's table
-under "What a host's configuration wires in" lists them. A host without
-that configuration runs the scripts and records nothing.
+The hooks that record each session's state, and the status line, reach
+`~/.claude/settings.json` only through the host's own configuration,
+dotfiles for the Maintainer's hosts. A host pushed to without that
+configuration has the scripts and records nothing, so its sessions never
+show in the sidebar.
 
 **Desired behavior:**
-- `push` merges the sidebar's hook entries and its `statusLine` into the
-  host's `~/.claude/settings.json`, creating it where it is missing
-- Entries that are not the sidebar's, other keys, and their order are left
-  as they were; a hook entry the sidebar already has is not added twice
-- An entry the sidebar used to write and no longer does is removed, so a
-  change to the hook set reaches the host on the next push
-- A `statusLine` the host has set to something else is left, and `push`
-  says so
-- A `settings.json` that does not parse is left untouched, and `push` says
-  so
-- The sidebar's own hook set is written down once, in the repo, and both
-  `push` and the README's table read from or point at it; `push` reads it
-  from `HEAD`, as 044 reads the scripts
-- A command path the hook set names, once written to a host, keeps
-  working there. Claude Code runs the hooks it read at start, so a
-  process started before a command moved runs the old path for as long
-  as it lives, and stops recording its state without an error (047). A
-  push replaces what sits at a path, never which path the hooks name; a
-  script renamed in the repo leaves its old name on the host as a link to
-  the new one
+- A push to a host with no `~/.claude/settings.json` leaves one holding
+  the sidebar's hooks and status line, and nothing else
+- A host that has the file keeps it as it was; the push says so, and
+  names how to replace it
+- `push --settings HOST` replaces the host's file with the sidebar's,
+  keeping the host's own beside it as a backup
+- The hooks and status line the sidebar writes, and the README's account
+  of them, come from one place and cannot disagree
+- A Claude session running while a push changes the scripts goes on
+  recording its state
 
 **Key interfaces:**
-- The hook set as data in the repo (the commands under `~/.local/bin`,
-  per event and matcher)
-- How an entry is known to be the sidebar's, for the removal above
-- The fixed command paths under `~/.local/bin`, which the hook set names
-  and a push only ever fills
-- jq on the host, which 044 already requires
+- `claude-sidebar push HOST` and its report, and `push --help`
+- The README's section on what a host's configuration wires in
 
 **Acceptance criteria:**
-- [ ] A push to a host with no `settings.json` leaves one holding the
-      hooks and `statusLine`, and a new session there shows in the sidebar
-      with its state
-- [ ] A push to a host whose `settings.json` has other hooks and keys
-      keeps them, unchanged and in order
-- [ ] A second push changes nothing in the file
-- [ ] A hook dropped from the set is removed from the host on the next
-      push
-- [ ] A foreign `statusLine`, and an unparseable file, are left and
-      reported
-- [ ] A Claude session started before a push goes on updating its state
-      file after the push, including a push that changes the scripts
-- [ ] Where a host's existing hooks name a command at another path, that
-      path still runs the sidebar's script after the push, so a session
-      started on the old hooks keeps recording
-- [ ] **Maintainer:** On a host whose hooks came from dotfiles, a push
-      leaves Claude Code running each hook once, not twice
+- [ ] A push to a host with no `settings.json` leaves one, and a new
+      session there shows in the sidebar with its state
+- [ ] A push to a host with a `settings.json` leaves the file unchanged,
+      and the report says so and names `--settings`
+- [ ] `push --settings` writes the sidebar's file and keeps the host's
+      as a backup; a second `push --settings` never loses the host's
+      original
+- [ ] A session started before a push that changes the scripts goes on
+      updating its state after it
+- [ ] The README's account of the hooks matches what a push writes
+- [ ] **Maintainer:** On rpi-1, once it has `jq` and `claude`, a push
+      leaves a new session there showing in the sidebar with its state
 
 **Out of scope:**
-- Removing the hooks from dotfiles, which is the Maintainer's, in that
-  repo
+- Merging the sidebar's hooks into a `settings.json` a host already has;
+  that is done by hand
+- Removing the hooks from dotfiles, or moving a dotfiles host onto the
+  sidebar's file
+- Installing Claude Code, jq or dotfiles on a host
 - The workstation's own `settings.json`
-- Claude Code settings other than the hooks and `statusLine`

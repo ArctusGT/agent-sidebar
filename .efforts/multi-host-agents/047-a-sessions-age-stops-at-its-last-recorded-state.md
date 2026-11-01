@@ -2,8 +2,8 @@
 
 **Category:** bug
 **Summary:** A live session whose hooks stop writing its state file goes on showing the age of the last state they wrote, so the sidebar can say `idle 278h` of a session that finished a turn four days ago
-**Status:** needs-triage
-**blocked-by:** [multi-host-agents/045-merge-the-hooks-on-a-host]
+**Status:** needs-info
+**blocked-by:**
 
 **Current behavior:**
 On remote-1, the sidebar's #21 (`iot-infra`, pane `%12`) showed `idle 278h`.
@@ -18,17 +18,20 @@ A state file is rewritten only by `claude-session-state`, and its `since`
 moves only when the state changes, so a session whose hooks do not run
 keeps its last age for as long as its process lives.
 
-The cause, measured on remote-1: the process (`ps -o lstart=`) started
-2026-10-17 11:39:51, and its state file was last written a second later,
-by SessionStart. `~/.local/bin/claude-session-state`, the command the
+Measured on remote-1: the process (`ps -o lstart=`) started 2026-10-17
+11:39:51, and its state file was last written a second later, by
+SessionStart. `~/.local/bin/claude-session-state`, the command the
 settings' hooks name now, is a link made 2026-10-20 16:46, when the host
-side moved into this repo. Claude Code runs the hooks it read at start, so
-a process started before a hook's command moved keeps running the old
-command for as long as it lives; that the old command no longer writes
-this file is what the frozen `since` shows, and what it does instead is
-unmeasured. No error reaches the session or the sidebar. 045 and 046
-change hook commands on hosts, and would strand every process running
-there the same way.
+side moved into this repo. No error reaches the session or the sidebar.
+
+The cause is unproven. The explanation first drawn from this, that a
+process keeps the hooks it read at start, is contradicted by Claude
+Code's settings documentation ("When edits take effect"): it watches its
+settings files and reloads edits to `hooks` in the running session.
+Whether the reload missed this process (`~/.claude/settings.json` is a
+link into dotfiles there, and the version running on 2026-10-17 may not
+have reloaded), or the hooks ran and did not write the file, is
+unmeasured.
 
 Not explained: no transcript named `3ca57b27*.jsonl` is under
 `~/.claude/projects/-home-ops-iot-infra/`, though the process runs.
@@ -44,10 +47,7 @@ and session in both lists, is this bug.
 
 **Desired behavior:**
 - A session's age in the sidebar is no older than its last turn
-- Prevented rather than detected: a hook's command path, once written to
-  a host, keeps working there, so a running process never holds a dead
-  one. That invariant is 045's, and the sidebar does not try to tell a
-  stranded session from an idle one
+- Nothing is built until the cause is measured
 
 **Key interfaces:**
 - `claude-session-state` and the state file's `since`
@@ -55,11 +55,16 @@ and session in both lists, is this bug.
 - Claude Code's hooks as a running process holds them
 
 **Acceptance criteria:**
-- [x] The cause is measured on a host and named in this slice
-- [ ] 045's command-path criteria are met
+- [x] **Maintainer:** On remote-1, whether pid 2887492 still runs, and
+      whether its state file has been written since 2026-10-17, is
+      reported in this slice: on 2026-11-01 the pid had ended and its
+      state file was gone, under Claude Code 2.1.316, with
+      `~/.claude/settings.json` a link into dotfiles since 2026-10-17
+      10:18, before the process started. The case can no longer be
+      measured; the next session found by "Reproduce" is
+- [ ] The cause is measured on a host and named in this slice
 - [ ] **Maintainer:** On remote-1, no session shows an age older than its
-      last turn; a process stranded before 045, such as pid 2887492, is
-      restarted once
+      last turn
 
 **Out of scope:**
 - Pushing the host side to hosts (044)
