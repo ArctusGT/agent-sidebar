@@ -29,7 +29,7 @@ show in the sidebar.
 - The README's section on what a host's configuration wires in
 
 **Acceptance criteria:**
-- [ ] A push to a host with no `settings.json` leaves one, and a new
+- [x] A push to a host with no `settings.json` leaves one, and a new
       session there shows in the sidebar with its state
 - [x] A push to a host with a `settings.json` leaves the file unchanged,
       and the report says so and names `--settings`
