@@ -264,10 +264,12 @@ start_on() { # $1 ssh host, $2 directory
   fi
 }
 
-# what `push` runs on the host, as the one argument of its `sh -c`, so it holds
-# no single quote, with 1 as its argument for --settings. The tar stream on its
-# stdin holds bin/NAME for each script, settings.json, state/stamp and
-# state/commit. Prints a line per file and, last, the summary.
+# what `push` runs on the host, as the argument of `sh -c`: that `sh` takes `sh`
+# as $0 and 1 or 0 as $1, for whether --settings replaces the host's
+# settings.json. The argument sits in single quotes, so it holds no single
+# quote. The tar stream on its stdin holds bin/NAME for each script,
+# settings.json, state/stamp and state/commit. Prints a line per file and,
+# last, the summary.
 # Each file is copied beside its target and renamed over it, so a hook running
 # meanwhile runs the old script or the new, and one already the same is not
 # touched. Nothing is touched where a script in ~/.local/bin is a link, which is
@@ -292,7 +294,7 @@ fi
 mkdir -p "$bin" "$state" || exit 1
 changed=0
 kept=0
-replace=$1
+replace_settings=$1
 put() { # $1 staged file, $2 target, $3 label
   if cmp -s "$1" "$2" 2>/dev/null && { [ ! -x "$1" ] || [ -x "$2" ]; }; then
     echo "unchanged $3"
@@ -327,22 +329,23 @@ done
 settings=$HOME/.claude/settings.json
 if [ -e "$settings" ] || [ -L "$settings" ]; then has_own=1; else has_own=0; fi
 if [ $has_own = 0 ]; then
-  write=1
+  write_settings=1
 elif cmp -s "$stage/settings.json" "$settings"; then
-  write=0
+  write_settings=0
   echo "unchanged settings.json"
-elif [ $replace = 1 ]; then
-  write=1
+elif [ $replace_settings = 1 ]; then
+  write_settings=1
 else
-  write=0
+  write_settings=0
   echo "settings.json: the host has its own, left as it is; push --settings replaces it and keeps it as settings.json.bak"
   kept=1
 fi
-if [ $write = 1 ]; then
+if [ $write_settings = 1 ]; then
   mkdir -p "$HOME/.claude" || exit 1
   if [ $has_own = 1 ]; then
-    # the first backup is the host own file and stays; a later one is dated. A
-    # copy, so the path never lacks a file: put renames the new one over it
+    # the first backup is the file the host had, and it stays; a later one
+    # takes the time and the pid, so none is lost. A copy, so the path never
+    # lacks a file: put renames the new one over it
     backup=$settings.bak
     if [ -e "$backup" ] || [ -L "$backup" ]; then backup=$backup.$(date +%s).$$; fi
     cp -Pp "$settings" "$backup" && echo "kept the host settings.json as ${backup#$HOME/}" || { echo "could not back up settings.json"; exit 1; }
@@ -371,7 +374,7 @@ REMOTE
 # summary. A host-side file whose working tree differs from HEAD is named as not
 # pushed. Fails where the checkout has no commit or the host did not take it
 push_host() { # $1 ssh host, $2 replace the host's settings.json: 1 or 0
-  local host=$1 replace=$2 script=$self repo manifest sources dirty work blobs line status=0
+  local host=$1 replace_settings=$2 script=$self repo manifest sources dirty work blobs line status=0
   [[ -L $script ]] && script=$(readlink "$script")
   repo=$(cd "$(dirname "$script")/.." && pwd)
   manifest=$(git -C "$repo" show HEAD:host-side 2>/dev/null) || {
@@ -405,7 +408,7 @@ push_host() { # $1 ssh host, $2 replace the host's settings.json: 1 or 0
   ssh_opts+=(-o ControlMaster=auto -o ControlPersist=60)
   COPYFILE_DISABLE=1 tar -c -C "$work/out" . >"$work/send.tar" ||
     { echo "$host: not pushed, could not pack the files"; rm -rf "$work"; return 1; }
-  host_ssh "$host" "sh -c '$(push_remote_script)' sh $replace" <"$work/send.tar" >"$work/report" 2>"$work/err" || status=$?
+  host_ssh "$host" "sh -c '$(push_remote_script)' sh $replace_settings" <"$work/send.tar" >"$work/report" 2>"$work/err" || status=$?
   while IFS= read -r line; do echo "$host: $line"; done <"$work/report"
   ((!status)) || echo "$host: not pushed, ssh or its commands failed ($status): $(tr '\n' ' ' <"$work/err")"
   rm -rf "$work"
@@ -415,27 +418,27 @@ push_host() { # $1 ssh host, $2 replace the host's settings.json: 1 or 0
 # `push HOST`, as the header says. With --tmux the report goes to the log and
 # its last line to tmux's message line, for a caller with no terminal
 push() { # [--help] [--tmux] [--settings] HOST
-  local report summary tmux=0 replace=0 log=${TMPDIR:-/tmp}/claude-sidebar.log
+  local report summary to_tmux=0 replace_settings=0 log=${TMPDIR:-/tmp}/claude-sidebar.log
   if [[ $1 == --help ]]; then
     awk 'NR>1 && /^#   push / {p=1; sub(/^# ?/, ""); print; next} p && /^#     / {sub(/^# ?/, ""); print; next} p {exit}' "$self"
     return 0
   fi
   while [[ $1 == --tmux || $1 == --settings ]]; do
     case $1 in
-      --tmux) tmux=1 ;;
-      --settings) replace=1 ;;
+      --tmux) to_tmux=1 ;;
+      --settings) replace_settings=1 ;;
     esac
     shift
   done
   [[ $# == 1 && $1 != -* ]] || { "$self" --help >&2; return 2; }
-  if ((tmux)); then
-    report=$(push_host "$1" "$replace" 2>&1)
+  if ((to_tmux)); then
+    report=$(push_host "$1" "$replace_settings" 2>&1)
     printf '%s\n' "$report" >>"$log"
     summary=${report##*$'\n'}
     tmux display-message "${summary//#/##}"
     return 0
   fi
-  push_host "$1" "$replace"
+  push_host "$1" "$replace_settings"
 }
 
 # the git repos under the home directory, one per line written from `~`, with

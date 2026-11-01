@@ -6,12 +6,13 @@
 # host-side file, the commit beside it; the xclip stand-in lands only where the
 # host has none, and one an earlier push left is removed once the host has
 # one; a script that lost its exec bit is pushed again; a missing jq, bash 5,
-# tmux or curl, and a missing claude, are named with the scripts still landing; a host installed with install.sh host is
-# left as it was; a host with no settings.json gets host-settings.json, whose
-# hooks take a new session into the host's state files, and one with a
-# settings.json (a link too) keeps it, the report naming `--settings`, which
-# replaces it keeping the host's as a backup that a second one never loses;
-# `--tmux` writes the log and ends in a tmux message.
+# tmux or curl, and a missing claude, are named with the scripts still landing;
+# a host installed with install.sh host is left as it was; a host with no
+# settings.json gets host-settings.json, whose hooks take a new session into the
+# host's state files, and one with a settings.json (a link too) keeps it, the
+# report naming `--settings`, which replaces it keeping the host's as a backup
+# that a second one never loses; `--tmux` writes the log and ends in a tmux
+# message.
 #   push.sh          (no arguments)
 # The checkout is a scratch git repo holding copies of the host-side files, so
 # a commit and a changed file there touch nothing real. A stub ssh runs each
