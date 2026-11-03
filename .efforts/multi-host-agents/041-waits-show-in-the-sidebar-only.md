@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** agent-sidebar stops touching tmux's status bar. A turn ending or a question while nobody looks shows as the sidebar's `●` alone, with no bell, no bar marker and no bar hidden by a relay
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** [multi-host-agents/042-daemon-jobs-get-the-unseen-mark]
 
 **Current behavior:**
@@ -40,7 +40,7 @@
 **Acceptance criteria:**
 - [x] A local Claude's turn ending in an unwatched window marks its entry
       in the sidebar, rings no bell and changes nothing in tmux's bar
-- [ ] The same for a remote-1 session, seen through its relay: its entry is
+- [x] The same for a remote-1 session, seen through its relay: its entry is
       marked, and the relay window's bar flags and the local bar are
       unchanged
 - [x] With `ssh-tmux` relaying, the local session's bar shows as it does
