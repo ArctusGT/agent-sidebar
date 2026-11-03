@@ -14,9 +14,15 @@ The relay and the jumps assume one workstation per remote host:
   matches `tmux*`. A host that runs its own frame has such a client too,
   since the frame's terminal is `tmux-256color`, so a jump from another
   workstation can move that host's own frame instead of the relay
+- A gather finds the session a remote host has on show the same way, so
+  another workstation's sidebar can follow that host's own frame rather
+  than its relay
 - tmux keeps one current window per session, so two clients on one
   session show the same window, and selecting a window from one changes
   it for the other
+- With `window-size latest`, as linux-ws has it, a window two clients
+  show takes the size of the one last active, so focusing linux-ws's
+  frame resizes the Mac's relay view of the same window
 
 **Desired behavior:**
 - Each workstation's frame lists every host its own `hosts.toml` names,
@@ -47,6 +53,9 @@ The relay and the jumps assume one workstation per remote host:
       window of it, stay on their own windows while either switches
 - [ ] From the Mac's frame, jumping to a linux-ws session leaves
       linux-ws's own frame on what it showed
+- [ ] From linux-ws's frame, jumping to a linux-ws session leaves the
+      Mac's frame on what it showed: its right pane, and its sidebar's
+      cursor on linux-ws's entries
 - [ ] Closing the Mac's frame or sleeping the Mac leaves linux-ws's frame
       and its relays working
 - [ ] A remote Claude's turn ending marks its entry in both frames'
