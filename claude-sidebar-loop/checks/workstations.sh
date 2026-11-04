@@ -74,8 +74,8 @@ host_client one
 relay_chkws=$(h list-clients -t one -F '#{client_name}')
 host_client two
 relay_other=$(h list-clients -t two -F '#{client_name}')
-h set -g @relay_client_chkws "$relay_chkws"
-h set -g @relay_client_other "$relay_other"
+h set -g @relay_client_chkws "$(h list-clients -t one -F '#{client_pid}')"
+h set -g @relay_client_other "$(h list-clients -t two -F '#{client_pid}')"
 session_of() { h list-clients -F '#{client_name} #{session_name}' | awk -v c="$1" '$1 == c {print $2}'; }
 
 # the workstation's usual tmux: the relay window, and the frame showing it
@@ -111,4 +111,16 @@ check "and leaves other's relay client where it was" test "$(session_of "$relay_
 check "a jump from other to one's pane moves other's relay client" jump_from other "$pane_one" one "$relay_other"
 check "and leaves chkws's relay client and the host's own frame" \
   test "$(session_of "$relay_chkws"):$(session_of "$frame_client")" = "two:$frame_before"
+
+# chkws's relay goes, and another client attaches: the recorded pid names
+# nothing now, so a jump from chkws leaves the newcomer where it was. (A pty
+# name is not reused on demand, so the newcomer is not on the relay's old pty;
+# that the record is a pid, which no stranger shares, is what stands for it)
+h detach-client -t "$relay_chkws"
+for _ in $(seq 40); do [[ -z $(session_of "$relay_chkws") ]] && break; sleep 0.1; done
+host_client own
+stranger=$(h list-clients -t own -F '#{client_name}' | grep -vx "$frame_client")
+in_scratch env -u TMUX CLAUDE_SIDEBAR_WORKSTATION=chkws "$SIDEBAR" jump hostx "$pane_two" relay '' >/dev/null 2>&1
+sleep 2
+check "with chkws's relay gone, a jump from chkws moves no other client" test "$(session_of "$stranger")" = own
 exit "$fail"

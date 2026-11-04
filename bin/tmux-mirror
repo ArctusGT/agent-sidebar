@@ -42,7 +42,7 @@ take_drag_src() { # $1 window, $2 ssh host
     # ~/.local/bin first: a host's system tmux may be another version. The
     # relay client is the one this workstation's ssh-tmux recorded on the host
     ssh "${ssh_opts[@]}" "$2" 'PATH=$HOME/.local/bin:$PATH
-      w=$(tmux list-clients -f "#{==:#{client_name},$(tmux show -gqv @relay_client_'$workstation')}" -F "#{window_id}" | head -1)
+      w=$(tmux list-clients -f "#{==:#{client_pid},$(tmux show -gqv @relay_client_'$workstation')}" -F "#{window_id}" | head -1)
       [ -n "$w" ] && tmux display -p -t "$w" "#{@drag_src}" \; set -wu -t "$w" @drag_src' </dev/null 2>/dev/null
   fi
 }

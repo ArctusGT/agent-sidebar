@@ -27,7 +27,7 @@ const SSH_OPTS: [&str; 10] = [
 ];
 
 /// run on each remote host: its sessions, then \036 and the pane of the client
-/// this workstation's `ssh-tmux` relay holds there (named by the host's
+/// this workstation's `ssh-tmux` relay holds there (the pid held by the host's
 /// `@relay_client_<workstation>`, as `claude-sidebar`'s `relay_client` finds
 /// it), so another workstation's relay, or the host's own frame, is not taken
 /// for it; with ~/.local/bin first on its PATH, as `claude-sidebar`'s
@@ -35,7 +35,7 @@ const SSH_OPTS: [&str; 10] = [
 fn remote_command(workstation: &str) -> String {
     format!(
         "PATH=$HOME/.local/bin:$PATH; claude-sessions; printf '\\036'; \
-         tmux list-clients -f \"#{{==:#{{client_name}},$(tmux show -gqv @relay_client_{workstation})}}\" \
+         tmux list-clients -f \"#{{==:#{{client_pid}},$(tmux show -gqv @relay_client_{workstation})}}\" \
          -F '#{{pane_id}}' | head -1"
     )
 }
@@ -362,7 +362,7 @@ mod tests {
     fn the_remote_command_finds_the_client_this_workstations_relay_recorded() {
         let command = remote_command("linux-ws");
         assert!(command.contains(
-            "-f \"#{==:#{client_name},$(tmux show -gqv @relay_client_linux-ws)}\""
+            "-f \"#{==:#{client_pid},$(tmux show -gqv @relay_client_linux-ws)}\""
         ));
         assert!(!command.contains("tmux*"));
     }

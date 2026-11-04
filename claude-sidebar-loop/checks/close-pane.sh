@@ -93,7 +93,7 @@ wait_for "the decoy client" decoy_attached
 relay=$(w new-window -d -P -F '#{window_id}' -t work: "env -u TMUX -u TMUX_PANE '$real_tmux' -L chkcloseh attach -t host")
 w set -w -t "$relay" @ssh_tmux fakehost
 wait_for "the relay's client" relay_attached
-h set -g @relay_client_chkws "$(h list-clients -t host -F '#{client_name}')"
+h set -g @relay_client_chkws "$(h list-clients -t host -F '#{client_pid}')"
 
 # the frame: its right pane a client of the usual tmux, its left the sidebar's place
 start_frame() { # $1 the right pane's command, $2 the keybindings file's content, if any

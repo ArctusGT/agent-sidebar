@@ -126,7 +126,7 @@ session_file "$run/host/state/claude-sessions" bbbbbbbb-0000-4000-8000-000000000
 relay=$(w new-window -d -P -F '#{window_id}' -t work: "env -u TMUX -u TMUX_PANE '$real_tmux' -L chkpickh attach -t host")
 w set -w -t "$relay" @ssh_tmux remote-1
 for _ in $(seq 100); do [[ -n $(h list-clients -t host -F x) ]] && break; sleep 0.05; done
-h set -g @relay_client_chkws "$(h list-clients -t host -F '#{client_name}')"
+h set -g @relay_client_chkws "$(h list-clients -t host -F '#{client_pid}')"
 
 is() { [[ $1 == "$2" ]]; }
 wait_for() { # $1 what, $2 seconds, then a command

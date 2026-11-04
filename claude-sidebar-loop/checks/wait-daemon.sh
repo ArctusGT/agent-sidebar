@@ -24,7 +24,7 @@ relay_on=$(tmux_on chkwaitd new-session -d -P -F '#{pane_id}' -s relay -x 120 -y
 sleep 3600 | tmux_on chkwaitd -C attach -t watched >/dev/null &
 sleep 3600 | script -qfc "env -u TMUX '$real_tmux' -L chkwaitd attach -t relay" "$run/relay.out" >/dev/null &
 sleep 1
-tmux_on chkwaitd set -g @relay_client_chkws "$(tmux_on chkwaitd list-clients -t relay -F '#{client_name}')"
+tmux_on chkwaitd set -g @relay_client_chkws "$(tmux_on chkwaitd list-clients -t relay -F '#{client_pid}')"
 # a pane's bell is a byte written to its tty, which cat reads from here
 tmux_on chkwaitd pipe-pane -t "$unwatched" -O 'cat >"'"$run"'/unwatched.out"'
 
@@ -76,10 +76,10 @@ hook 4 TMUX_PANE="$relay_on"
 check "a window only the relay shows is marked (pane session)" test "$(waiting "$relay_on")" = 1
 # a second workstation's relay on the window is a relay too
 tmux_on chkwaitd set -wu -t "$relay_on" @claude_wait
-tmux_on chkwaitd set -g @relay_client_chkws "$(tmux_on chkwaitd list-clients -t relay -F '#{client_name}')"
+tmux_on chkwaitd set -g @relay_client_chkws "$(tmux_on chkwaitd list-clients -t relay -F '#{client_pid}')"
 sleep 3600 | script -qfc "env -u TMUX '$real_tmux' -L chkwaitd attach -t relay" "$run/relay2.out" >/dev/null &
 sleep 1
-tmux_on chkwaitd set -g @relay_client_other "$(tmux_on chkwaitd list-clients -t relay -F '#{client_name}' | grep -vx "$(tmux_on chkwaitd show -gqv @relay_client_chkws)")"
+tmux_on chkwaitd set -g @relay_client_other "$(tmux_on chkwaitd list-clients -t relay -F '#{client_pid}' | grep -vx "$(tmux_on chkwaitd show -gqv @relay_client_chkws)")"
 hook 4
 check "a window only two workstations' relays show is marked" test "$(waiting "$relay_on")" = 1
 tmux_on chkwaitd set -gu @relay_client_other

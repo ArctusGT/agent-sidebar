@@ -12,10 +12,14 @@
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 hook_json=$(cat)
 
-# the clients on this host that are an ssh-tmux relay's, one per line: the
-# value of each @relay_client_<workstation>
+# the names of the clients on this host that are an ssh-tmux relay's, one per
+# line: those whose pid some @relay_client_<workstation> holds
 relay_clients() {
-  tmux show -g | awk '$1 ~ /^@relay_client_/ {print $2}'
+  local pids
+  pids=$(tmux show -g | awk '$1 ~ /^@relay_client_/ {print $2}')
+  tmux list-clients -F '#{client_pid} #{client_name}' |
+    awk -v pids="$pids" 'BEGIN { n = split(pids, p, "\n"); for (i = 1; i <= n; i++) pid[p[i]] = 1 }
+      $1 in pid {print $2}'
 }
 
 # whether a client other than an ssh-tmux relay's shows the window of pane $1: a
