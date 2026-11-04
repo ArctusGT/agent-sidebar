@@ -41,15 +41,18 @@ fn remote_command(workstation: &str) -> String {
 }
 
 /// this workstation's name as `ssh-tmux` and `claude-sidebar` take it:
-/// CLAUDE_SIDEBAR_WORKSTATION, else `uname -n`, cut at its first `.`, anything
-/// but letters, digits and `_` made `_`, so it can end a tmux option's name
+/// CLAUDE_SIDEBAR_WORKSTATION, else `uname -n`, as `sanitized`
 fn workstation() -> String {
-    let name = std::env::var("CLAUDE_SIDEBAR_WORKSTATION")
-        .ok()
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| output(Command::new("uname").arg("-n")));
-    name.trim()
-        .split('.')
+    match std::env::var("CLAUDE_SIDEBAR_WORKSTATION") {
+        Ok(name) if !name.is_empty() => sanitized(&name),
+        _ => sanitized(output(Command::new("uname").arg("-n")).trim_end()),
+    }
+}
+
+/// `name` cut at its first `.`, anything but letters, digits and `_` made `_`,
+/// so it can end a tmux option's name
+fn sanitized(name: &str) -> String {
+    name.split('.')
         .next()
         .unwrap_or_default()
         .chars()
@@ -362,6 +365,13 @@ mod tests {
             "-f \"#{==:#{client_name},$(tmux show -gqv @relay_client_linux-ws)}\""
         ));
         assert!(!command.contains("tmux*"));
+    }
+
+    #[test]
+    fn a_workstation_name_is_its_first_label_made_safe_for_an_option_name() {
+        assert_eq!(sanitized("linux-ws.lan"), "linux-ws");
+        assert_eq!(sanitized("glen's mac-1"), "glen_s_mac_1");
+        assert_eq!(sanitized(""), "");
     }
 
     #[test]
