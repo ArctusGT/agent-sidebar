@@ -45,11 +45,11 @@ The relay and the jumps assume one workstation per remote host:
       host with its own frame client and two workstations' relays to it,
       shows a jump from either workstation moving only its own relay's
       client, and a gather finding each workstation's own relay's pane
-- [ ] **Maintainer:** With frames open on the Mac and linux-ws, both list the Mac's,
-      linux-ws's and remote-1's sessions
-- [ ] **Maintainer:** Jumping to a remote-1 session from each frame in turn moves only
-      that frame's right pane; the other frame's right pane and window,
-      on another tmux session, stay as they were
+- [ ] **Maintainer:** With frames open on the Mac and linux-ws, both list linux-ws's
+      sessions, the same in each, and the Mac's also lists remote-1's.
+      linux-ws sits on one tailnet only and does not reach remote-1, so no
+      real host carries two workstations' relays; the stand-in check
+      above is that case's only test
 - [ ] **Maintainer:** From the Mac's frame, jumping to a linux-ws session leaves
       linux-ws's own frame on what it showed
 - [ ] **Maintainer:** From linux-ws's frame, jumping to a linux-ws session leaves the
@@ -57,8 +57,8 @@ The relay and the jumps assume one workstation per remote host:
       cursor on linux-ws's entries
 - [ ] **Maintainer:** Closing the Mac's frame or sleeping the Mac leaves linux-ws's frame
       and its relays working
-- [ ] **Maintainer:** A remote Claude's turn ending marks its entry in both frames'
-      sidebars
+- [ ] **Maintainer:** A linux-ws Claude's turn ending marks its entry in both
+      frames' sidebars
 
 **Out of scope:**
 - Sharing a sidebar's state (cursor, filter) between workstations
