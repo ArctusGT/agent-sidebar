@@ -194,8 +194,8 @@ cache=${TMPDIR:-/tmp}/claude-sidebar
 # @relay_client_<workstation>, which holds the pid of this workstation's relay
 # client, so several workstations' relays can share a host
 workstation=${CLAUDE_SIDEBAR_WORKSTATION:-$(uname -n)}
-workstation=${workstation%%.*}
-workstation=${workstation//[^A-Za-z0-9_]/_}
+# per byte, in the C locale, as the loop's gather makes it
+workstation=$(printf %s "${workstation%%.*}" | LC_ALL=C tr -c 'A-Za-z0-9_' _)
 # the host's client held by this workstation's relay, as a command run on the
 # host (add -F): the one whose pid `ssh-tmux` recorded there as
 # @relay_client_<workstation>, neither another workstation's relay nor the host's

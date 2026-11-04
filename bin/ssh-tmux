@@ -19,8 +19,8 @@
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 host=$1
 workstation=${CLAUDE_SIDEBAR_WORKSTATION:-$(uname -n)}
-workstation=${workstation%%.*}
-workstation=${workstation//[^A-Za-z0-9_]/_}
+# per byte, in the C locale, as the loop's gather makes it
+workstation=$(printf %s "${workstation%%.*}" | LC_ALL=C tr -c 'A-Za-z0-9_' _)
 [[ -n $host ]] || { echo "usage: ssh-tmux HOST" >&2; exit 2; }
 
 # Most recently used session, even one still attached: after a sleep or wifi

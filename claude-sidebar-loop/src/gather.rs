@@ -49,14 +49,15 @@ fn workstation() -> String {
     }
 }
 
-/// `name` cut at its first `.`, anything but letters, digits and `_` made `_`,
-/// so it can end a tmux option's name
+/// `name` cut at its first `.`, each byte but an ASCII letter, digit or `_`
+/// made `_`, so it can end a tmux option's name; per byte, as the scripts' `tr`
+/// does in the C locale, so a non-ASCII name gives the same tag on both sides
 fn sanitized(name: &str) -> String {
     name.split('.')
         .next()
         .unwrap_or_default()
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' })
+        .bytes()
+        .map(|b| if b.is_ascii_alphanumeric() || b == b'_' { b as char } else { '_' })
         .collect()
 }
 
@@ -372,6 +373,7 @@ mod tests {
         assert_eq!(sanitized("linux-ws.lan"), "linux-ws");
         assert_eq!(sanitized("glen's mac-1"), "glen_s_mac_1");
         assert_eq!(sanitized(""), "");
+        assert_eq!(sanitized("café"), "caf__");
     }
 
     #[test]
