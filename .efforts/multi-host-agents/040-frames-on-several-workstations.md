@@ -30,8 +30,6 @@ The relay and the jumps assume one workstation per remote host:
 - A jump, a pick or a new session from one frame moves only that frame's
   right pane and its own relay clients. No other workstation's frame or
   relay changes window, session or size
-- Two frames can show the same repo's session on a host and work in
-  different windows of it, each keeping its own current window
 - A frame on a host is left alone when another workstation shows that
   host's sessions through a relay
 - A workstation that sleeps, locks or closes its frame leaves the others
@@ -41,27 +39,30 @@ The relay and the jumps assume one workstation per remote host:
 **Key interfaces:**
 - How a relay attaches on its host, and how a jump names the client it
   moves: one tagged by its own relay, rather than the first matching one
-- How two clients keep separate current windows on one host's session
 
 **Acceptance criteria:**
-- [ ] With frames open on the Mac and linux-ws, both list the Mac's,
+- [ ] A check of the sidebar's own, run in stand-in tmux servers for a
+      host with its own frame client and two workstations' relays to it,
+      shows a jump from either workstation moving only its own relay's
+      client, and a gather finding each workstation's own relay's pane
+- [ ] **Maintainer:** With frames open on the Mac and linux-ws, both list the Mac's,
       linux-ws's and remote-1's sessions
-- [ ] Jumping to a remote-1 session from each frame in turn moves only
-      that frame's right pane; the other frame's right pane and window
-      stay as they were
-- [ ] Both frames on the same remote-1 repo session, each in a different
-      window of it, stay on their own windows while either switches
-- [ ] From the Mac's frame, jumping to a linux-ws session leaves
+- [ ] **Maintainer:** Jumping to a remote-1 session from each frame in turn moves only
+      that frame's right pane; the other frame's right pane and window,
+      on another tmux session, stay as they were
+- [ ] **Maintainer:** From the Mac's frame, jumping to a linux-ws session leaves
       linux-ws's own frame on what it showed
-- [ ] From linux-ws's frame, jumping to a linux-ws session leaves the
+- [ ] **Maintainer:** From linux-ws's frame, jumping to a linux-ws session leaves the
       Mac's frame on what it showed: its right pane, and its sidebar's
       cursor on linux-ws's entries
-- [ ] Closing the Mac's frame or sleeping the Mac leaves linux-ws's frame
+- [ ] **Maintainer:** Closing the Mac's frame or sleeping the Mac leaves linux-ws's frame
       and its relays working
-- [ ] A remote Claude's turn ending marks its entry in both frames'
+- [ ] **Maintainer:** A remote Claude's turn ending marks its entry in both frames'
       sidebars
 
 **Out of scope:**
 - Sharing a sidebar's state (cursor, filter) between workstations
 - Pins and hotkeys being the same on each workstation (each keeps its own)
 - More than one frame on the same workstation
+- Two frames keeping their own current window on one tmux session,
+  which is multi-host-agents/048
