@@ -3,8 +3,8 @@
 # `wait` (Notification, Stop) marks Claude's tmux window with @claude_wait,
 # which the sidebar's `claude-sessions` reads as the entry's `●`; `clear`
 # (UserPromptSubmit) unmarks it. `wait` leaves a window alone only where a
-# client other than an ssh-tmux relay's (`@relay_client_<workstation>`) shows it. It rings
-# no bell and draws nothing in tmux's status bar.
+# client other than an ssh-tmux relay's (`@relay_client_<workstation>`) shows
+# it. It rings no bell and draws nothing in tmux's status bar.
 # Reads $TMUX_PANE, which Claude inherits from its pane. A session with no
 # $TMUX_PANE, run by a `claude daemon`, is marked in the pane `claude-sessions`
 # (beside this script) gives as its `tmux_pane`, if any, and nowhere else; its
