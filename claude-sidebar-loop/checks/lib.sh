@@ -18,6 +18,9 @@ if [[ -z $BINARY ]]; then
 fi
 BINARY=$(realpath "$BINARY")
 real_tmux=$(command -v tmux)
+# the workstation these checks run as: names the option on a host that holds
+# its relay client, @relay_client_chkws
+export CLAUDE_SIDEBAR_WORKSTATION=chkws
 
 # a tmux server named $1, never the usual one; leaves it alone if running
 tmux_on() { env -u TMUX -u TMUX_PANE "$real_tmux" -L "$@"; }

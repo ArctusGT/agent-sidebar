@@ -2,8 +2,12 @@
 # ssh-tmux HOST: attach to tmux on HOST and reconnect when the connection
 # drops (sleep, wifi change, idle timeout).
 # Attaches to the host's most recently used session, or creates `main` if the
-# host has none, and records that client on HOST as @relay_client. Detaching
-# or exiting the remote tmux ends the loop.
+# host has none, and records that client on HOST as @relay_client_<workstation>,
+# the workstation being CLAUDE_SIDEBAR_WORKSTATION or else `uname -n` (its
+# first label, anything but letters, digits and `_` made `_`), as
+# `claude-sidebar` takes it. Other workstations' relays to HOST, and HOST's own
+# clients, are left attached. Detaching or exiting the remote tmux ends the
+# loop.
 # Inside tmux ($TMUX_PANE), tags the local window @ssh_tmux, which routes
 # ctrl+left/right to the remote, until it exits. The local session's bar is
 # left as it is.
@@ -14,16 +18,20 @@
 # first, as sshd leaves a dead connection's in place and then refuses to bind.
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 host=$1
+workstation=${CLAUDE_SIDEBAR_WORKSTATION:-$(uname -n)}
+workstation=${workstation%%.*}
+workstation=${workstation//[^A-Za-z0-9_]/_}
 [[ -n $host ]] || { echo "usage: ssh-tmux HOST" >&2; exit 2; }
 
 # Most recently used session, even one still attached: after a sleep or wifi
 # drop the host can hold the dead connection's client for a while, and a bare
-# `attach` would skip that session for another one. -D detaches every other
-# client on the session, stale or not, so the host keeps exactly one.
+# `attach` would skip that session for another one. No -D: it would detach the
+# clients of every other workstation's relay on that session, and the host's own
+# frame; a dead connection's client goes when the host's sshd drops it.
 # ~/.local/bin first, as the shell ssh starts need not put it on the PATH.
 remote='PATH=$HOME/.local/bin:$PATH
 last=$(tmux list-sessions -F "#{session_last_attached} #{session_name}" 2>/dev/null | sort -rn | head -1 | cut -d" " -f2-)
-tmux -u new -AD -s "${last:-main}" \; set -gF @relay_client "#{client_name}"'
+tmux -u new -A -s "${last:-main}" \; set -gF @relay_client_'$workstation' "#{client_name}"'
 
 # run on the host before each connection: removes a stale socket and prints
 # the path the forward binds to. xclip-from-workstation reads the same path.

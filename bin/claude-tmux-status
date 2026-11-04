@@ -3,7 +3,7 @@
 # `wait` (Notification, Stop) marks Claude's tmux window with @claude_wait,
 # which the sidebar's `claude-sessions` reads as the entry's `●`; `clear`
 # (UserPromptSubmit) unmarks it. `wait` leaves a window alone only where a
-# client other than the ssh-tmux relay's (`@relay_client`) shows it. It rings
+# client other than an ssh-tmux relay's (`@relay_client_<workstation>`) shows it. It rings
 # no bell and draws nothing in tmux's status bar.
 # Reads $TMUX_PANE, which Claude inherits from its pane. A session with no
 # $TMUX_PANE, run by a `claude daemon`, is marked in the pane `claude-sessions`
@@ -12,16 +12,18 @@
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 hook_json=$(cat)
 
-# whether a client other than the ssh-tmux relay's (@relay_client, on a host
-# with one) shows the window of pane $1: the relay's client can be on another
-# session, or be the only one showing this window, and says nothing about
-# whether anyone looks here
+# whether a client other than an ssh-tmux relay's (@relay_client_<workstation>,
+# one per workstation relaying to this host) shows the window of pane $1: a
+# relay's client can be on another session, or be the only one showing this
+# window, and says nothing about whether anyone looks here
 watched_by_a_client_but_the_relay() { # $1 pane
-  local window relay
+  local window relays
   window=$(tmux display -p -t "$1" '#{window_id}') || return 1
-  relay=$(tmux show -gqv @relay_client)
+  relays=$(tmux show -g | awk '$1 ~ /^@relay_client_/ {print $2}')
   tmux list-clients -F '#{client_name} #{window_id}' |
-    awk -v relay="$relay" -v window="$window" '$1 != relay && $2 == window {found = 1} END {exit !found}'
+    awk -v relays="$relays" -v window="$window" '
+      BEGIN { n = split(relays, r, "\n"); for (i = 1; i <= n; i++) relay[r[i]] = 1 }
+      !($1 in relay) && $2 == window {found = 1} END {exit !found}'
 }
 
 # the pane showing the session in hook JSON $1, by the rule claude-sessions

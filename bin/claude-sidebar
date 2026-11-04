@@ -188,9 +188,17 @@ host_ssh() { # [-t], $1 ssh host, then the command line
   ssh "${ssh_opts[@]}" "${tty[@]}" "$host" "PATH=\$HOME/.local/bin:\$PATH; $*"
 }
 cache=${TMPDIR:-/tmp}/claude-sidebar
-# a host's one client from the Mac, which runs inside the Mac's tmux (tmux*
-# term), as a command run on the host; add -F
-relay_client="tmux list-clients -f '#{m:tmux*,#{client_termname}}'"
+# this workstation's name, as `ssh-tmux` and the loop's gather take it: the
+# first label of CLAUDE_SIDEBAR_WORKSTATION or `uname -n`, anything but letters,
+# digits and `_` made `_`. It ends the host's option naming this workstation's
+# relay client, so several workstations' relays share a host
+workstation=${CLAUDE_SIDEBAR_WORKSTATION:-$(uname -n)}
+workstation=${workstation%%.*}
+workstation=${workstation//[^A-Za-z0-9_]/_}
+# the host's client held by this workstation's relay, as a command run on the
+# host (add -F): the one `ssh-tmux` recorded there as @relay_client_<workstation>,
+# neither another workstation's relay nor the host's own frame
+relay_client="tmux list-clients -f \"#{==:#{client_name},\$(tmux show -gqv @relay_client_$workstation)}\""
 
 # the usual tmux server, from inside the frame's server too
 work() { env -u TMUX -u TMUX_PANE tmux "$@"; }
@@ -872,7 +880,7 @@ step() {
 # would need recovering, and for the last pane of a session's only window, as
 # closing that would end the client and the frame with it. A host
 # runs the same program through its relay, with $client set to the relay's client
-# (the one ssh-tmux records on the host as @relay_client): a host with several
+# (the one ssh-tmux records on the host as @relay_client_<workstation>): a host with several
 # clients, each on its own session, would otherwise have the pane of whichever
 # session's client came first closed, not the one the right pane shows
 close_pane_script() {
@@ -910,7 +918,7 @@ close_pane() {
   if [[ -z $host ]]; then
     env -u TMUX -u TMUX_PANE sh -c "client='$tty'; $(close_pane_script)"
   else
-    host_ssh "$host" "client=\$(tmux show -gqv @relay_client); $(close_pane_script)" </dev/null
+    host_ssh "$host" "client=\$(tmux show -gqv @relay_client_$workstation); $(close_pane_script)" </dev/null
   fi
 }
 

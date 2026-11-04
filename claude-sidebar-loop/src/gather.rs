@@ -26,12 +26,36 @@ const SSH_OPTS: [&str; 10] = [
     "ControlPath=/tmp/claude-sidebar-%C",
 ];
 
-/// run on each remote host: its sessions, then \036 and the pane its one
-/// client from the Mac (which runs inside the Mac's tmux, a tmux* term) is on,
-/// found as `claude-sidebar`'s `relay_client` finds it; with ~/.local/bin first
-/// on its PATH, as `claude-sidebar`'s `host_ssh` runs its commands
-const REMOTE_COMMAND: &str = "PATH=$HOME/.local/bin:$PATH; claude-sessions; printf '\\036'; \
-    tmux list-clients -f '#{m:tmux*,#{client_termname}}' -F '#{pane_id}' | head -1";
+/// run on each remote host: its sessions, then \036 and the pane of the client
+/// this workstation's `ssh-tmux` relay holds there (named by the host's
+/// `@relay_client_<workstation>`, as `claude-sidebar`'s `relay_client` finds
+/// it), so another workstation's relay, or the host's own frame, is not taken
+/// for it; with ~/.local/bin first on its PATH, as `claude-sidebar`'s
+/// `host_ssh` runs its commands
+fn remote_command(workstation: &str) -> String {
+    format!(
+        "PATH=$HOME/.local/bin:$PATH; claude-sessions; printf '\\036'; \
+         tmux list-clients -f \"#{{==:#{{client_name}},$(tmux show -gqv @relay_client_{workstation})}}\" \
+         -F '#{{pane_id}}' | head -1"
+    )
+}
+
+/// this workstation's name as `ssh-tmux` and `claude-sidebar` take it:
+/// CLAUDE_SIDEBAR_WORKSTATION, else `uname -n`, cut at its first `.`, anything
+/// but letters, digits and `_` made `_`, so it can end a tmux option's name
+fn workstation() -> String {
+    let name = std::env::var("CLAUDE_SIDEBAR_WORKSTATION")
+        .ok()
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| output(Command::new("uname").arg("-n")));
+    name.trim()
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' })
+        .collect()
+}
 
 /// A host's part of a gather, as the sidebar lists it.
 pub struct Host {
@@ -103,10 +127,11 @@ enum OnShow {
 pub fn gather() -> Vec<Host> {
     let on_show = on_show();
     let remotes = remotes();
+    let command = remote_command(&workstation());
     thread::scope(|scope| {
         let polls: Vec<_> = remotes
             .iter()
-            .map(|remote| (remote, scope.spawn(|| poll(remote, &on_show))))
+            .map(|remote| (remote, scope.spawn(|| poll(remote, &on_show, &command))))
             .collect();
         let mut hosts = vec![Host::local(
             &on_show,
@@ -263,11 +288,11 @@ impl Remote {
 /// `remote` as it answers: its sessions, and its pane on show where the
 /// frame's right pane shows its relay window; down if ssh failed. One master
 /// connection per host, so a poll is not a login
-fn poll(remote: &Remote, on_show: &OnShow) -> Host {
+fn poll(remote: &Remote, on_show: &OnShow, command: &str) -> Host {
     let answer = Command::new("ssh")
         .args(SSH_OPTS)
         .args(["-o", "ControlMaster=auto", "-o", "ControlPersist=60"])
-        .args([&remote.ssh_host, REMOTE_COMMAND])
+        .args([&remote.ssh_host, command])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output();
@@ -329,6 +354,13 @@ fn listed(sessions: Vec<Value>, on_show: Option<&str>) -> Vec<Session> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_remote_command_finds_the_client_this_workstations_relay_recorded() {
+        let command = remote_command("linux-ws");
+        assert!(command.contains("tmux show -gqv @relay_client_linux-ws"));
+        assert!(!command.contains("tmux*"));
+    }
 
     #[test]
     fn reads_each_host_table_of_the_hosts_file_in_order() {

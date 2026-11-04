@@ -20,6 +20,10 @@
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 shopt -s extglob # before the functions are read: draw's patterns need it
+# this workstation's name, as `ssh-tmux` takes it: names its relay client on a host
+workstation=${CLAUDE_SIDEBAR_WORKSTATION:-$(uname -n)}
+workstation=${workstation%%.*}
+workstation=${workstation//[^A-Za-z0-9_]/_}
 # claude-sidebar's shared master connection, so a drop is not a login
 ssh_opts=(-o BatchMode=yes -o ConnectTimeout=3 -o ServerAliveInterval=2
   -o ServerAliveCountMax=2 -o ControlPath=/tmp/claude-sidebar-%C
@@ -36,9 +40,9 @@ take_drag_src() { # $1 window, $2 ssh host
     work display -p -t "$1" '#{@drag_src}' \; set -wu -t "$1" @drag_src
   else
     # ~/.local/bin first: a host's system tmux may be another version. The
-    # relay client is the one whose terminal is a tmux (termname tmux*)
+    # relay client is the one this workstation's ssh-tmux recorded on the host
     ssh "${ssh_opts[@]}" "$2" 'PATH=$HOME/.local/bin:$PATH
-      w=$(tmux list-clients -f "#{m:tmux*,#{client_termname}}" -F "#{window_id}" | head -1)
+      w=$(tmux list-clients -f "#{==:#{client_name},$(tmux show -gqv @relay_client_'$workstation')}" -F "#{window_id}" | head -1)
       [ -n "$w" ] && tmux display -p -t "$w" "#{@drag_src}" \; set -wu -t "$w" @drag_src' </dev/null 2>/dev/null
   fi
 }
