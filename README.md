@@ -136,14 +136,16 @@ line, and the whole report is in `${TMPDIR:-/tmp}/claude-sidebar.log`).
 A relay's client on its host is recorded there, by pid, as
 `@relay_client_<workstation>` (the workstation being `CLAUDE_SIDEBAR_WORKSTATION`,
 else `uname -n` up to its first `.`, each byte but a letter, digit or `_` made
-`_`), and the jumps, the gather and the hook side find the host's client by it. Several workstations can therefore relay to one host, and a host can run
-a frame of its own, each moving and reading only its own client. A relay the
+`_`), and the jumps, the gather and the hook side find the host's client by it.
+Several workstations can therefore relay to one host, and a host can run a frame
+of its own, each moving and reading only its own client. A relay the
 sidebar did not open, such as a sesh entry running `ssh-tmux`, is used where its
 `ssh-tmux` destination is the host's `ssh`.
 
 Update the workstations' `ssh-tmux` and each host's hook side together: a relay
-opened by an older `ssh-tmux` records the old `@relay_client`, which nothing
-reads, until it reconnects, and its jumps do nothing meanwhile.
+opened by an older `ssh-tmux` records the old `@relay_client` option, which the
+new readers do not look for, so its jumps, closes, gathers and waits find no
+client until it reconnects through the new `ssh-tmux`.
 
 ## Pasting an image into a remote Claude Code
 

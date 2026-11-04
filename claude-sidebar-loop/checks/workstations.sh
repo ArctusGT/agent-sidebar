@@ -1,22 +1,11 @@
 #!/usr/bin/env bash
 # Check that two workstations' relays to one host, and the host's own frame,
-# each keep to their own client there: `ssh-tmux` records each relay's client
-# on the host, a gather lists the session on show in the relay of the
-# workstation it runs on, a jump from a workstation moves only that
-# workstation's relay client and only its frame's right pane, and so does
-# tmux-mirror's drag lookup. The workstation's name is the same under every
-# locale, in `ssh-tmux`, `claude-sidebar` and the loop's gather. A relay that
-# has gone leaves nothing another client can be taken for.
+# each keep to their own client there: `ssh-tmux` records it, a gather, a jump
+# and tmux-mirror's drag lookup find it, and a stale record moves nothing; and
+# that the workstation's name is the same under every locale. Takes nothing.
 #   workstations.sh     (SIDEBAR and BINARY choose what runs, as in lib.sh)
-# Three throwaway tmux servers: -L chkwsh stands for the host, holding three
-# clients on ptys with the term a client inside tmux has (tmux-256color), the
-# host's own frame's first, then the relays `ssh-tmux` opens for workstation
-# `chkws` (CLAUDE_SIDEBAR_WORKSTATION) and for the one `uname -n` names; -L
-# chkwsw is the usual tmux of both, its window tagged @ssh_tmux, and -L chkwsf
-# its frame, whose right pane shows that window. A stub ssh runs the command
-# line on the host with a tmux that reaches -L chkwsh, or, while $run/dry
-# exists, only logs it to $run/ssh.log. Changes nothing outside its temporary
-# directory; kills only its own servers.
+# Runs in tmux servers of its own, -L chkwsh (the host), chkwsw and chkwsf, with
+# a stub ssh; changes nothing outside its temporary directory.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
 (( $# == 0 )) || { usage >&2; exit 2; }
@@ -73,8 +62,10 @@ host_state bbbbbbbb-0000-4000-8000-000000000002 "$pane_two" /r/two
 
 # a client of the host's session $1, on a pty, with the term of one inside tmux
 host_client() { # $1 session
+  local before
+  before=$(h list-clients -F x | wc -l)
   sleep 3600 | script -qfc "env -u TMUX TERM=tmux-256color '$real_tmux' -L chkwsh attach -t $1" /dev/null >/dev/null &
-  sleep 0.5
+  for _ in $(seq 100); do [[ $(h list-clients -F x | wc -l) -gt $before ]] && return; sleep 0.1; done
 }
 # `ssh-tmux hostx` as workstation $1, `default` for the one `uname -n` names, on
 # a pty with the term of a client inside tmux
@@ -172,8 +163,11 @@ tag_logged() { # $1 locale, then the command
   shift
   : >"$run/ssh.log"
   LC_ALL=$loc "$@" >/dev/null 2>&1 </dev/null
-  sleep 0.5
-  grep -q '@relay_client_caf__[ )]' "$run/ssh.log"
+  for _ in $(seq 50); do
+    grep -q '@relay_client_caf__[ )]' "$run/ssh.log" && return
+    sleep 0.1
+  done
+  return 1
 }
 for loc in C C.UTF-8; do
   check "ssh-tmux names café's relay option caf__ ($loc)" tag_logged $loc \
@@ -184,15 +178,16 @@ for loc in C C.UTF-8; do
 done
 rm "$run/dry"
 
-# chkws's relay goes, and another client attaches: the recorded pid names
-# nothing now, so a jump from chkws leaves the newcomer where it was. (A pty
-# name is not reused on demand, so the newcomer is not on the relay's old pty;
-# that the record is a pid, which no stranger shares, is what stands for it)
+# chkws's relay goes and another client attaches: a jump from chkws, whose record
+# names no client now, moves no other client. This checks that a stale record
+# moves nothing; it cannot tell a record by pid from one by name, as the new
+# client is not on the relay's old pty
 h detach-client -t "$relay_chkws"
 for _ in $(seq 40); do [[ -z $(session_of "$relay_chkws") ]] && break; sleep 0.1; done
 host_client own
 stranger=$(h list-clients -t own -F '#{client_name}' | grep -vx "$frame_client")
 as_frame chkws "$SIDEBAR" jump hostx "$pane_two" relay '' >/dev/null 2>&1
-sleep 2
+# the jump's host command ends, waiting out the client it never finds, before the check
+for _ in $(seq 150); do pgrep -f "$run/bin/ssh" >/dev/null || break; sleep 0.1; done
 check "with chkws's relay gone, a jump from chkws moves no other client" test "$(session_of "$stranger")" = own
 exit "$fail"

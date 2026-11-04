@@ -199,8 +199,8 @@ workstation=$(printf %s "${workstation%%.*}" | LC_ALL=C tr -c 'A-Za-z0-9_' _)
 # the host's client held by this workstation's relay, as a command run on the
 # host (add -F): the one whose pid `ssh-tmux` recorded there as
 # @relay_client_<workstation>, neither another workstation's relay nor the host's
-# own frame. By pid, not by name: a name is a pty, which another client takes
-# once the relay's has gone, while a pid names nothing once its client has gone
+# own frame. By pid, not by name: a name is a pty, which the host can hand to
+# another client once the relay's has gone, while a pid names nothing then
 relay_client="tmux list-clients -f \"#{==:#{client_pid},\$(tmux show -gqv @relay_client_$workstation)}\""
 
 # the usual tmux server, from inside the frame's server too
