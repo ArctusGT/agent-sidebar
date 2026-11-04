@@ -2,7 +2,8 @@
 # Check that `claude-tmux-status wait` run without $TMUX_PANE, as a `claude
 # daemon` runs a background job's hooks, marks @claude_wait on the window of
 # the pane showing the job, unless a client other than the relay's
-# (@relay_client) shows that window; a window only the relay shows is marked.
+# (@relay_client_<workstation>, one per workstation) shows that window; a window
+# only relays show is marked.
 # It sets nothing for a session no pane shows, and rings no bell on the pane
 # or a client. A hook with $TMUX_PANE is judged the same way.
 #   wait-daemon.sh     (runs the repo's bin/claude-tmux-status and claude-sessions)
@@ -23,7 +24,7 @@ relay_on=$(tmux_on chkwaitd new-session -d -P -F '#{pane_id}' -s relay -x 120 -y
 sleep 3600 | tmux_on chkwaitd -C attach -t watched >/dev/null &
 sleep 3600 | script -qfc "env -u TMUX '$real_tmux' -L chkwaitd attach -t relay" "$run/relay.out" >/dev/null &
 sleep 1
-tmux_on chkwaitd set -g @relay_client "$(tmux_on chkwaitd list-clients -t relay -F '#{client_name}')"
+tmux_on chkwaitd set -g @relay_client_chkws "$(tmux_on chkwaitd list-clients -t relay -F '#{client_pid}')"
 # a pane's bell is a byte written to its tty, which cat reads from here
 tmux_on chkwaitd pipe-pane -t "$unwatched" -O 'cat >"'"$run"'/unwatched.out"'
 
@@ -73,9 +74,19 @@ check "a window only the relay shows is marked (daemon session)" test "$(waiting
 tmux_on chkwaitd set -wu -t "$relay_on" @claude_wait
 hook 4 TMUX_PANE="$relay_on"
 check "a window only the relay shows is marked (pane session)" test "$(waiting "$relay_on")" = 1
+# a second workstation's relay on the window is a relay too
+tmux_on chkwaitd set -wu -t "$relay_on" @claude_wait
+tmux_on chkwaitd set -g @relay_client_chkws "$(tmux_on chkwaitd list-clients -t relay -F '#{client_pid}')"
+sleep 3600 | script -qfc "env -u TMUX '$real_tmux' -L chkwaitd attach -t relay" "$run/relay2.out" >/dev/null &
+sleep 1
+tmux_on chkwaitd set -g @relay_client_other "$(tmux_on chkwaitd list-clients -t relay -F '#{client_pid}' | grep -vx "$(tmux_on chkwaitd show -gqv @relay_client_chkws)")"
+hook 4
+check "a window only two workstations' relays show is marked" test "$(waiting "$relay_on")" = 1
+tmux_on chkwaitd set -gu @relay_client_other
 # with no relay recorded, its client is any other client
 tmux_on chkwaitd set -wu -t "$relay_on" @claude_wait
-tmux_on chkwaitd set -gu @relay_client
+tmux_on chkwaitd set -gu @relay_client_chkws
+tmux_on chkwaitd set -gu @relay_client_other
 hook 4
-check "with no @relay_client a client showing the window watches it" test -z "$(waiting "$relay_on")"
+check "with no @relay_client_chkws a client showing the window watches it" test -z "$(waiting "$relay_on")"
 exit $fail

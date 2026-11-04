@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** Frames run on more than one workstation at once, each listing the same hosts' sessions and each moving only its own clients, so work goes on from either machine, or both, without one disturbing the other
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [multi-host-agents/041-waits-show-in-the-sidebar-only]
 
 **Current behavior:**
@@ -41,7 +41,7 @@ The relay and the jumps assume one workstation per remote host:
   moves: one tagged by its own relay, rather than the first matching one
 
 **Acceptance criteria:**
-- [ ] A check of the sidebar's own, run in stand-in tmux servers for a
+- [x] A check of the sidebar's own, run in stand-in tmux servers for a
       host with its own frame client and two workstations' relays to it,
       shows a jump from either workstation moving only its own relay's
       client, and a gather finding each workstation's own relay's pane

@@ -23,6 +23,7 @@ binary (`--help` says what each does): `attach.sh` drives `attach`, `push.sh` dr
 `respawn.sh`, `keys.sh`, `close-pane.sh` and `e2e.sh` drive a sidebar or its
 keys, `picker.sh` drives the frame's `M-Space` picker against stub hosts,
 `wait-daemon.sh` drives the `claude-tmux-status` hook for a daemon job,
+`workstations.sh` drives jumps and a gather from two workstations against one host,
 `replay-state.sh` replays hook events through `claude-session-state` and prints
 the state word after each (`replay-state.txt` holds the sequences it checks),
 `compare-sessions.sh` and `compare-rows.py` compare the binary with
@@ -132,10 +133,19 @@ gather. The new host runs the hook side once `:connect` has pushed it there
 (its summary, such as `iot-1: pushed, missing jq`, shows in tmux's message
 line, and the whole report is in `${TMPDIR:-/tmp}/claude-sidebar.log`).
 
-A second relay to the same host adds a second client to its tmux, and the
-sidebar's jumps can then move the wrong one. A relay the sidebar did not
-open, such as a sesh entry running `ssh-tmux`, is used where its `ssh-tmux`
-destination is the host's `ssh`.
+A relay's client on its host is recorded there, by pid, as
+`@relay_client_<workstation>` (the workstation being `CLAUDE_SIDEBAR_WORKSTATION`,
+else `uname -n` up to its first `.`, each byte but a letter, digit or `_` made
+`_`), and the jumps, the gather and the hook side find the host's client by it.
+Several workstations can therefore relay to one host, and a host can run a frame
+of its own, each moving and reading only its own client. A relay the
+sidebar did not open, such as a sesh entry running `ssh-tmux`, is used where its
+`ssh-tmux` destination is the host's `ssh`.
+
+Update the workstations' `ssh-tmux` and each host's hook side together: a relay
+opened by an older `ssh-tmux` records the old `@relay_client` option, which the
+new readers do not look for, so its jumps, closes, gathers and waits find no
+client until it reconnects through the new `ssh-tmux`.
 
 ## Pasting an image into a remote Claude Code
 
@@ -199,7 +209,7 @@ These are the default keys, and the file below rebinds the ones it names.
 | `M-1` … `M-9`, `M-0` | the same for the entry numbered 1 to 9, and 0, the tenth; for a number held by a repo with no session, start one there, unless its host is no longer listed (see below) |
 | `M-Shift-1` … `M-Shift-9`, `M-Shift-0` | give that number to the repo of the session on show, so `M-N` comes back to it, taking it from any repo that held it; for the number that repo holds already, take it away |
 | `M-s` | move into the sidebar, and back out |
-| `M-w` | close the pane with focus: a float of the frame, or in the right pane the usual tmux's active pane, on its host where the window is an `ssh-tmux` relay (nothing, where the host has no relay client recorded); in the sidebar nothing |
+| `M-w` | close the pane with focus: a float of the frame, or in the right pane the usual tmux's active pane, on its host where the window is an `ssh-tmux` relay (nothing, where the host has no relay client recorded for this workstation); in the sidebar nothing |
 | `Cmd+Left` in a window's leftmost pane | move into the sidebar |
 | `Cmd+Up`, `Cmd+Down` in the sidebar | move its cursor |
 | `Cmd+Right` in the sidebar | as `Enter` |

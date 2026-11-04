@@ -188,9 +188,20 @@ host_ssh() { # [-t], $1 ssh host, then the command line
   ssh "${ssh_opts[@]}" "${tty[@]}" "$host" "PATH=\$HOME/.local/bin:\$PATH; $*"
 }
 cache=${TMPDIR:-/tmp}/claude-sidebar
-# a host's one client from the Mac, which runs inside the Mac's tmux (tmux*
-# term), as a command run on the host; add -F
-relay_client="tmux list-clients -f '#{m:tmux*,#{client_termname}}'"
+# this workstation's name, as `ssh-tmux` and the loop's gather take it: the
+# first label of CLAUDE_SIDEBAR_WORKSTATION or `uname -n`, anything but letters,
+# digits and `_` made `_`. That name is the last part of the host's option
+# @relay_client_<workstation>, which holds the pid of this workstation's relay
+# client, so several workstations' relays can share a host
+workstation=${CLAUDE_SIDEBAR_WORKSTATION:-$(uname -n)}
+# per byte, in the C locale, as the loop's gather makes it
+workstation=$(printf %s "${workstation%%.*}" | LC_ALL=C tr -c 'A-Za-z0-9_' _)
+# the host's client held by this workstation's relay, as a command run on the
+# host (add -F): the one whose pid `ssh-tmux` recorded there as
+# @relay_client_<workstation>, neither another workstation's relay nor the host's
+# own frame. By pid, not by name: a name is a pty, which the host can hand to
+# another client once the relay's has gone, while a pid names nothing then
+relay_client="tmux list-clients -f \"#{==:#{client_pid},\$(tmux show -gqv @relay_client_$workstation)}\""
 
 # the usual tmux server, from inside the frame's server too
 work() { env -u TMUX -u TMUX_PANE tmux "$@"; }
@@ -870,11 +881,11 @@ step() {
 # the program M-w runs as POSIX sh on the usual tmux's client $client: it closes
 # that client's active pane, or says so for a pane running Claude, whose session
 # would need recovering, and for the last pane of a session's only window, as
-# closing that would end the client and the frame with it. A host
-# runs the same program through its relay, with $client set to the relay's client
-# (the one ssh-tmux records on the host as @relay_client): a host with several
-# clients, each on its own session, would otherwise have the pane of whichever
-# session's client came first closed, not the one the right pane shows
+# closing that would end the client and the frame with it. A host runs the same
+# program through its relay, with $client set to the relay's client (the one
+# ssh-tmux records on the host as @relay_client_<workstation>): a host with
+# several clients, each on its own session, would otherwise have the pane of
+# whichever session's client came first closed, not the one the right pane shows
 close_pane_script() {
   cat <<'SCRIPT'
 [ -n "$client" ] || exit 0
@@ -910,7 +921,7 @@ close_pane() {
   if [[ -z $host ]]; then
     env -u TMUX -u TMUX_PANE sh -c "client='$tty'; $(close_pane_script)"
   else
-    host_ssh "$host" "client=\$(tmux show -gqv @relay_client); $(close_pane_script)" </dev/null
+    host_ssh "$host" "client=\$($relay_client -F '#{client_name}'); $(close_pane_script)" </dev/null
   fi
 }
 

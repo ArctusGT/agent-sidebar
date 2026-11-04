@@ -89,11 +89,11 @@ decoy_b=$(h split-window -P -F '#{pane_id}' -t "$decoy_a" 'sleep 3600')
 w new-window -d -t work: "env -u TMUX -u TMUX_PANE '$real_tmux' -L chkcloseh attach -t decoy"
 wait_for "the decoy client" decoy_attached
 # the relay window: a client of the host's tmux, inside the usual tmux, tagged
-# as ssh-tmux tags it, and recorded on the host as @relay_client as ssh-tmux does
+# as ssh-tmux tags it, and recorded on the host as @relay_client_chkws as ssh-tmux does
 relay=$(w new-window -d -P -F '#{window_id}' -t work: "env -u TMUX -u TMUX_PANE '$real_tmux' -L chkcloseh attach -t host")
 w set -w -t "$relay" @ssh_tmux fakehost
 wait_for "the relay's client" relay_attached
-h set -g @relay_client "$(h list-clients -t host -F '#{client_name}')"
+h set -g @relay_client_chkws "$(h list-clients -t host -F '#{client_pid}')"
 
 # the frame: its right pane a client of the usual tmux, its left the sidebar's place
 start_frame() { # $1 the right pane's command, $2 the keybindings file's content, if any
