@@ -358,7 +358,9 @@ mod tests {
     #[test]
     fn the_remote_command_finds_the_client_this_workstations_relay_recorded() {
         let command = remote_command("linux-ws");
-        assert!(command.contains("tmux show -gqv @relay_client_linux-ws"));
+        assert!(command.contains(
+            "-f \"#{==:#{client_name},$(tmux show -gqv @relay_client_linux-ws)}\""
+        ));
         assert!(!command.contains("tmux*"));
     }
 
