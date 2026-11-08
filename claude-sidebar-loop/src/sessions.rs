@@ -58,7 +58,7 @@ struct Record {
     /// conversation as
     parked_job_id: Value,
     pid: Value,
-    /// the directory the session started in, which its live cwd leaves
+    /// the directory the session started in; its live cwd moves on from it
     cwd: Value,
 }
 
@@ -350,7 +350,7 @@ fn remove_session(dir: &Path, id: &str) {
 fn add_fields(state: &mut Value, dir: &Path, id: &str, record: Option<&Record>, home: &Path) {
     let context = context(dir, id);
     let own_name = record.map_or(Value::Null, |r| r.name.clone());
-    let started_in = record.and_then(|r| r.cwd.as_str()).filter(|c| !c.is_empty());
+    let started_in = record.and_then(|r| r.cwd.as_str());
     let repo = match started_in.or(state.get("cwd").as_str()) {
         Some(cwd) if !cwd.is_empty() => Value::String(repo(cwd, home)),
         _ => Value::Null,

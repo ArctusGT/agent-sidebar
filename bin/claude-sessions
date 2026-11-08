@@ -76,8 +76,8 @@ state_files=("$dir"/!(*.context).json)
 shell_parent_pids=$(ps -A -o ppid= -o args= 2>/dev/null |
   awk '$3 == "-c" && $4 == "source" && index($5, "/shell-snapshots/") {print $1}')
 
-# each session's id, pid and the directory its repo is of, a line apiece separated by \x1f, which
-# unlike a tab does not run together around an empty field; the pid empty for
+# each session's id, pid and repo directory, a line apiece separated by
+# \x1f, which unlike a tab does not run together around an empty field; the pid empty for
 # none: the record's where there are records, since a background job's hooks
 # run under the `claude daemon`, so its state file can hold the daemon's
 # pid, which outlives the job. A session missing from the records has ended.
@@ -86,7 +86,7 @@ shell_parent_pids=$(ps -A -o ppid= -o args= 2>/dev/null |
 session_pids() {
   jq -r --argjson records "$records" '(input_filename | sub(".*/"; "") | rtrimstr(".json")) as $sid
     | [$sid, (if $records == {} then .pid else $records[$sid].pid end // ""),
-       (($records[$sid].cwd // "") | if type == "string" and . != "" then . else null end) // .cwd // ""]
+       $records[$sid].cwd // .cwd // ""]
     | map(tostring) | join("\u001f")' \
     "${state_files[@]}" 2>/dev/null
 }
@@ -160,7 +160,7 @@ running_subagents() { # $1 session id
 # name; a dead session's files are removed. Each one's repo and its count
 # of shells, a line apiece
 live_files=() subagent_counts=() repo_lines='' shell_lines=''
-while IFS=$'\x1f' read -r sid pid cwd; do
+while IFS=$'\x1f' read -r sid pid repo_dir; do
   state_file=$dir/$sid.json
   if [[ -z $pid ]] || ! kill -0 "$pid" 2>/dev/null; then
     rm -rf "$state_file" "$dir/$sid.context.json" "$dir/$sid.agents"
@@ -169,7 +169,7 @@ while IFS=$'\x1f' read -r sid pid cwd; do
   live_files+=("$state_file")
   [[ -f $dir/$sid.context.json ]] && live_files+=("$dir/$sid.context.json")
   subagent_counts+=(--argjson "$sid" "$(running_subagents "$sid")")
-  [[ -n $cwd ]] && repo_lines+=$sid$'\x1f'$(repo_of "$cwd")$'\n'
+  [[ -n $repo_dir ]] && repo_lines+=$sid$'\x1f'$(repo_of "$repo_dir")$'\n'
   shell_count=0
   for parent in $shell_parent_pids; do
     [[ $parent == "$pid" ]] && shell_count=$((shell_count + 1))

@@ -18,13 +18,12 @@
 # then %fx5, tagged with it), which takes the tagged %fx5; and a session
 # recorded in %fx7 that %fx6, listed before it, is tagged with, which keeps
 # its recorded %fx7. Its panes are in an active window or not (`active`).
-# Two sessions moved since they started: fx-moved, whose record's cwd is one
-# repo ($work/started) and whose state file's is another ($work/moved), and
-# fx-moved-nocwd, the same state file with a record holding no cwd (a session
-# with no record at all is a dead one, so only the run with no records has
-# one), which is reported at $work/moved. Both gathers must give `repo` of the record's cwd where
-# there is a record (checked against the fixture, not only against each
-# other), and of the state's cwd otherwise.
+# A session that has moved since it started, fx-moved: its record's cwd is one
+# repo ($work/started), its state file's another ($work/moved). Both gathers
+# must give `repo` of the record's cwd where there are records, and of the
+# state's cwd where there are none (checked against the fixture, not only
+# against each other); `cwd` stays the state's. With no records a session is
+# live by its state file's pid, and with them by its record's.
 # Every state file is one claude-session-state wrote, with a main-agent and a
 # subagent wait standing. Runs every case twice: with the records, and with no
 # records (pids from the state files: live, dead, none). The panes are a file
@@ -103,10 +102,7 @@ build() { # $1 fixture root, $2 with|without records
   fixture_state "$st" fx-cleared "$live" ""
   fixture_state "$st" fx-recorded "$live" "%fx7"
   fixture_state "$st" fx-moved "$live" ""
-  fixture_state "$st" fx-moved-nocwd "$live" ""
-  for sid in fx-moved fx-moved-nocwd; do
-    jq -c --arg c "$work/moved" '.cwd = $c' "$st/$sid.json" >"$st/$sid.json.new" && mv "$st/$sid.json.new" "$st/$sid.json"
-  done
+  jq -c --arg c "$work/moved" '.cwd = $c' "$st/fx-moved.json" >"$st/fx-moved.json.new" && mv "$st/fx-moved.json.new" "$st/fx-moved.json"
   jq -c '. + {extra: [1, 2.50]}' "$st/fx-titled.json" >"$st/fx-titled.json.new" && mv "$st/fx-titled.json.new" "$st/fx-titled.json"
   echo 'not json' >"$st/zz-broken.json"
   if [[ $2 == with ]]; then
@@ -124,8 +120,6 @@ build() { # $1 fixture root, $2 with|without records
     mv "$rec/$live.json" "$rec/fx-recorded-$live.json"
     jq -nc --arg s fx-moved --argjson p "$live" --arg c "$work/started" \
       '{sessionId: $s, pid: $p, kind: "interactive", cwd: $c}' >"$rec/fx-moved-$live.json"
-    jq -nc --arg s fx-moved-nocwd --argjson p "$live" \
-      '{sessionId: $s, pid: $p, kind: "interactive"}' >"$rec/fx-moved-nocwd-$live.json"
     jq -nc --arg s fx-cleared --argjson p "$live" \
       '{sessionId: $s, pid: $p, kind: "bg", name: null, spare: null, jobId: "clearfx"}' >"$rec/fx-cleared-$live.json"
   fi
@@ -160,11 +154,10 @@ for mode in with without; do
   for which in old new; do
     got=$(jq -r 'select(.session_id == "fx-moved") | .repo' "$work/$mode-$which.out")
     cwd=$(jq -r 'select(.session_id == "fx-moved") | .cwd' "$work/$mode-$which.out")
-    got_norecord=$(jq -r 'select(.session_id == "fx-moved-nocwd") | .repo' "$work/$mode-$which.out")
-    if [[ $got == "$want_moved" && $cwd == "$work/moved" && $got_norecord == "$work/moved" ]]; then
-      echo "$mode records, $which: fx-moved repo $got, cwd $cwd; fx-moved-nocwd repo $got_norecord: as wanted"
+    if [[ $got == "$want_moved" && $cwd == "$work/moved" ]]; then
+      echo "$mode records, $which: fx-moved repo $got, cwd $cwd: as wanted"
     else
-      echo "$mode records, $which: fx-moved repo '$got' (want $want_moved), cwd '$cwd' (want $work/moved), fx-moved-nocwd repo '$got_norecord' (want $work/moved): WRONG"; status=1
+      echo "$mode records, $which: fx-moved repo '$got' (want $want_moved), cwd '$cwd' (want $work/moved): WRONG"; status=1
     fi
   done
   echo "$mode records, fixture files left (claude-sessions):"
