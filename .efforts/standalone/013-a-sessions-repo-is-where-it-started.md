@@ -50,7 +50,3 @@ directory or a worktree.
 - Moving a session started elsewhere onto a hotkey. A session started in `~`
   is `~`'s, wherever it goes
 - Telling apart several sessions in one repo on one hotkey
-
-**Open for the Maintainer:** a background session reattached with no pane now
-opens its window in its repo, not in its live cwd; the slice named only the
-tmux session. Keep it, or open the window in the live cwd.
