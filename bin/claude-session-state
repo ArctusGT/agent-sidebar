@@ -13,8 +13,8 @@
 #                                  clears that actor's own wait; the main
 #                                  agent's, if one stood, also opens its turn
 #   stop       Stop                the main turn closes; clears the main agent's wait
-#   agent-on   SubagentStart       one more running subagent
-#   agent-off  SubagentStop        one fewer; clears that subagent's wait
+#   agent-on   SubagentStart       one more subagent marker
+#   agent-off  SubagentStop        one marker fewer; clears that subagent's wait
 #                                  (a SubagentStop with no agent_id changes nothing)
 #   end        SessionEnd          the session's files are removed
 # The state file's `state` is derived: waiting while any actor waits, else

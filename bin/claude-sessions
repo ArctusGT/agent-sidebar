@@ -2,7 +2,11 @@
 # claude-sessions: print one JSON object per live Claude session on this host,
 # from the state files `claude-session-state` and `claude-statusline` keep in
 # ${XDG_STATE_HOME:-~/.local/state}/claude-sessions.
-# Each object carries the session's state file plus `subagents` (a count),
+# Each object carries the session's state file plus `subagents` (a count of
+# the markers its hooks left, less those whose transcript, under
+# ~/.claude/projects/*/<session id>/subagents/, ends in `[Request interrupted
+# by user…]`: a subagent stopped by TaskStop or from the /tasks panel fires no
+# SubagentStop, and counts again once it writes after the interrupt),
 # `context` (the status line's last record, or null), `name` (the one
 # Claude Code's own record holds for it, else the status line's) and `repo`
 # (the repo root its cwd is in, `~` for HOME; null for no cwd) and `shells`
@@ -108,6 +112,44 @@ repo_of() { # $1 directory
   printf '%s\n' "$dir"
 }
 
+# the transcript of subagent $2 of session $1, empty for none
+transcript_of() { # $1 session id, $2 marker
+  local found=("$HOME"/.claude/projects/*/"$1"/subagents/"agent-$2.jsonl")
+  echo "${found[0]}"
+}
+
+# the last line of file $1, read from its tail since transcripts reach tens
+# of MB; `tail -n1` of every agent-*.jsonl under ~/.claude/projects whose
+# last line is an interrupt measured 507 to 612 bytes, on the Mac
+last_line_of() { # $1 file
+  local tail_text
+  tail_text=$(tail -c 2048 "$1" 2>/dev/null)
+  echo "${tail_text##*$'\n'}"
+}
+
+# whether subagent $2 of session $1 was stopped rather than finished: Claude
+# Code fires no SubagentStop for one stopped by TaskStop or from the /tasks
+# panel, but its transcript ends in an interrupt, a user entry whose first
+# content text starts `[Request interrupted by user`. A marker with no
+# transcript is running
+stopped() { # $1 session id, $2 marker
+  local transcript
+  transcript=$(transcript_of "$1" "$2")
+  [[ -n $transcript ]] || return 1
+  # content that is not an array has no text, so is not stopped
+  jq -e '.type == "user" and ((.message.content[0].text? // "") | startswith("[Request interrupted by user"))' \
+    <<<"$(last_line_of "$transcript")" >/dev/null 2>&1
+}
+
+# session $1's count of running subagents: its markers less the stopped ones
+running_subagents() { # $1 session id
+  local marker count=0
+  for marker in "$dir/$1.agents"/*; do
+    stopped "$1" "${marker##*/}" || count=$((count + 1))
+  done
+  echo "$count"
+}
+
 # the live sessions' state and context files, for the one pass below, and
 # each one's count of running subagents as a named argument, its id the
 # name; a dead session's files are removed. Each one's repo and its count
@@ -121,8 +163,7 @@ while IFS=$'\x1f' read -r sid pid cwd; do
   fi
   live_files+=("$state_file")
   [[ -f $dir/$sid.context.json ]] && live_files+=("$dir/$sid.context.json")
-  agents=("$dir/$sid.agents"/*)
-  subagent_counts+=(--argjson "$sid" "${#agents[@]}")
+  subagent_counts+=(--argjson "$sid" "$(running_subagents "$sid")")
   [[ -n $cwd ]] && repo_lines+=$sid$'\x1f'$(repo_of "$cwd")$'\n'
   shell_count=0
   for parent in $shell_parent_pids; do

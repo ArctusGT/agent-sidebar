@@ -350,7 +350,10 @@ fn add_fields(state: &mut Value, dir: &Path, id: &str, record: Option<&Record>, 
         _ => Value::Null,
     };
     state.set("name", or(own_name, context.get("name").clone()));
-    state.set("subagents", Value::Number(subagents(dir, id).to_string()));
+    state.set(
+        "subagents",
+        Value::Number(subagents(dir, id, home).to_string()),
+    );
     state.set("context", context);
     state.set("repo", repo);
 }
@@ -448,15 +451,78 @@ fn shell_parent(line: &str) -> Option<String> {
     }
 }
 
-/// session `id`'s running subagents: the files in its `.agents`, as a glob
-/// counts them
-fn subagents(dir: &Path, id: &str) -> usize {
+/// session `id`'s running subagents: the files in its `.agents`, less
+/// dotfiles and less the stopped ones
+fn subagents(dir: &Path, id: &str, home: &Path) -> usize {
     fs::read_dir(dir.join(format!("{id}.agents"))).map_or(0, |entries| {
         entries
             .flatten()
             .filter(|e| !e.file_name().as_encoded_bytes().starts_with(b"."))
+            .filter(|e| !stopped(home, id, &e.file_name().to_string_lossy()))
             .count()
     })
+}
+
+/// whether subagent `marker` of session `id` was stopped rather than
+/// finished: Claude Code fires no SubagentStop for one stopped by TaskStop
+/// or from the /tasks panel, but its transcript ends in an interrupt. A
+/// marker with no transcript is running
+fn stopped(home: &Path, id: &str, marker: &str) -> bool {
+    transcript(home, id, marker).is_some_and(|t| ends_in_interrupt(&t))
+}
+
+/// the transcript of subagent `marker` of session `id`,
+/// `~/.claude/projects/*/<id>/subagents/agent-<marker>.jsonl`
+fn transcript(home: &Path, id: &str, marker: &str) -> Option<PathBuf> {
+    fs::read_dir(home.join(".claude/projects"))
+        .ok()?
+        .flatten()
+        .map(|project| {
+            project
+                .path()
+                .join(id)
+                .join("subagents")
+                .join(format!("agent-{marker}.jsonl"))
+        })
+        .find(|t| t.is_file())
+}
+
+/// whether the transcript at `path` ends in an interrupt entry
+fn ends_in_interrupt(path: &Path) -> bool {
+    last_line(path)
+        .and_then(|line| json::parse_stream(&line).ok())
+        .and_then(|entries| entries.into_iter().next())
+        .is_some_and(|entry| is_interrupt(&entry))
+}
+
+/// the last line of the file at `path`, read from its tail since
+/// transcripts reach tens of MB; none for a file that cannot be read
+fn last_line(path: &Path) -> Option<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    // `tail -n1` of every agent-*.jsonl under ~/.claude/projects whose last
+    // line is an interrupt measured 507 to 612 bytes, on the Mac
+    const TAIL: u64 = 2048;
+    let mut file = fs::File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    file.seek(SeekFrom::Start(len.saturating_sub(TAIL))).ok()?;
+    let mut tail = Vec::new();
+    file.read_to_end(&mut tail).ok()?;
+    let text = String::from_utf8_lossy(&tail);
+    text.trim_end_matches('\n').lines().last().map(str::to_string)
+}
+
+/// whether transcript `entry` is a user entry whose first content text
+/// starts with `[Request interrupted by user`; content that is not an array
+/// is not one
+fn is_interrupt(entry: &Value) -> bool {
+    let first_part = match entry.get("message").get("content") {
+        Value::Array(parts) => parts.first(),
+        _ => None,
+    };
+    entry.get("type").as_str() == Some("user")
+        && first_part
+            .and_then(|part| part.get("text").as_str())
+            .is_some_and(|text| text.starts_with("[Request interrupted by user"))
 }
 
 /// {pane id: the session it shows}. A tagged pane shows its tag, unless that
@@ -576,5 +642,40 @@ mod tests {
         let sessions = r#"{"session_id": "s", "name": "push", "tmux_pane": "%2"}"#;
         let panes = ["%1\ts\tclaude\t\t0\t✳ push", "%2\t\tclaude\t\t1\t✳ push"];
         assert_eq!(pane_of("s", sessions, &panes).as_deref(), Some("%2"));
+    }
+
+    fn entry(json: &str) -> Value {
+        json::parse_stream(json).unwrap().remove(0)
+    }
+
+    #[test]
+    fn a_user_entry_reading_interrupted_is_an_interrupt() {
+        let interrupt = r#"{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}"#;
+        assert!(is_interrupt(&entry(interrupt)));
+    }
+
+    #[test]
+    fn an_ordinary_user_entry_is_no_interrupt() {
+        let ordinary = r#"{"type":"user","message":{"content":[{"type":"text","text":"carry on"}]}}"#;
+        assert!(!is_interrupt(&entry(ordinary)));
+    }
+
+    #[test]
+    fn content_that_is_a_string_is_no_interrupt() {
+        let string = r#"{"type":"user","message":{"content":"[Request interrupted by user]"}}"#;
+        assert!(!is_interrupt(&entry(string)));
+    }
+
+    #[test]
+    fn a_last_line_longer_than_the_window_is_no_interrupt() {
+        let path = std::env::temp_dir().join(format!("long-last-line-{}.jsonl", std::process::id()));
+        let padding = "x".repeat(4096);
+        let line = format!(
+            r#"{{"type":"user","message":{{"content":[{{"type":"text","text":"[Request interrupted by user]{padding}"}}]}}}}"#
+        );
+        fs::write(&path, format!("{line}\n")).unwrap();
+        let counted = ends_in_interrupt(&path);
+        fs::remove_file(&path).unwrap();
+        assert!(!counted);
     }
 }
