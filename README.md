@@ -27,7 +27,8 @@ keys, `picker.sh` drives the frame's `M-Space` picker against stub hosts,
 `replay-state.sh` replays hook events through `claude-session-state` and prints
 the state word after each (`replay-state.txt` holds the sequences it checks),
 `compare-sessions.sh` and `compare-rows.py` compare the binary with
-`claude-sessions` and with an earlier revision, `profile.sh` measures
+`claude-sessions` and with an earlier revision, `stopped-subagents.sh` checks
+that both gathers leave out a subagent whose transcript ends in an interrupt, `profile.sh` measures
 processor (CPU) use, and `install.sh` runs the repo's installer for each role
 under a scratch HOME. Each runs in a directory of its own, and in tmux servers
 of its own where it needs one, so none touches the usual tmux or a running

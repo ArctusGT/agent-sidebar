@@ -499,8 +499,8 @@ fn ends_in_interrupt(path: &Path) -> bool {
 /// transcripts reach tens of MB; none for a file that cannot be read
 fn last_line(path: &Path) -> Option<String> {
     use std::io::{Read, Seek, SeekFrom};
-    // the last line of each interrupted subagent transcript under
-    // ~/.claude/projects measured 507 to 612 bytes, on the Mac
+    // `tail -n1` of every agent-*.jsonl under ~/.claude/projects whose last
+    // line is an interrupt measured 507 to 612 bytes, on the Mac
     const TAIL: u64 = 2048;
     let mut file = fs::File::open(path).ok()?;
     let len = file.metadata().ok()?.len();
@@ -642,5 +642,40 @@ mod tests {
         let sessions = r#"{"session_id": "s", "name": "push", "tmux_pane": "%2"}"#;
         let panes = ["%1\ts\tclaude\t\t0\t✳ push", "%2\t\tclaude\t\t1\t✳ push"];
         assert_eq!(pane_of("s", sessions, &panes).as_deref(), Some("%2"));
+    }
+
+    fn entry(json: &str) -> Value {
+        json::parse_stream(json).unwrap().remove(0)
+    }
+
+    #[test]
+    fn a_user_entry_reading_interrupted_is_an_interrupt() {
+        let interrupt = r#"{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}"#;
+        assert!(is_interrupt(&entry(interrupt)));
+    }
+
+    #[test]
+    fn an_ordinary_user_entry_is_no_interrupt() {
+        let ordinary = r#"{"type":"user","message":{"content":[{"type":"text","text":"carry on"}]}}"#;
+        assert!(!is_interrupt(&entry(ordinary)));
+    }
+
+    #[test]
+    fn content_that_is_a_string_is_no_interrupt() {
+        let string = r#"{"type":"user","message":{"content":"[Request interrupted by user]"}}"#;
+        assert!(!is_interrupt(&entry(string)));
+    }
+
+    #[test]
+    fn a_last_line_longer_than_the_window_is_no_interrupt() {
+        let path = std::env::temp_dir().join(format!("long-last-line-{}.jsonl", std::process::id()));
+        let padding = "x".repeat(4096);
+        let line = format!(
+            r#"{{"type":"user","message":{{"content":[{{"type":"text","text":"[Request interrupted by user]{padding}"}}]}}}}"#
+        );
+        fs::write(&path, format!("{line}\n")).unwrap();
+        let counted = ends_in_interrupt(&path);
+        fs::remove_file(&path).unwrap();
+        assert!(!counted);
     }
 }

@@ -119,8 +119,8 @@ transcript_of() { # $1 session id, $2 marker
 }
 
 # the last line of file $1, read from its tail since transcripts reach tens
-# of MB; the last line of each interrupted subagent transcript under
-# ~/.claude/projects measured 507 to 612 bytes, on the Mac
+# of MB; `tail -n1` of every agent-*.jsonl under ~/.claude/projects whose
+# last line is an interrupt measured 507 to 612 bytes, on the Mac
 last_line_of() { # $1 file
   local tail_text
   tail_text=$(tail -c 2048 "$1" 2>/dev/null)
