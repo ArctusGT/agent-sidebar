@@ -2,7 +2,11 @@
 # claude-sessions: print one JSON object per live Claude session on this host,
 # from the state files `claude-session-state` and `claude-statusline` keep in
 # ${XDG_STATE_HOME:-~/.local/state}/claude-sessions.
-# Each object carries the session's state file plus `subagents` (a count),
+# Each object carries the session's state file plus `subagents` (a count of
+# the markers its hooks left, less those whose transcript, under
+# ~/.claude/projects/*/<session id>/subagents/, ends in `[Request interrupted
+# by user…]`: a subagent stopped by TaskStop or from the /tasks panel fires no
+# SubagentStop, and counts again once it writes after the interrupt),
 # `context` (the status line's last record, or null), `name` (the one
 # Claude Code's own record holds for it, else the status line's) and `repo`
 # (the repo root its cwd is in, `~` for HOME; null for no cwd) and `shells`
@@ -108,6 +112,26 @@ repo_of() { # $1 directory
   printf '%s\n' "$dir"
 }
 
+# whether the transcript $1 ends in an interrupt: its last line, read from
+# the file's tail since transcripts reach tens of MB, is a user entry whose
+# text is `[Request interrupted by user…]`
+interrupted() { # $1 transcript
+  local end
+  end=$(tail -c 2048 "$1" 2>/dev/null)
+  [[ ${end##*$'\n'} == '{'*'"type":"user"'*'"text":"[Request interrupted by user'*'}' ]]
+}
+
+# session $1's count of running subagents: its markers less the stopped ones.
+# A marker with no transcript counts
+running_subagents() { # $1 session id
+  local marker transcript count=0
+  for marker in "$dir/$1.agents"/*; do
+    transcript=("$HOME"/.claude/projects/*/"$1"/subagents/"agent-${marker##*/}.jsonl")
+    [[ -f ${transcript[0]} ]] && interrupted "${transcript[0]}" || count=$((count + 1))
+  done
+  echo "$count"
+}
+
 # the live sessions' state and context files, for the one pass below, and
 # each one's count of running subagents as a named argument, its id the
 # name; a dead session's files are removed. Each one's repo and its count
@@ -121,8 +145,7 @@ while IFS=$'\x1f' read -r sid pid cwd; do
   fi
   live_files+=("$state_file")
   [[ -f $dir/$sid.context.json ]] && live_files+=("$dir/$sid.context.json")
-  agents=("$dir/$sid.agents"/*)
-  subagent_counts+=(--argjson "$sid" "${#agents[@]}")
+  subagent_counts+=(--argjson "$sid" "$(running_subagents "$sid")")
   [[ -n $cwd ]] && repo_lines+=$sid$'\x1f'$(repo_of "$cwd")$'\n'
   shell_count=0
   for parent in $shell_parent_pids; do

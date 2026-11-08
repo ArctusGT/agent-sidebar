@@ -37,12 +37,12 @@ session's own, under the session's directory, named by the subagent's id.
 - `claude-sessions --help`, which says what `subagents` counts
 
 **Acceptance criteria:**
-- [ ] A check gives a session two markers, one whose transcript's last entry
+- [x] A check gives a session two markers, one whose transcript's last entry
       is an interrupt and one whose is not, and both gathers report
       `subagents: 1`
-- [ ] The same check with the interrupted transcript then gaining a later
+- [x] The same check with the interrupted transcript then gaining a later
       entry reports `subagents: 2`
-- [ ] A marker with no transcript is counted
+- [x] A marker with no transcript is counted
 - [x] **Maintainer:** A background agent stopped from the `/tasks` panel
       fires no `SubagentStop` and leaves its marker; its transcript ends in
       `[Request interrupted by user for tool use]`
