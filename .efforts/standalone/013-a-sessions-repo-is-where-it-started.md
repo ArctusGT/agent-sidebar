@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** A session is grouped, and matched to a hotkey, by the repo it was started in, so it stays put while Claude moves between directories
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 **Current behavior:**
 A session's `repo` is the repo root of its live working directory, the `cwd`
@@ -50,3 +50,7 @@ directory or a worktree.
 - Moving a session started elsewhere onto a hotkey. A session started in `~`
   is `~`'s, wherever it goes
 - Telling apart several sessions in one repo on one hotkey
+
+**Open for the Maintainer:** a background session reattached with no pane now
+opens its window in its repo, not in its live cwd; the slice named only the
+tmux session. Keep it, or open the window in the live cwd.
