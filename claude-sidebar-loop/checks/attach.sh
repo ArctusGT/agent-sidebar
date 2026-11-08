@@ -2,7 +2,8 @@
 # Check that `claude-sidebar attach ID` finds or opens a session's pane with
 # the repo's claude-sessions, never running claude-sidebar-loop: it prints the
 # pane showing a session, and with none, opens `claude attach` in a new tagged
-# window and finds that again.
+# window and finds that again. A background session that has moved since it
+# started is opened in the repo of its record's cwd, not its state's.
 #   attach.sh          (SIDEBAR chooses what runs, as in lib.sh)
 # A throwaway tmux server, -L chkattach, stands for the usual tmux, and a stub
 # `claude` stands for the CLI; a stub `claude-sidebar-loop` records any run.
@@ -30,15 +31,22 @@ STUB
 chmod +x "$run/bin/claude"
 
 pane=$(tmux_on chkattach new-session -d -P -F '#{pane_id}' -s work -x 120 -y 40 'sleep 3600')
-mkdir -p "$run/repo"
+mkdir -p "$run/moved" "$run/repo/.git" "$run/home/.claude/sessions"
 state aaaaaaaa-0000-4000-8000-000000000001 "$pane" idle
-state bbbbbbbb-0000-4000-8000-000000000002 "" idle "$run/repo"
+state bbbbbbbb-0000-4000-8000-000000000002 "" idle "$run/moved"
+# Claude Code's records, which hold where each session started
+for sid in aaaaaaaa-0000-4000-8000-000000000001 bbbbbbbb-0000-4000-8000-000000000002; do
+  jq -nc --arg s "$sid" --argjson p "$live" --arg c "$run/repo" \
+    '{sessionId: $s, pid: $p, kind: "interactive", cwd: $c}' >"$run/home/.claude/sessions/$sid.json"
+done
 
 attach() { in_scratch "$SIDEBAR" attach "$1"; }
 check "a session with a pane prints it" test "$(attach aaaaaaaa-0000-4000-8000-000000000001)" = "$pane"
 opened=$(attach bbbbbbbb-0000-4000-8000-000000000002)
 sleep 0.5
 check "a session with none opens a pane, tagged" test "$(tmux_on chkattach display -p -t "$opened" '#{@claude_attach}')" = bbbbbbbb-0000-4000-8000-000000000002
+check "its window starts in the repo it started in" test "$(tmux_on chkattach display -p -t "$opened" '#{pane_current_path}')" = "$(cd "$run/repo" && pwd -P)"
+check "in a tmux session named for that repo" test "$(tmux_on chkattach display -p -t "$opened" '#{session_name}')" = repo
 check "running claude attach on its job" test "$(cat "$run/attached" 2>/dev/null)" = job42
 check "a second attach finds that pane" test "$(attach bbbbbbbb-0000-4000-8000-000000000002)" = "$opened"
 check "the second opened nothing" test "$(tmux_on chkattach list-panes -a | wc -l | tr -d ' ')" = 2

@@ -211,6 +211,13 @@ frame_main() {
   tmux list-panes -s -F '#{@frame_main} #{pane_id} #{pane_tty}' 2>/dev/null | awk '$1 == 1 {print $2, $3; exit}'
 }
 
+# path $1 with a leading `~` expanded to $HOME, as `repos` writes the paths it prints
+expand_home() { # $1 directory
+  local dir=$1
+  [[ $dir == '~' || $dir == '~/'* ]] && dir=$HOME${dir#\~}
+  echo "$dir"
+}
+
 # the tmux session for directory $1: named for the repo holding it, so a
 # subdirectory and every linked worktree of a repo share one, and for $1 itself
 # outside a repo. Either way the name sesh gives the repo's root, or $1, so on
@@ -232,9 +239,10 @@ tmux_session_for() { # $1 directory
 
 # the pane showing background session $1 on this host. If none does, opens one
 # in a new window of the tmux session named for the session's repo, creating
-# that tmux session detached if absent
+# that tmux session detached if absent. The window starts in the repo too, since
+# `claude attach` reconnects the session wherever it is
 attach() { # $1 session id
-  local row pane cwd job
+  local row pane repo job
   # the sessions now, not the cached rows, so a second select before the
   # next refresh finds the first window by its tag, and a tagged pane since
   # switched to another session is not reused. Read through claude-sessions,
@@ -242,8 +250,9 @@ attach() { # $1 session id
   row=$(claude-sessions | jq -c --arg s "$1" 'select(.session_id == $s)')
   pane=$(jq -r '.tmux_pane // empty' <<<"$row")
   if [[ -z $pane ]]; then
-    cwd=$(jq -r '.cwd // empty' <<<"$row")
-    [[ -n $cwd ]] || return 1
+    repo=$(jq -r '.repo // empty' <<<"$row")
+    [[ -n $repo ]] || return 1
+    repo=$(expand_home "$repo")
     # `claude attach` takes the daemon's job id, which need not be the session's
     job=$(claude agents --json | jq -r --arg s "$1" '.[] | select(.sessionId == $s) | .id // empty')
     [[ -n $job ]] || return 1
@@ -251,7 +260,7 @@ attach() { # $1 session id
     # The new window, or session, becomes current, which `set` without -t
     # relies on. The pane, not the window, so a split beside it does not share
     # the tag
-    pane=$(open_in "$(tmux_session_for "$cwd")" -P -F '#{pane_id}' -c "$cwd" \
+    pane=$(open_in "$(tmux_session_for "$repo")" -P -F '#{pane_id}' -c "$repo" \
       "claude attach $job" \; set -p @claude_attach "$1") || return 1
   fi
   echo "$pane"
@@ -262,8 +271,8 @@ attach() { # $1 session id
 # absolute path. In the tmux session named for the directory as `attach` names
 # a repo's, created if absent; fails where `mkdir -p` does
 start() { # $1 directory
-  local dir=${1:-\~}
-  [[ $dir == '~' || $dir == '~/'* ]] && dir=$HOME${dir#\~}
+  local dir
+  dir=$(expand_home "${1:-\~}")
   [[ -d $dir ]] || mkdir -p "$dir" || return 1
   open_in "$(tmux_session_for "$dir")" -P -F '#{pane_id}' -c "$dir" claude
 }

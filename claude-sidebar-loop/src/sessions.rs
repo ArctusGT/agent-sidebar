@@ -58,6 +58,8 @@ struct Record {
     /// conversation as
     parked_job_id: Value,
     pid: Value,
+    /// the directory the session started in; its live cwd moves on from it
+    cwd: Value,
 }
 
 /// Claude Code's records, by session id. Empty where it keeps none, and then
@@ -252,6 +254,7 @@ impl From<&Value> for Record {
             job_id: record.get("jobId").clone(),
             parked_job_id: record.get("parkedJobId").clone(),
             pid: record.get("pid").clone(),
+            cwd: record.get("cwd").clone(),
         }
     }
 }
@@ -341,11 +344,14 @@ fn remove_session(dir: &Path, id: &str) {
 }
 
 /// adds `name` (its record's, else its status line's), `subagents`,
-/// `context` and `repo` (null for no cwd) to session `id`'s `state`
+/// `context` and `repo` to session `id`'s `state`. The repo is of the
+/// directory the session started in, its record's cwd, else of the state's
+/// cwd, where it is now; null for neither
 fn add_fields(state: &mut Value, dir: &Path, id: &str, record: Option<&Record>, home: &Path) {
     let context = context(dir, id);
     let own_name = record.map_or(Value::Null, |r| r.name.clone());
-    let repo = match state.get("cwd").as_str() {
+    let started_in = record.and_then(|r| r.cwd.as_str());
+    let repo = match started_in.or(state.get("cwd").as_str()) {
         Some(cwd) if !cwd.is_empty() => Value::String(repo(cwd, home)),
         _ => Value::Null,
     };

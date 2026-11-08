@@ -282,8 +282,8 @@ the frame `Cmd+Left`, `Cmd+Up` and `Cmd+Down` there each take a round trip to
 the host. Outside the frame the edges do nothing.
 
 Each host's sessions are grouped by repo: `~` first, then the rest of the home
-directory, then the rest, alphabetically. A session in a subdirectory or a
-worktree joins its repo. The first of each group, the one on show (in the
+directory, then the rest, alphabetically. A session started in a subdirectory
+or a worktree joins its repo. The first of each group, the one on show (in the
 right pane, or in the window of a shell there) when there is one, else the one
 in the active window of its tmux session (among several, in `claude-sessions`
 order), is labelled with the repo; the rest are indented under it and dimmed:
