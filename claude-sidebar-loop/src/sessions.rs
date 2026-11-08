@@ -451,8 +451,8 @@ fn shell_parent(line: &str) -> Option<String> {
     }
 }
 
-/// session `id`'s running subagents: the files in its `.agents`, as a glob
-/// counts them, less the stopped ones
+/// session `id`'s running subagents: the files in its `.agents`, less
+/// dotfiles and less the stopped ones
 fn subagents(dir: &Path, id: &str, home: &Path) -> usize {
     fs::read_dir(dir.join(format!("{id}.agents"))).map_or(0, |entries| {
         entries
@@ -487,44 +487,41 @@ fn transcript(home: &Path, id: &str, marker: &str) -> Option<PathBuf> {
         .find(|t| t.is_file())
 }
 
-/// whether the transcript at `path` ends in an interrupt: its last line,
-/// read from the file's tail since transcripts reach tens of MB, is a user
-/// entry whose first content text starts with `[Request interrupted by user`
+/// whether the transcript at `path` ends in an interrupt entry
 fn ends_in_interrupt(path: &Path) -> bool {
+    last_line(path)
+        .and_then(|line| json::parse_stream(&line).ok())
+        .and_then(|entries| entries.into_iter().next())
+        .is_some_and(|entry| is_interrupt(&entry))
+}
+
+/// the last line of the file at `path`, read from its tail since
+/// transcripts reach tens of MB; none for a file that cannot be read
+fn last_line(path: &Path) -> Option<String> {
     use std::io::{Read, Seek, SeekFrom};
     // the interrupt entries measured run 507 to 612 bytes
     const TAIL: u64 = 2048;
-    let Ok(mut file) = fs::File::open(path) else {
-        return false;
-    };
-    let len = file.metadata().map_or(0, |m| m.len());
+    let mut file = fs::File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    file.seek(SeekFrom::Start(len.saturating_sub(TAIL))).ok()?;
     let mut tail = Vec::new();
-    if file
-        .seek(SeekFrom::Start(len.saturating_sub(TAIL)))
-        .is_err()
-        || file.read_to_end(&mut tail).is_err()
-    {
-        return false;
-    }
+    file.read_to_end(&mut tail).ok()?;
     let text = String::from_utf8_lossy(&tail);
-    let last = text
-        .trim_end_matches('\n')
-        .rsplit('\n')
-        .next()
-        .unwrap_or("");
-    let Ok(entries) = json::parse_stream(last) else {
-        return false;
+    text.trim_end_matches('\n').lines().last().map(str::to_string)
+}
+
+/// whether transcript `entry` is a user entry whose first content text
+/// starts with `[Request interrupted by user`; content that is not an array
+/// is not one
+fn is_interrupt(entry: &Value) -> bool {
+    let first_part = match entry.get("message").get("content") {
+        Value::Array(parts) => parts.first(),
+        _ => None,
     };
-    entries.first().is_some_and(|entry| {
-        let content = match entry.get("message").get("content") {
-            Value::Array(parts) => parts.first(),
-            _ => None,
-        };
-        entry.get("type").as_str() == Some("user")
-            && content
-                .and_then(|part| part.get("text").as_str())
-                .is_some_and(|text| text.starts_with("[Request interrupted by user"))
-    })
+    entry.get("type").as_str() == Some("user")
+        && first_part
+            .and_then(|part| part.get("text").as_str())
+            .is_some_and(|message| message.starts_with("[Request interrupted by user"))
 }
 
 /// {pane id: the session it shows}. A tagged pane shows its tag, unless that

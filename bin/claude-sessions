@@ -118,20 +118,26 @@ transcript_of() { # $1 session id, $2 marker
   echo "${found[0]}"
 }
 
+# the last line of file $1, read from its tail since transcripts reach tens
+# of MB; the interrupt entries measured run 507 to 612 bytes
+last_line_of() { # $1 file
+  local end
+  end=$(tail -c 2048 "$1" 2>/dev/null)
+  echo "${end##*$'\n'}"
+}
+
 # whether subagent $2 of session $1 was stopped rather than finished: Claude
 # Code fires no SubagentStop for one stopped by TaskStop or from the /tasks
 # panel, but its transcript ends in an interrupt, a user entry whose first
-# content text starts `[Request interrupted by user`. The last line is read
-# from the file's tail, since transcripts reach tens of MB; the interrupt
-# entries measured run 507 to 612 bytes. A marker with no transcript is
-# running
+# content text starts `[Request interrupted by user`. A marker with no
+# transcript is running
 stopped() { # $1 session id, $2 marker
-  local transcript tail
+  local transcript
   transcript=$(transcript_of "$1" "$2")
   [[ -n $transcript ]] || return 1
-  tail=$(tail -c 2048 "$transcript" 2>/dev/null)
+  # content that is not an array has no text, so is not stopped
   jq -e '.type == "user" and ((.message.content[0].text? // "") | startswith("[Request interrupted by user"))' \
-    <<<"${tail##*$'\n'}" >/dev/null 2>&1
+    <<<"$(last_line_of "$transcript")" >/dev/null 2>&1
 }
 
 # session $1's count of running subagents: its markers less the stopped ones
