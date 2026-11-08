@@ -112,22 +112,33 @@ repo_of() { # $1 directory
   printf '%s\n' "$dir"
 }
 
-# whether the transcript $1 ends in an interrupt: its last line, read from
-# the file's tail since transcripts reach tens of MB, is a user entry whose
-# text is `[Request interrupted by user…]`
-interrupted() { # $1 transcript
-  local end
-  end=$(tail -c 2048 "$1" 2>/dev/null)
-  [[ ${end##*$'\n'} == '{'*'"type":"user"'*'"text":"[Request interrupted by user'*'}' ]]
+# the transcript of subagent $2 of session $1, empty for none
+transcript_of() { # $1 session id, $2 marker
+  local found=("$HOME"/.claude/projects/*/"$1"/subagents/"agent-$2.jsonl")
+  echo "${found[0]}"
 }
 
-# session $1's count of running subagents: its markers less the stopped ones.
-# A marker with no transcript counts
+# whether subagent $2 of session $1 was stopped rather than finished: Claude
+# Code fires no SubagentStop for one stopped by TaskStop or from the /tasks
+# panel, but its transcript ends in an interrupt, a user entry whose first
+# content text starts `[Request interrupted by user`. The last line is read
+# from the file's tail, since transcripts reach tens of MB; the interrupt
+# entries measured run 507 to 612 bytes. A marker with no transcript is
+# running
+stopped() { # $1 session id, $2 marker
+  local transcript tail
+  transcript=$(transcript_of "$1" "$2")
+  [[ -n $transcript ]] || return 1
+  tail=$(tail -c 2048 "$transcript" 2>/dev/null)
+  jq -e '.type == "user" and ((.message.content[0].text? // "") | startswith("[Request interrupted by user"))' \
+    <<<"${tail##*$'\n'}" >/dev/null 2>&1
+}
+
+# session $1's count of running subagents: its markers less the stopped ones
 running_subagents() { # $1 session id
-  local marker transcript count=0
+  local marker count=0
   for marker in "$dir/$1.agents"/*; do
-    transcript=("$HOME"/.claude/projects/*/"$1"/subagents/"agent-${marker##*/}.jsonl")
-    [[ -f ${transcript[0]} ]] && interrupted "${transcript[0]}" || count=$((count + 1))
+    stopped "$1" "${marker##*/}" || count=$((count + 1))
   done
   echo "$count"
 }

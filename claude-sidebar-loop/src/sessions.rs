@@ -350,7 +350,10 @@ fn add_fields(state: &mut Value, dir: &Path, id: &str, record: Option<&Record>, 
         _ => Value::Null,
     };
     state.set("name", or(own_name, context.get("name").clone()));
-    state.set("subagents", Value::Number(subagents(dir, id, home).to_string()));
+    state.set(
+        "subagents",
+        Value::Number(subagents(dir, id, home).to_string()),
+    );
     state.set("context", context);
     state.set("repo", repo);
 }
@@ -449,60 +452,79 @@ fn shell_parent(line: &str) -> Option<String> {
 }
 
 /// session `id`'s running subagents: the files in its `.agents`, as a glob
-/// counts them, less those whose transcript ends in an interrupt
+/// counts them, less the stopped ones
 fn subagents(dir: &Path, id: &str, home: &Path) -> usize {
-    let Ok(entries) = fs::read_dir(dir.join(format!("{id}.agents"))) else {
-        return 0;
-    };
-    let transcripts = subagent_transcripts(id, home);
-    entries
-        .flatten()
-        .filter(|e| !e.file_name().as_encoded_bytes().starts_with(b"."))
-        .filter(|e| {
-            let name = format!("agent-{}.jsonl", e.file_name().to_string_lossy());
-            !transcripts
-                .iter()
-                .map(|t| t.join(&name))
-                .find(|t| t.is_file())
-                .is_some_and(|t| interrupted(&t))
-        })
-        .count()
+    fs::read_dir(dir.join(format!("{id}.agents"))).map_or(0, |entries| {
+        entries
+            .flatten()
+            .filter(|e| !e.file_name().as_encoded_bytes().starts_with(b"."))
+            .filter(|e| !stopped(home, id, &e.file_name().to_string_lossy()))
+            .count()
+    })
 }
 
-/// the directories `~/.claude/projects/*/<id>/subagents` that exist, where
-/// session `id`'s subagents keep their transcripts
-fn subagent_transcripts(id: &str, home: &Path) -> Vec<PathBuf> {
+/// whether subagent `marker` of session `id` was stopped rather than
+/// finished: Claude Code fires no SubagentStop for one stopped by TaskStop
+/// or from the /tasks panel, but its transcript ends in an interrupt. A
+/// marker with no transcript is running
+fn stopped(home: &Path, id: &str, marker: &str) -> bool {
+    transcript(home, id, marker).is_some_and(|t| ends_in_interrupt(&t))
+}
+
+/// the transcript of subagent `marker` of session `id`,
+/// `~/.claude/projects/*/<id>/subagents/agent-<marker>.jsonl`
+fn transcript(home: &Path, id: &str, marker: &str) -> Option<PathBuf> {
     fs::read_dir(home.join(".claude/projects"))
-        .into_iter()
+        .ok()?
         .flatten()
-        .flatten()
-        .map(|project| project.path().join(id).join("subagents"))
-        .filter(|d| d.is_dir())
-        .collect()
+        .map(|project| {
+            project
+                .path()
+                .join(id)
+                .join("subagents")
+                .join(format!("agent-{marker}.jsonl"))
+        })
+        .find(|t| t.is_file())
 }
 
 /// whether the transcript at `path` ends in an interrupt: its last line,
 /// read from the file's tail since transcripts reach tens of MB, is a user
-/// entry whose text is `[Request interrupted by user...]`
-fn interrupted(path: &Path) -> bool {
+/// entry whose first content text starts with `[Request interrupted by user`
+fn ends_in_interrupt(path: &Path) -> bool {
     use std::io::{Read, Seek, SeekFrom};
+    // the interrupt entries measured run 507 to 612 bytes
     const TAIL: u64 = 2048;
     let Ok(mut file) = fs::File::open(path) else {
         return false;
     };
     let len = file.metadata().map_or(0, |m| m.len());
     let mut tail = Vec::new();
-    if file.seek(SeekFrom::Start(len.saturating_sub(TAIL))).is_err()
+    if file
+        .seek(SeekFrom::Start(len.saturating_sub(TAIL)))
+        .is_err()
         || file.read_to_end(&mut tail).is_err()
     {
         return false;
     }
     let text = String::from_utf8_lossy(&tail);
-    let last = text.trim_end_matches('\n').rsplit('\n').next().unwrap_or("");
-    last.starts_with('{')
-        && last.ends_with('}')
-        && last.contains("\"type\":\"user\"")
-        && last.contains("\"text\":\"[Request interrupted by user")
+    let last = text
+        .trim_end_matches('\n')
+        .rsplit('\n')
+        .next()
+        .unwrap_or("");
+    let Ok(entries) = json::parse_stream(last) else {
+        return false;
+    };
+    entries.first().is_some_and(|entry| {
+        let content = match entry.get("message").get("content") {
+            Value::Array(parts) => parts.first(),
+            _ => None,
+        };
+        entry.get("type").as_str() == Some("user")
+            && content
+                .and_then(|part| part.get("text").as_str())
+                .is_some_and(|text| text.starts_with("[Request interrupted by user"))
+    })
 }
 
 /// {pane id: the session it shows}. A tagged pane shows its tag, unless that
