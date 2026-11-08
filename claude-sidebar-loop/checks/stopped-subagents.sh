@@ -22,22 +22,22 @@ agents=$run/state/claude-sessions/$sid.agents
 transcripts=$run/home/.claude/projects/-r-demo/$sid/subagents
 mkdir -p "$agents" "$transcripts"
 : >"$agents/a1"; : >"$agents/a2"
-entry() { # $1 text
+entry() { # $1 text of a user entry in session $sid
   printf '{"type":"user","message":{"role":"user","content":[{"type":"text","text":"%s"}]},"sessionId":"%s"}\n' "$1" "$sid"
 }
 { entry working; entry "[Request interrupted by user for tool use]"; } >"$transcripts/agent-a1.jsonl"
 { entry working; entry "[Request interrupted by user]"; entry "more work"; } >"$transcripts/agent-a2.jsonl"
 
-subagents() { # $1 gather, as a command
-  in_scratch "${@}" </dev/null 2>/dev/null | jq -r --arg s "$sid" 'select(.session_id == $s) | .subagents'
+subagents() { # $@ a gather command; its subagents count for session $sid
+  in_scratch "$@" </dev/null 2>/dev/null | jq -r --arg s "$sid" 'select(.session_id == $s) | .subagents'
 }
-both() { # $1 expected count
+both_report() { # $1 expected count, from each gather
   check "claude-sessions reports $1" test "$(subagents "$repo/bin/claude-sessions")" = "$1"
   check "claude-sidebar-loop sessions reports $1" test "$(subagents "$BINARY" sessions)" = "$1"
 }
-both 1
+both_report 1
 entry "resumed" >>"$transcripts/agent-a1.jsonl"
-both 2
+both_report 2
 : >"$agents/a3"
-both 3
+both_report 3
 exit $fail

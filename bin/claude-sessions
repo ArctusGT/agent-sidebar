@@ -119,11 +119,12 @@ transcript_of() { # $1 session id, $2 marker
 }
 
 # the last line of file $1, read from its tail since transcripts reach tens
-# of MB; the interrupt entries measured run 507 to 612 bytes
+# of MB; the last line of each interrupted subagent transcript under
+# ~/.claude/projects measured 507 to 612 bytes, on the Mac
 last_line_of() { # $1 file
-  local end
-  end=$(tail -c 2048 "$1" 2>/dev/null)
-  echo "${end##*$'\n'}"
+  local tail_text
+  tail_text=$(tail -c 2048 "$1" 2>/dev/null)
+  echo "${tail_text##*$'\n'}"
 }
 
 # whether subagent $2 of session $1 was stopped rather than finished: Claude

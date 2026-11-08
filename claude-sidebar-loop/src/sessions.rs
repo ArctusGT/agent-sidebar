@@ -499,7 +499,8 @@ fn ends_in_interrupt(path: &Path) -> bool {
 /// transcripts reach tens of MB; none for a file that cannot be read
 fn last_line(path: &Path) -> Option<String> {
     use std::io::{Read, Seek, SeekFrom};
-    // the interrupt entries measured run 507 to 612 bytes
+    // the last line of each interrupted subagent transcript under
+    // ~/.claude/projects measured 507 to 612 bytes, on the Mac
     const TAIL: u64 = 2048;
     let mut file = fs::File::open(path).ok()?;
     let len = file.metadata().ok()?.len();
@@ -521,7 +522,7 @@ fn is_interrupt(entry: &Value) -> bool {
     entry.get("type").as_str() == Some("user")
         && first_part
             .and_then(|part| part.get("text").as_str())
-            .is_some_and(|message| message.starts_with("[Request interrupted by user"))
+            .is_some_and(|text| text.starts_with("[Request interrupted by user"))
 }
 
 /// {pane id: the session it shows}. A tagged pane shows its tag, unless that
