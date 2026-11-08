@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** A session is grouped, and matched to a hotkey, by the repo it was started in, so it stays put while Claude moves between directories
-**Status:** ready-for-human
+**Status:** ready-for-closure
 
 **Current behavior:**
 A session's `repo` is the repo root of its live working directory, the `cwd`
@@ -42,7 +42,7 @@ directory or a worktree.
 - [x] With no record, both report the state file's repo, as now
 - [x] The two still agree with each other on every session, as the check
       comparing them already requires
-- [ ] **Maintainer:** On linux-ws, a session started in `~/Play/wow-addons`
+- [x] **Maintainer:** On linux-ws, a session started in `~/Play/wow-addons`
       stays on its hotkey while it works in `~` and back
 
 **Out of scope:**
