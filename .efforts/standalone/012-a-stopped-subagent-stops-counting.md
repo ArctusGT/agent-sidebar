@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** A subagent that was stopped rather than finished stops counting, whichever way it was stopped, so the sidebar's `+N` shows only subagents still running
-**Status:** ready-for-human
+**Status:** ready-for-closure
 
 **Current behavior:**
 The hooks count a session's running subagents by marker: `SubagentStart`
@@ -46,7 +46,7 @@ session's own, under the session's directory, named by the subagent's id.
 - [x] **Maintainer:** A background agent stopped from the `/tasks` panel
       fires no `SubagentStop` and leaves its marker; its transcript ends in
       `[Request interrupted by user for tool use]`
-- [ ] **Maintainer:** In a live session, a background agent stopped from the
+- [x] **Maintainer:** In a live session, a background agent stopped from the
       `/tasks` panel, and another stopped by `TaskStop`, each drop the
       entry's `+N` within a gather
 
