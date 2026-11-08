@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** A subagent that was stopped rather than finished stops counting, whichever way it was stopped, so the sidebar's `+N` shows only subagents still running
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 **Current behavior:**
 The hooks count a session's running subagents by marker: `SubagentStart`
