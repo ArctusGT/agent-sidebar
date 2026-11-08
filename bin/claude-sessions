@@ -9,12 +9,12 @@
 # SubagentStop, and counts again once it writes after the interrupt),
 # `context` (the status line's last record, or null), `name` (the one
 # Claude Code's own record holds for it, else the status line's) and `repo`
-# (the repo root of the directory the session started in, Claude Code's record
-# `cwd`, else of its live cwd, the state file's. `~` for HOME, null for
-# neither) and `shells`
-# (a count of the Bash tool commands still running under its process, a
-# background one outliving its turn) and `unseen` (true where the window of
-# its pane carries @claude_wait, which `claude-tmux-status` sets when a turn
+# (the repo root of the directory the session started in: Claude Code's record
+# `cwd`, else the state file's `cwd`, where it is now; `~` for HOME, null for
+# neither) and `shells` (a count of the Bash tool commands still running under
+# its process, a background one outliving its turn) and `unseen` (true where
+# the window of its pane carries @claude_wait, which `claude-tmux-status` sets
+# when a turn
 # ends or a question comes while no client but an ssh-tmux relay's shows
 # it; false for no pane) and `active` (true where that window is the
 # active one of its tmux session, the one last used there; false for no
@@ -80,9 +80,9 @@ shell_parent_pids=$(ps -A -o ppid= -o args= 2>/dev/null |
 # \x1f, which unlike a tab does not run together around an empty field; the
 # pid empty for none: the record's where there are records, since a
 # background job's hooks run under the `claude daemon`, so its state file can
-# hold the daemon's pid, which outlives the job. A session missing from the records has ended.
-# The directory is the record's cwd, where the session started, else the
-# state file's, where it is now
+# hold the daemon's pid, which outlives the job. A session missing from the
+# records has ended. The directory is the record's cwd, where the session
+# started, else the state file's, where it is now
 session_pids() {
   jq -r --argjson records "$records" '(input_filename | sub(".*/"; "") | rtrimstr(".json")) as $sid
     | [$sid, (if $records == {} then .pid else $records[$sid].pid end // ""),

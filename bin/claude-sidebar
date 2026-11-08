@@ -211,7 +211,7 @@ frame_main() {
   tmux list-panes -s -F '#{@frame_main} #{pane_id} #{pane_tty}' 2>/dev/null | awk '$1 == 1 {print $2, $3; exit}'
 }
 
-# directory $1 with a leading `~` as $HOME, as `repos` prints a path under it
+# path $1 with a leading `~` expanded to $HOME, as `repos` writes the paths it prints
 expand_home() { # $1 directory
   local dir=$1
   [[ $dir == '~' || $dir == '~/'* ]] && dir=$HOME${dir#\~}
@@ -242,7 +242,7 @@ tmux_session_for() { # $1 directory
 # that tmux session detached if absent. The window starts in the repo too, since
 # `claude attach` reconnects the session wherever it is
 attach() { # $1 session id
-  local row pane dir job
+  local row pane repo job
   # the sessions now, not the cached rows, so a second select before the
   # next refresh finds the first window by its tag, and a tagged pane since
   # switched to another session is not reused. Read through claude-sessions,
@@ -250,9 +250,9 @@ attach() { # $1 session id
   row=$(claude-sessions | jq -c --arg s "$1" 'select(.session_id == $s)')
   pane=$(jq -r '.tmux_pane // empty' <<<"$row")
   if [[ -z $pane ]]; then
-    dir=$(jq -r '.repo // empty' <<<"$row")
-    [[ -n $dir ]] || return 1
-    dir=$(expand_home "$dir")
+    repo=$(jq -r '.repo // empty' <<<"$row")
+    [[ -n $repo ]] || return 1
+    repo=$(expand_home "$repo")
     # `claude attach` takes the daemon's job id, which need not be the session's
     job=$(claude agents --json | jq -r --arg s "$1" '.[] | select(.sessionId == $s) | .id // empty')
     [[ -n $job ]] || return 1
@@ -260,7 +260,7 @@ attach() { # $1 session id
     # The new window, or session, becomes current, which `set` without -t
     # relies on. The pane, not the window, so a split beside it does not share
     # the tag
-    pane=$(open_in "$(tmux_session_for "$dir")" -P -F '#{pane_id}' -c "$dir" \
+    pane=$(open_in "$(tmux_session_for "$repo")" -P -F '#{pane_id}' -c "$repo" \
       "claude attach $job" \; set -p @claude_attach "$1") || return 1
   fi
   echo "$pane"
