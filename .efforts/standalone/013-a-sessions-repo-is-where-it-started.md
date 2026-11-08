@@ -36,11 +36,11 @@ directory or a worktree.
 - `claude-sessions --help`, which says `repo` is "the repo root its cwd is in"
 
 **Acceptance criteria:**
-- [ ] A check gives a session a record whose `cwd` is one repo and a state
+- [x] A check gives a session a record whose `cwd` is one repo and a state
       file whose `cwd` is another, and both `claude-sessions` and
       `claude-sidebar-loop sessions` report the record's repo
-- [ ] With no record, both report the state file's repo, as now
-- [ ] The two still agree with each other on every session, as the check
+- [x] With no record, both report the state file's repo, as now
+- [x] The two still agree with each other on every session, as the check
       comparing them already requires
 - [ ] **Maintainer:** On linux-ws, a session started in `~/Play/wow-addons`
       stays on its hotkey while it works in `~` and back

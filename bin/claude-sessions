@@ -9,7 +9,9 @@
 # SubagentStop, and counts again once it writes after the interrupt),
 # `context` (the status line's last record, or null), `name` (the one
 # Claude Code's own record holds for it, else the status line's) and `repo`
-# (the repo root its cwd is in, `~` for HOME; null for no cwd) and `shells`
+# (the repo root of the directory it started in, which Claude Code's record
+# holds as `cwd`, else of its live cwd, the state file's; `~` for HOME; null
+# for neither) and `shells`
 # (a count of the Bash tool commands still running under its process, a
 # background one outliving its turn) and `unseen` (true where the window of
 # its pane carries @claude_wait, which `claude-tmux-status` sets when a turn
@@ -52,13 +54,13 @@ panes=$(env -u TMUX -u TMUX_PANE tmux -u list-panes -a \
            title: (.[5:] | join("\t") | sub("^[✳◐◑] "; ""))}]')
 [[ -n $panes ]] || panes='[]'
 
-# {session id: {name, spare, kind, jobId, parkedJobId, pid}} from Claude
+# {session id: {name, spare, kind, jobId, parkedJobId, pid, cwd}} from Claude
 # Code's own records (~/.claude/sessions/<pid>.json); keyed by id, since
 # their pid need not be the one the hooks record. With no records the glob
 # vanishes under nullglob, so `cat` gets /dev/null as stdin rather than
 # waiting on the caller's
 records=$(cat ~/.claude/sessions/*.json </dev/null 2>/dev/null |
-  jq -sc 'map({(.sessionId): {name, spare, kind, jobId, parkedJobId, pid}}) | add // {}' 2>/dev/null)
+  jq -sc 'map({(.sessionId): {name, spare, kind, jobId, parkedJobId, pid, cwd}}) | add // {}' 2>/dev/null)
 [[ -n $records ]] || records='{}'
 
 # this and the exit after the loop are not only shortcuts: jq given no files
@@ -74,14 +76,17 @@ state_files=("$dir"/!(*.context).json)
 shell_parent_pids=$(ps -A -o ppid= -o args= 2>/dev/null |
   awk '$3 == "-c" && $4 == "source" && index($5, "/shell-snapshots/") {print $1}')
 
-# each session's id, pid and cwd, a line apiece separated by \x1f, which
+# each session's id, pid and the directory its repo is of, a line apiece separated by \x1f, which
 # unlike a tab does not run together around an empty field; the pid empty for
 # none: the record's where there are records, since a background job's hooks
 # run under the `claude daemon`, so its state file can hold the daemon's
-# pid, which outlives the job. A session missing from the records has ended
+# pid, which outlives the job. A session missing from the records has ended.
+# The directory is the record's cwd, where the session started, else the
+# state file's, where it is now
 session_pids() {
   jq -r --argjson records "$records" '(input_filename | sub(".*/"; "") | rtrimstr(".json")) as $sid
-    | [$sid, (if $records == {} then .pid else $records[$sid].pid end // ""), .cwd // ""]
+    | [$sid, (if $records == {} then .pid else $records[$sid].pid end // ""),
+       (($records[$sid].cwd // "") | if type == "string" and . != "" then . else null end) // .cwd // ""]
     | map(tostring) | join("\u001f")' \
     "${state_files[@]}" 2>/dev/null
 }
