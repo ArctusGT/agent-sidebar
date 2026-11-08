@@ -71,8 +71,9 @@ pub struct Session {
     pub pane: Option<String>,
     /// blank where the state file has none
     pub cwd: String,
-    /// the repo root `cwd` is in, `~` for HOME; none where there is no cwd,
-    /// or the host's claude-sessions predates it
+    /// the repo root of the directory the session started in, else of its
+    /// live `cwd`; `~` for HOME; none where there is neither, or the host's
+    /// claude-sessions predates it
     pub repo: Option<String>,
     /// the name Claude Code or the status line gave it
     pub name: Option<String>,

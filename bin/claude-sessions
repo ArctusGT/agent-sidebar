@@ -14,9 +14,8 @@
 # neither) and `shells` (a count of the Bash tool commands still running under
 # its process, a background one outliving its turn) and `unseen` (true where
 # the window of its pane carries @claude_wait, which `claude-tmux-status` sets
-# when a turn
-# ends or a question comes while no client but an ssh-tmux relay's shows
-# it; false for no pane) and `active` (true where that window is the
+# when a turn ends or a question comes while no client but an ssh-tmux relay's
+# shows it; false for no pane) and `active` (true where that window is the
 # active one of its tmux session, the one last used there; false for no
 # pane). Removes the files of a session whose
 # process is gone, which is how a killed session is cleared. Where Claude
