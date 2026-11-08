@@ -31,7 +31,6 @@ STUB
 chmod +x "$run/bin/claude"
 
 pane=$(tmux_on chkattach new-session -d -P -F '#{pane_id}' -s work -x 120 -y 40 'sleep 3600')
-mkdir -p "$run/repo"
 mkdir -p "$run/moved" "$run/repo/.git" "$run/home/.claude/sessions"
 state aaaaaaaa-0000-4000-8000-000000000001 "$pane" idle
 state bbbbbbbb-0000-4000-8000-000000000002 "" idle "$run/moved"

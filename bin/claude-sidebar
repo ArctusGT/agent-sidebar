@@ -211,6 +211,13 @@ frame_main() {
   tmux list-panes -s -F '#{@frame_main} #{pane_id} #{pane_tty}' 2>/dev/null | awk '$1 == 1 {print $2, $3; exit}'
 }
 
+# directory $1 with a leading `~` as $HOME, as `repos` prints a path under it
+expand_home() { # $1 directory
+  local dir=$1
+  [[ $dir == '~' || $dir == '~/'* ]] && dir=$HOME${dir#\~}
+  echo "$dir"
+}
+
 # the tmux session for directory $1: named for the repo holding it, so a
 # subdirectory and every linked worktree of a repo share one, and for $1 itself
 # outside a repo. Either way the name sesh gives the repo's root, or $1, so on
@@ -245,7 +252,7 @@ attach() { # $1 session id
   if [[ -z $pane ]]; then
     dir=$(jq -r '.repo // empty' <<<"$row")
     [[ -n $dir ]] || return 1
-    [[ $dir == '~' || $dir == '~/'* ]] && dir=$HOME${dir#\~}
+    dir=$(expand_home "$dir")
     # `claude attach` takes the daemon's job id, which need not be the session's
     job=$(claude agents --json | jq -r --arg s "$1" '.[] | select(.sessionId == $s) | .id // empty')
     [[ -n $job ]] || return 1
@@ -264,8 +271,8 @@ attach() { # $1 session id
 # absolute path. In the tmux session named for the directory as `attach` names
 # a repo's, created if absent; fails where `mkdir -p` does
 start() { # $1 directory
-  local dir=${1:-\~}
-  [[ $dir == '~' || $dir == '~/'* ]] && dir=$HOME${dir#\~}
+  local dir
+  dir=$(expand_home "${1:-\~}")
   [[ -d $dir ]] || mkdir -p "$dir" || return 1
   open_in "$(tmux_session_for "$dir")" -P -F '#{pane_id}' -c "$dir" claude
 }

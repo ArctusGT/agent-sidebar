@@ -9,9 +9,9 @@
 # SubagentStop, and counts again once it writes after the interrupt),
 # `context` (the status line's last record, or null), `name` (the one
 # Claude Code's own record holds for it, else the status line's) and `repo`
-# (the repo root of the directory it started in, which Claude Code's record
-# holds as `cwd`, else of its live cwd, the state file's; `~` for HOME; null
-# for neither) and `shells`
+# (the repo root of the directory the session started in, Claude Code's record
+# `cwd`, else of its live cwd, the state file's. `~` for HOME, null for
+# neither) and `shells`
 # (a count of the Bash tool commands still running under its process, a
 # background one outliving its turn) and `unseen` (true where the window of
 # its pane carries @claude_wait, which `claude-tmux-status` sets when a turn
@@ -77,10 +77,10 @@ shell_parent_pids=$(ps -A -o ppid= -o args= 2>/dev/null |
   awk '$3 == "-c" && $4 == "source" && index($5, "/shell-snapshots/") {print $1}')
 
 # each session's id, pid and repo directory, a line apiece separated by
-# \x1f, which unlike a tab does not run together around an empty field; the pid empty for
-# none: the record's where there are records, since a background job's hooks
-# run under the `claude daemon`, so its state file can hold the daemon's
-# pid, which outlives the job. A session missing from the records has ended.
+# \x1f, which unlike a tab does not run together around an empty field; the
+# pid empty for none: the record's where there are records, since a
+# background job's hooks run under the `claude daemon`, so its state file can
+# hold the daemon's pid, which outlives the job. A session missing from the records has ended.
 # The directory is the record's cwd, where the session started, else the
 # state file's, where it is now
 session_pids() {
