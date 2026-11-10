@@ -45,7 +45,7 @@ The relay and the jumps assume one workstation per remote host:
       host with its own frame client and two workstations' relays to it,
       shows a jump from either workstation moving only its own relay's
       client, and a gather finding each workstation's own relay's pane
-- [ ] **Maintainer:** With frames open on the Mac and linux-ws, both list linux-ws's
+- [x] **Maintainer:** With frames open on the Mac and linux-ws, both list linux-ws's
       sessions, the same in each, and the Mac's also lists remote-1's.
       linux-ws sits on one tailnet only and does not reach remote-1, so no
       real host carries two workstations' relays; the stand-in check
