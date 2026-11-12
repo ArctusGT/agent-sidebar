@@ -50,7 +50,7 @@ The relay and the jumps assume one workstation per remote host:
       linux-ws sits on one tailnet only and does not reach remote-1, so no
       real host carries two workstations' relays; the stand-in check
       above is that case's only test
-- [ ] **Maintainer:** From the Mac's frame, jumping to a linux-ws session leaves
+- [x] **Maintainer:** From the Mac's frame, jumping to a linux-ws session leaves
       linux-ws's own frame on what it showed
 - [ ] **Maintainer:** From linux-ws's frame, jumping to a linux-ws session leaves the
       Mac's frame on what it showed: its right pane, and its sidebar's
