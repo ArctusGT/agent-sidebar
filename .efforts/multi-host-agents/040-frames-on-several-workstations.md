@@ -52,7 +52,7 @@ The relay and the jumps assume one workstation per remote host:
       above is that case's only test
 - [x] **Maintainer:** From the Mac's frame, jumping to a linux-ws session leaves
       linux-ws's own frame on what it showed
-- [ ] **Maintainer:** From linux-ws's frame, jumping to a linux-ws session leaves the
+- [x] **Maintainer:** From linux-ws's frame, jumping to a linux-ws session leaves the
       Mac's frame on what it showed: its right pane, and its sidebar's
       cursor on linux-ws's entries
 - [ ] **Maintainer:** Closing the Mac's frame or sleeping the Mac leaves linux-ws's frame
