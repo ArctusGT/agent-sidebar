@@ -147,6 +147,15 @@ main_transcript_of() { # $1 session id
   echo "${found[0]}"
 }
 
+# whether session $1, whose turn is open where $2 is true, was interrupted:
+# its own transcript ends in an interrupt. No transcript found is no interrupt
+turn_interrupted() { # $1 session id, $2 whether its turn is open
+  [[ $2 == true ]] || return 1
+  local transcript
+  transcript=$(main_transcript_of "$1")
+  [[ -n $transcript ]] && ends_in_interrupt "$transcript"
+}
+
 # whether subagent $2 of session $1 was stopped rather than finished: Claude
 # Code fires no SubagentStop for one stopped by TaskStop or from the /tasks
 # panel, but its transcript ends in an interrupt. A marker with no
@@ -180,10 +189,7 @@ while IFS=$'\x1f' read -r sid pid repo_dir turn; do
   live_files+=("$state_file")
   [[ -f $dir/$sid.context.json ]] && live_files+=("$dir/$sid.context.json")
   subagent_counts+=(--argjson "$sid" "$(running_subagents "$sid")")
-  if [[ $turn == true ]]; then
-    transcript=$(main_transcript_of "$sid")
-    [[ -n $transcript ]] && ends_in_interrupt "$transcript" && interrupted_lines+=$sid$'\n'
-  fi
+  turn_interrupted "$sid" "$turn" && interrupted_lines+=$sid$'\n'
   [[ -n $repo_dir ]] && repo_lines+=$sid$'\x1f'$(repo_of "$repo_dir")$'\n'
   shell_count=0
   for parent in $shell_parent_pids; do
