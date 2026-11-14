@@ -92,6 +92,11 @@ fn host_colour(at: usize) -> &'static str {
 /// see, little enough to keep the width
 const INDENT: &str = "  ";
 
+/// characters of a session id standing in for an entry with no name
+const NAME_ID_LEN: usize = 8;
+/// characters of a session id on an entry's status line, enough to name the
+/// session in `claude-sessions`' output
+const STATUS_ID_LEN: usize = 6;
 const DIM: &str = "\x1b[2m";
 const RESET: &str = "\x1b[0m";
 
@@ -315,7 +320,7 @@ impl Entry {
             session
                 .name
                 .as_deref()
-                .unwrap_or_else(|| short_id(&session.id, 8))
+                .unwrap_or_else(|| short_id(&session.id, NAME_ID_LEN))
         );
         // the status bar's dot after the age, in MAGENTA: clear of every
         // colour the status line gives a state
@@ -324,9 +329,9 @@ impl Entry {
         } else {
             String::new()
         };
-        // the id's first 6 characters, dimmed, then back to the entry's own
+        // the id's first `STATUS_ID_LEN` characters, dimmed, then back to the entry's own
         // brightness (22 clears dim, which a background entry then resumes)
-        let id_label = format!(" {DIM}{}\x1b[22m{dim}", short_id(&session.id, 6));
+        let id_label = format!(" {DIM}{}\x1b[22m{dim}", short_id(&session.id, STATUS_ID_LEN));
         let state = session.state.word();
         let age = ago(view.now as f64 - session.since);
         // running subagents in the working colour, so an idle session whose
@@ -894,18 +899,18 @@ fn slumped(breathing_in: bool, z: Option<(usize, usize)>) -> Pose {
 fn sleeping() -> Vec<Pose> {
     let slump = slumped(false, None);
     [
-        slump,                            // 0.0 s
-        slump,                            // 0.5
-        slumped(false, Some((9, 1))),     // 1.0
-        slumped(true, Some((9, 1))),      // 1.5
-        slumped(true, Some((11, 0))),     // 2.0
-        slumped(true, Some((13, 0))),     // 2.5
-        slumped(true, None),              // 3.0, the `z` gone
-        slump,                            // 3.5, breathing out
-        slump,                            // 4.0, breathing out
-        slump,                            // 4.5, at rest from here
-        slump,                            // 5.0
-        slump,                            // 5.5
+        slump,                             // 0.0 s
+        slump,                             // 0.5
+        slumped(false, Some((9, 1))),      // 1.0
+        slumped(true, Some((9, 1))),       // 1.5
+        slumped(true, Some((11, 0))),      // 2.0
+        slumped(true, Some((13, 0))),      // 2.5
+        slumped(true, None),               // 3.0, the `z` gone
+        slump,                             // 3.5, breathing out
+        slump,                             // 4.0, breathing out
+        slump,                             // 4.5, at rest from here
+        slump,                             // 5.0
+        slump,                             // 5.5
     ]
     .into_iter()
     .flat_map(|pose| std::iter::repeat_n(pose, POSE_FRAMES))
