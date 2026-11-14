@@ -32,10 +32,11 @@ into CACHE/rows.0 on, a file a frame, and draw them on the terminal it runs
 in, the sidebar's pane, 8 frames a second while a Clawd moves, 2 while
 only sleeping ones do. A line `pos N` through the fifo puts the cursor on
 item N, from 1, and a line `close` runs `claude-sidebar close-entry` for the
-entry under it. The loop owns the terminal: Up, Down, k, j and the wheel move the cursor, Enter or a click
-runs `claude-sidebar jump` for the entry (CLAUDE_SIDEBAR_SELF, the script's
-path), Esc focuses the frame's right pane, and other keys do nothing. Once
-it has written the first gather's rows it makes CACHE/ready.
+entry under it. The loop owns the terminal: Up, Down, k, j and the wheel move
+the cursor, Enter or a click runs `claude-sidebar jump` for the entry
+(CLAUDE_SIDEBAR_SELF, the script's path), Esc focuses the frame's right pane,
+and other keys do nothing. Once it has written the first gather's rows it
+makes CACHE/ready.
 claude-sidebar starts it; it runs until killed or its terminal closes.
 claude-sidebar-loop rows: gather once and print the list, as it is drawn.
 claude-sidebar-loop sessions: print this host's sessions, as claude-sessions

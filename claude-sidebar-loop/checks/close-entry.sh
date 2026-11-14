@@ -12,8 +12,9 @@
 # tmux/tmux-frame.conf under a HOME of its own, with the real sidebar in its
 # left pane; -L chkcew the usual tmux its right pane attaches to; -L chkceh a
 # host's, which the stub ssh reaches; -L chkceo the terminal the frame's
-# client runs in, and -L chkcex a host of one session only. M-w and the answer are typed with `send-keys -K` on that
-# client, so the frame's own keys take them. A stub `claude` answers `agents
+# client runs in, and -L chkcex a stand-in for the usual tmux with one session
+# only. M-w and the answer are typed with `send-keys -K` on that client, so
+# the frame's own keys take them. A stub `claude` answers `agents
 # --json` and records `stop`. Takes about a minute. Changes nothing outside its
 # temporary directory; kills only its own servers and its own sleep.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
@@ -90,6 +91,7 @@ state 00000000-0000-4000-8000-0000000000a1 "$two" idle "$run/two"
 state 00000000-0000-4000-8000-0000000000a2 "$other" idle "$run/other"
 state 00000000-0000-4000-8000-0000000000a3 "$lone" idle "$run/lone"
 state bbbbbbbb-0000-4000-8000-00000000000b "" idle "$run/bg"
+state cccccccc-0000-4000-8000-00000000000c "" idle "$run/bg"
 mkdir -p "$run/two" "$run/other" "$run/lone" "$run/bg"
 
 # the host answers the sidebar's gather with one session, in far's window, and runs
@@ -99,6 +101,7 @@ cat >"$run/bin/ssh" <<STUB
 #!/bin/sh
 for last; do :; done
 case "\$last" in *claude-sessions*) cat "$run/far.out"; exit 0 ;; esac
+case "\$last" in *--yes*) [ -e "$run/ssh-fails" ] && exit 255 ;; esac
 exec env -u TMUX -u TMUX_PANE CE_HOST=1 sh -c "\$last"
 STUB
 chmod +x "$run/bin/ssh"
@@ -200,9 +203,26 @@ f send-keys -K -c "$client" y
 wait_for "claude stop" test -s "$run/stopped"
 check "background, yes: claude stop runs on its job id" is "$(stopped)" job42
 
+# a background entry the daemon has no job for: refused before any prompt
+cursor_on "$(item_of cccccccc-0000-4000-8000-00000000000c)"
+f select-pane -t "$side"
+f send-keys -K -c "$client" M-w
+nojob() { o capture-pane -p -t o: | grep -qF "no background job for cccccccc-0000-4000-8000-00000000000c on this host: not stopped"; }
+wait_for "the frame's message" nojob
+check "no job: the frame says so" nojob
+check "no job: no prompt" no_prompt
+
 # a host's entry: asked, naming the host, and the window closes on the host
 host_before=$(windows_of h)
 cursor_on "$(item_of 00000000-0000-4000-8000-0000000000f1)"
+: >"$run/ssh-fails"
+press M-w
+said_far() { o capture-pane -p -t o: | grep -qF "close: far did not answer"; }
+f send-keys -K -c "$client" y
+wait_for "the frame's message" said_far
+check "host down at the yes: the frame says it did not answer" said_far
+check "host down at the yes: nothing closed there" is "$(windows_of h)" "$host_before"
+rm "$run/ssh-fails"
 press M-w
 check "host: it asks, naming the host" grep -qF "on far" <<<"$(prompt)"
 check "host: it counts the Claude sessions there" grep -qF "ending 1 Claude" <<<"$(prompt)"

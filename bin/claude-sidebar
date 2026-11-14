@@ -119,17 +119,19 @@
 #                     ending the Claude sessions in it as quitting them does
 #                     (`claude --resume` reopens them); a background entry is
 #                     stopped with `claude stop`, which keeps its conversation
-#                     too, or says where it has no job. A window that is its
+#                     too; where it has no job nothing is asked, the frame
+#                     saying "no background job for ID on HOST: not
+#                     stopped". A window that is its
 #                     tmux session's last is closed all the same, the clients
 #                     of that session first moving to the most recently used
 #                     other session, so the frame's right pane goes on showing
 #                     one. Where there is no other session nothing is asked:
 #                     the frame says "only session on HOST: not closed". A
 #                     heading, or a hotkey's slot with no session, does
-#                     nothing. The forms `close-entry --describe`, `--yes` and
-#                     `--confirmed` with the same four arguments are what it
-#                     runs on a host, and in the frame after the `y`: not for
-#                     typing
+#                     nothing. `close-entry --describe` and `--yes`, with the
+#                     same four arguments, run on the entry's host;
+#                     `--confirmed` runs in the frame after the `y`. None is
+#                     for typing
 #   push [--tmux] [--settings] HOST
 #                     put the host side on ssh host HOST, an ssh destination
 #                     as the hosts file names them, from the HEAD of this
@@ -1000,6 +1002,13 @@ window_program() { # $1 pane, $2 mode
   env -u TMUX -u TMUX_PANE sh -c "pane='$1' mode=$2; $(close_entry_script)"
 }
 
+# says what stopping background session $1 of this host offers; with no job for
+# it, says so and returns 4, so the prompt is never offered for it
+describe_background() { # $1 session id
+  [[ -n $(job_of "$1") ]] || { echo "no background job for $1"; return 4; }
+  echo "Stop background session $1"
+}
+
 # stops background session $1 of this host, as `claude stop` does; with no job
 # for it, says so on stdout
 stop_background() { # $1 session id
@@ -1007,6 +1016,17 @@ stop_background() { # $1 session id
   job=$(job_of "$1")
   [[ -n $job ]] || { echo "no background job for $1: not stopped"; return 1; }
   claude stop "$job"
+}
+
+# the frame's message for a describe or yes that did not go through: status 3
+# and 4 are the host's refusals (an only session; no job), what it printed $2
+# naming what; any other failure is a host that did not answer
+refusal() { # $1 status, $2 what the host printed, $3 host
+  case $1 in
+    3) echo "$2 on $3: not closed" ;;
+    4) echo "$2 on $3: not stopped" ;;
+    *) echo "close: $3 did not answer" ;;
+  esac
 }
 
 # `close-entry`: see its --help. A mode, `--describe` or `--yes`, runs on the
@@ -1030,7 +1050,7 @@ close_entry() { # [--describe|--yes] $1 ssh host, $2 pane, $3 relay session, $4 
   fi
   case $mode in
     describe)
-      if [[ -n $pane ]]; then window_program "$pane" describe; else echo "Stop background session $id"; fi
+      if [[ -n $pane ]]; then window_program "$pane" describe; else describe_background "$id"; fi
       ;;
     yes)
       if [[ -n $pane ]]; then window_program "$pane" close; else stop_background "$id"; fi
@@ -1038,19 +1058,23 @@ close_entry() { # [--describe|--yes] $1 ssh host, $2 pane, $3 relay session, $4 
     confirmed)
       out=$(close_entry --yes "$@")
       status=$?
+      case $status in
+        0 | 1) ;; # done, or stop_background's own message
+        *) out=$(refusal $status "$out" "${host:-this host}") ;;
+      esac
       [[ -z $out ]] || tmux display-message "$out"
       kick
-      return $status
+      # reported above: a nonzero exit would have run-shell say so over it
+      return 0
       ;;
     ask)
       out=$(close_entry --describe "$@")
       status=$?
       local where=${host:-this host}
-      case $status in
-        0) ;;
-        3) tmux display-message "$out on $where: not closed"; return 0 ;;
-        *) tmux display-message "close: $where did not answer"; return 0 ;;
-      esac
+      if ((status)); then
+        tmux display-message "$(refusal $status "$out" "$where")"
+        return 0
+      fi
       [[ -n $out ]] || return 0
       local text="$out on $where? (y/n)"
       # confirm-before expands formats in its prompt, so a window's name is
