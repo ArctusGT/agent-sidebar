@@ -964,8 +964,13 @@ close_pane() {
     out=$(env -u TMUX -u TMUX_PANE sh -c "client='$tty'; $(close_pane_script)")
   else
     out=$(host_ssh "$host" "client=\$($relay_client -F '#{client_name}'); $(close_pane_script)" </dev/null)
+    local status=$?
+    if ((status)); then
+      tmux display-message "$(refusal $status "$out" "$host")"
+      return 0
+    fi
   fi
-  [[ $out == "claude "* ]] && close_entry "$host" "${out#claude }" "" ""
+  [[ $out =~ ^claude\ (%[0-9]+)$ ]] && close_entry "$host" "${BASH_REMATCH[1]}" "" ""
   return 0
 }
 

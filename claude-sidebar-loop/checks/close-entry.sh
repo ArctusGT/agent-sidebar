@@ -106,6 +106,7 @@ for last; do :; done
 case "\$last" in *claude-sessions*) cat "$run/far.out"; exit 0 ;; esac
 case "\$last" in *--yes*) [ -e "$run/ssh-fails" ] && exit 255 ;; esac
 case "\$last" in *--yes*) [ -e "$run/ssh-fails7" ] && exit 7 ;; esac
+case "\$last" in *relay_client*) [ -e "$run/ssh-fails-pane" ] && exit 255 ;; esac
 exec env -u TMUX -u TMUX_PANE CE_HOST=1 sh -c "\$last"
 STUB
 chmod +x "$run/bin/ssh"
@@ -297,6 +298,13 @@ relay_attached() { [[ -n $(h list-clients -t rel -F x) ]]; }
 wait_for "the relay's client" relay_attached
 h set -g @relay_client_chkws "$(h list-clients -t rel -F '#{client_pid}')"
 w select-window -t "$relay"
+: >"$run/ssh-fails-pane"
+f select-pane -t "$right"
+f send-keys -K -c "$client" M-w
+said_far_pane() { o capture-pane -p -t o: | grep -qF "close: far did not answer"; }
+wait_for "the frame's message" said_far_pane && echo "ok    relay, host down: the frame says it did not answer"
+check "relay, host down: no prompt" no_prompt
+rm "$run/ssh-fails-pane"
 press_right M-w
 check "relay, Claude: it asks, naming the host" grep -qF "on far" <<<"$(prompt)"
 check "relay, Claude: it names the host's window" grep -qF "rel:" <<<"$(prompt)"
