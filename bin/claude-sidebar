@@ -987,6 +987,9 @@ close_pane() {
 close_entry_script() {
   cat <<'SCRIPT'
 window=$(tmux display -p -t "$pane" '#{window_id}') || exit 0
+# a pane since gone prints nothing and exits 0, and an empty target would be
+# the current window: refuse rather than close that
+[ -n "$window" ] || { echo "pane $pane is gone: nothing closed"; exit 5; }
 session=$(tmux display -p -t "$window" '#{session_id}')
 other=
 if [ "$(tmux display -p -t "$window" '#{session_windows}')" = 1 ]; then

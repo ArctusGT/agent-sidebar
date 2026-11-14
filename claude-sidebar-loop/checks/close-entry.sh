@@ -180,6 +180,12 @@ wait_for "the window to close" window_gone two
 check "yes: the window is closed" is "$(w list-windows -a -F '#{window_name}' | grep -c '^two$')" 0
 check "yes: its three panes are gone" is "$(w list-panes -a -F '#{pane_id}' | grep -c -e "$two")" 0
 check "yes: no other window is closed" is "$(windows_of w)" "$(sed 's/main:two //' <<<"$before")"
+# a yes reaching a pane since gone, as a stale row's would: tmux names no window
+# for it, and an empty target is the current window, which must stay
+before=$(windows_of w)
+gone_out=$(eval "$start close-entry --yes '' '${two%% *}' '' ''")
+check "gone pane: a yes closes nothing" is "$(windows_of w)" "$before"
+check "gone pane: it says the pane is gone" grep -qF "is gone: nothing closed" <<<"$gone_out"
 
 # a window of a session of its own, the last of it, which the frame's right
 # pane shows: closed, and the client moves to another session
