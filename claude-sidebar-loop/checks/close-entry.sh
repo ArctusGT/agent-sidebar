@@ -6,7 +6,9 @@
 # session's last goes too, and the client in the frame's right pane moves to
 # another session, or, where there is no other session, is refused with a message
 # before any prompt; a background entry is stopped with `claude stop` on its job
-# id; a heading does nothing; from the right pane M-w closes a pane as before.
+# id; a heading does nothing; from the right pane M-w asks about the window of a
+# pane running Claude, on this host and through a relay, and closes any other pane
+# as before.
 #   close-entry.sh (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Five throwaway tmux servers: -L chkcef is the frame, loading the repo's
 # tmux/tmux-frame.conf under a HOME of its own, with the real sidebar in its
@@ -110,7 +112,7 @@ chmod +x "$run/bin/ssh"
 
 start="env PATH='$run/bin:$PATH' TMPDIR='$run/' HOME='$run/home' XDG_STATE_HOME='$run/state' CLAUDE_SIDEBAR_HOSTS='$run/hosts.toml' CLAUDE_SIDEBAR_WORKSTATION=chkws '$SIDEBAR'"
 attach="env -u TMUX -u TMUX_PANE '$real_tmux' -L chkcew attach -t main"
-env -u TMUX -u TMUX_PANE -u XDG_CONFIG_HOME PATH="$run/bin:$PATH" TMPDIR="$run/" HOME="$run/home" XDG_STATE_HOME="$run/state" \
+env -u TMUX -u TMUX_PANE -u XDG_CONFIG_HOME CLAUDE_SIDEBAR_WORKSTATION=chkws PATH="$run/bin:$PATH" TMPDIR="$run/" HOME="$run/home" XDG_STATE_HOME="$run/state" \
   "$real_tmux" -L chkcef -f "$conf" new-session -d -s frame -x 160 -y 40 "$attach"
 f set -p @frame_main 1
 side=$(f split-window -hbf -l 44 -P -F '#{pane_id}' "$start")
@@ -258,6 +260,55 @@ said() { o capture-pane -p -t o: | grep -qF "only session on this host: not clos
 wait_for "the frame's message" said && echo "ok    " "only session: the frame says so"
 check "only session: no prompt" no_prompt
 check "only session: nothing closes" is "$(windows_of x)" "only:only "
+
+# from the right pane, on a pane running Claude: asked about its window, as an
+# entry's is; the right pane's session is main, and the pane the active one
+right=$(f list-panes -F '#{@frame_main} #{pane_id}' | awk '$1 == 1 {print $2}')
+press_right() { f select-pane -t "$right"; f send-keys -K -c "$client" "$1"; for _ in $(seq 50); do prompt_up && break; sleep 0.1; done; }
+rcp=$(w new-window -d -P -F "#{pane_id}" -t main: -n rc "$run/pane/claude" 3600)
+w split-window -d -t main:rc 'sleep 3600'
+w select-pane -t "$rcp"
+w select-window -t main:rc
+rc_before=$(windows_of w)
+press_right M-w
+check "right pane, Claude: it asks" prompt_up
+check "right pane, Claude: it names the window" grep -qF "(rc)" <<<"$(prompt)"
+check "right pane, Claude: it counts the Claude sessions" grep -qF "ending 1 Claude" <<<"$(prompt)"
+check "right pane, Claude: nothing closed yet" is "$(windows_of w)" "$rc_before"
+f send-keys -K -c "$client" n
+sleep 0.5
+check "right pane, Claude, no: nothing is closed" is "$(windows_of w)" "$rc_before"
+press_right M-w
+f send-keys -K -c "$client" y
+wait_for "the window to close" window_gone rc
+check "right pane, Claude, yes: its whole window is closed" is "$(windows_of w)" "$(sed 's/main:rc //' <<<"$rc_before")"
+
+# the same on a host the right pane shows through a relay: a window of the usual
+# tmux holding a client of the host's, tagged as ssh-tmux tags it and recorded on
+# the host as the relay's client
+h new-session -d -s rel -n relw -x 120 -y 40 "$run/pane/claude" 3600
+h split-window -d -t rel:relw 'sleep 3600'
+h select-pane -t "$(h display -p -t rel:relw '#{pane_id}')"
+h new-window -d -t rel: -n relkeep 'sleep 3600'
+h select-window -t rel:relw
+relay=$(w new-window -P -F '#{window_id}' -t main: "env -u TMUX -u TMUX_PANE '$real_tmux' -L chkceh attach -t rel")
+w set -w -t "$relay" @ssh_tmux far
+relay_attached() { [[ -n $(h list-clients -t rel -F x) ]]; }
+wait_for "the relay's client" relay_attached
+h set -g @relay_client_chkws "$(h list-clients -t rel -F '#{client_pid}')"
+w select-window -t "$relay"
+press_right M-w
+check "relay, Claude: it asks, naming the host" grep -qF "on far" <<<"$(prompt)"
+check "relay, Claude: it names the host's window" grep -qF "rel:" <<<"$(prompt)"
+f send-keys -K -c "$client" n
+sleep 0.5
+check "relay, Claude, no: the host's windows stay" is "$(windows_of h | grep -o 'rel:[a-z]* ' | wc -l | tr -d ' ')" 2
+press_right M-w
+f send-keys -K -c "$client" y
+wait_for "the host's window to close" window_gone relw h
+check "relay, Claude, yes: the host's window is closed and its other stays" is "$(windows_of h | grep -o 'rel:[a-z]* ')" "rel:relkeep "
+w kill-window -t "$relay"
+w select-window -t main:main
 
 # from the right pane M-w closes a pane as before: main's window of the
 # remaining panes, a shell
