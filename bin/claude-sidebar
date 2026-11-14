@@ -108,24 +108,25 @@
 #                     a session's only window is left, as closing it would
 #                     end the usual tmux's client, and the frame with it
 #   close-entry [HOST PANE RELAY SESSION-ID]
-#                     the frame's M-w with the sidebar focused: with no
-#                     arguments, has the running sidebar offer the entry under
-#                     its cursor, as `jump` is given it (the four arguments),
-#                     which asks in the frame to confirm, naming the host, the
-#                     tmux session and window and how many Claude sessions run
-#                     in it, or for a background entry its session id. On
-#                     `y`, and nothing else, an entry with a pane has its whole
-#                     window closed, on its host, ending the Claude sessions in
-#                     it as quitting them does (`claude --resume` reopens
-#                     them); a background entry is stopped with `claude stop`,
-#                     which keeps its conversation too. A window that is its
-#                     tmux session's last is closed all the same, the clients
-#                     of that session first moving to the most recently used
-#                     other session, so the frame's right pane goes on
-#                     showing one; where there is none it is left. A heading,
-#                     or a hotkey's slot with no session, does nothing. A host
-#                     is asked through its own `claude-sidebar close-entry
-#                     --describe` and `--yes`, which are not for typing
+#                     the frame's M-w with the sidebar focused. With no
+#                     arguments it has the running sidebar offer the entry
+#                     under its cursor, as `jump` is given it (the four
+#                     arguments). The offer asks in the frame to confirm,
+#                     naming the host, the tmux session and window and how
+#                     many Claude sessions run in it, or for a background
+#                     entry its session id. On `y`, and nothing else, an entry
+#                     with a pane has its whole window closed, on its host,
+#                     ending the Claude sessions in it as quitting them does
+#                     (`claude --resume` reopens them); a background entry is
+#                     stopped with `claude stop`, which keeps its conversation
+#                     too. A window that is its tmux session's last is closed
+#                     all the same, the clients of that session first moving to
+#                     the most recently used other session, so the frame's
+#                     right pane goes on showing one; where there is none it
+#                     is left. A heading, or a hotkey's slot with no session,
+#                     does nothing. A host is asked through its own
+#                     `claude-sidebar close-entry --describe` and `--yes`,
+#                     which are not for typing
 #   push [--tmux] [--settings] HOST
 #                     put the host side on ssh host HOST, an ssh destination
 #                     as the hosts file names them, from the HEAD of this

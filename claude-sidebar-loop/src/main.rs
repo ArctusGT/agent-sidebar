@@ -245,8 +245,8 @@ fn next_event(
 
 /// the lines `claude-sidebar` sends through the fifo `kick` in the cache
 /// `dir`, as they come: a line `pos N` is sent on `events` as the cursor's
-/// move to item N, a line `close` as `Event::Close`, and any other line is a kick, which the receiver returned
-/// has. Opened read and write, so the fifo always has a writer and a read
+/// move to item N, a line `close` as `Event::Close`, and any other line is a
+/// kick, which the receiver returned has. Opened read and write, so the fifo always has a writer and a read
 /// waits for a line rather than seeing end of file
 fn kicks(dir: &Path, events: Sender<Event>) -> io::Result<Receiver<()>> {
     let file = OpenOptions::new()
