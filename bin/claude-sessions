@@ -7,10 +7,10 @@
 # ~/.claude/projects/*/<session id>/subagents/, ends in `[Request interrupted
 # by user…]`: a subagent stopped by TaskStop or from the /tasks panel fires no
 # SubagentStop, and counts again once it writes after the interrupt),
-# its `turn` closed, and its `state` waiting where a wait stands, else idle,
-# where its own transcript, ~/.claude/projects/*/<session id>.jsonl, ends in
-# an interrupt: Claude Code fires no Stop for a turn the user interrupts, and
-# the next prompt opens it again,
+# its `turn` closed, and its `state` waiting if a wait stands, else idle, when
+# its own transcript, ~/.claude/projects/*/<session id>.jsonl, ends in an
+# interrupt: Claude Code fires no Stop for a turn the user interrupts, and the
+# next prompt opens it again,
 # `context` (the status line's last record, or null), `name` (the one
 # Claude Code's own record holds for it, else the status line's) and `repo`
 # (the repo root of the directory the session started in: Claude Code's record
@@ -84,8 +84,8 @@ shell_parent_pids=$(ps -A -o ppid= -o args= 2>/dev/null |
 # empty field; the pid empty for none: the record's where there are records,
 # since a background job's hooks run under the `claude daemon`, so its state
 # file can hold the daemon's pid, which outlives the job. A session missing
-# from the records has ended. The directory is the record's cwd, where the session
-# started, else the state file's, where it is now
+# from the records has ended. The directory is the record's cwd, where the
+# session started, else the state file's, where it is now
 session_pids() {
   jq -r --argjson records "$records" '(input_filename | sub(".*/"; "") | rtrimstr(".json")) as $sid
     | [$sid, (if $records == {} then .pid else $records[$sid].pid end // ""),
@@ -130,12 +130,11 @@ transcript_of() { # $1 session id, $2 marker
 # entry is a user entry whose first content text starts `[Request interrupted
 # by user`; content that is not an array has no text, so is not one. Claude
 # Code appends other entries (last-prompt, cost-state, system) after a turn's
-# last one, and transcripts reach tens of MB, so only a tail is read: the
-# interrupt entry measured 507 to 612 bytes and what follows it 738 to 1045,
-# over main transcripts in ~/.claude/projects on the Mac. The first line of a
-# tail may start inside it and is passed over, as any line that is not JSON
+# last one, and transcripts reach tens of MB, so only a tail is read, 8 KiB to
+# hold the entries that follow. The first line of a tail may start inside it
+# and is passed over, as any line that is not JSON
 ends_in_interrupt() { # $1 file
-  tail -c 8192 "$1" 2>/dev/null | jq -Rse '
+  tail -c 8192 "$1" 2>/dev/null | jq -e -Rs '
     [split("\n")[] | fromjson? | select(.type == "user" or .type == "assistant")] | last
     | .type == "user" and ((.message.content[0].text? // "") | startswith("[Request interrupted by user"))' \
     >/dev/null 2>&1

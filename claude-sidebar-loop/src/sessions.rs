@@ -548,8 +548,8 @@ fn last_conversation_entry(text: &str) -> Option<Value> {
 /// none for a file that cannot be read
 fn tail(path: &Path) -> Option<String> {
     use std::io::{Read, Seek, SeekFrom};
-    // the interrupt entry measured 507 to 612 bytes and what follows it 738 to
-    // 1045, over main transcripts in ~/.claude/projects on the Mac
+    // 8 KiB holds the last conversation entry and the entries that follow it
+    // (`last-prompt`, `cost-state`)
     const TAIL: u64 = 8192;
     let mut file = fs::File::open(path).ok()?;
     let len = file.metadata().ok()?.len();
@@ -715,7 +715,7 @@ mod tests {
     }
 
     #[test]
-    fn a_last_line_longer_than_the_window_is_no_interrupt() {
+    fn a_last_entry_longer_than_the_window_is_no_interrupt() {
         let path = std::env::temp_dir().join(format!("long-last-line-{}.jsonl", std::process::id()));
         let padding = "x".repeat(16384);
         let line = format!(

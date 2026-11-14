@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Check that a session whose own transcript ends in an interrupt has its turn
 # closed in both gathers (claude-sessions and `claude-sidebar-loop sessions`).
-#   interrupted-turn.sh        (BINARY chooses the claude-sidebar-loop, as in lib.sh)
+#   interrupted-turn.sh        (SIDEBAR and BINARY choose the sidebar and the
+#                               claude-sidebar-loop, as in lib.sh)
 # Each case is a session whose state file has its turn open, and reports
 # `state turn`:
 #   interrupted      transcript ends in an interrupt, then the metadata Claude
