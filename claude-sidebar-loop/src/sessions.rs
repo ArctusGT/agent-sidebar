@@ -280,7 +280,9 @@ fn json_files(dir: &Path) -> Vec<PathBuf> {
 /// where there are records, since a background job's hooks run under the
 /// `claude daemon`, so its state file can hold the daemon's pid, which
 /// outlives the job; a session missing from the records has ended. Its
-/// shells are the ones `shells_by_parent` counts under that pid
+/// shells are the ones `shells_by_parent` counts under that pid. A session
+/// whose own transcript ends in an interrupt has its turn closed: Claude Code
+/// fires no Stop for a turn the user interrupts
 fn live_sessions(
     dir: &Path,
     records: &Records,
@@ -315,6 +317,11 @@ fn live_sessions(
                 continue;
             }
             add_fields(&mut state, dir, &id, own, home);
+            if state.get("turn").truthy()
+                && main_transcript(home, &id).is_some_and(|t| ends_in_interrupt(&t))
+            {
+                close_turn(&mut state);
+            }
             state.set("shells", Value::Number(shells.to_string()));
             sessions.push(state);
         }
@@ -480,41 +487,71 @@ fn stopped(home: &Path, id: &str, marker: &str) -> bool {
 /// the transcript of subagent `marker` of session `id`,
 /// `~/.claude/projects/*/<id>/subagents/agent-<marker>.jsonl`
 fn transcript(home: &Path, id: &str, marker: &str) -> Option<PathBuf> {
+    in_projects(home, |project| {
+        project
+            .join(id)
+            .join("subagents")
+            .join(format!("agent-{marker}.jsonl"))
+    })
+}
+
+/// the transcript of session `id` itself, `~/.claude/projects/*/<id>.jsonl`
+fn main_transcript(home: &Path, id: &str) -> Option<PathBuf> {
+    in_projects(home, |project| project.join(format!("{id}.jsonl")))
+}
+
+/// the first file `at` names in a project directory under `~/.claude/projects`
+fn in_projects(home: &Path, at: impl Fn(&Path) -> PathBuf) -> Option<PathBuf> {
     fs::read_dir(home.join(".claude/projects"))
         .ok()?
         .flatten()
-        .map(|project| {
-            project
-                .path()
-                .join(id)
-                .join("subagents")
-                .join(format!("agent-{marker}.jsonl"))
-        })
+        .map(|project| at(&project.path()))
         .find(|t| t.is_file())
 }
 
-/// whether the transcript at `path` ends in an interrupt entry
+/// closes `state`'s main turn, which leaves it waiting where a wait stands
+/// and idle otherwise, as `claude-session-state` derives `state`
+fn close_turn(state: &mut Value) {
+    let waiting = matches!(state.get("waits"), Value::Array(waits) if !waits.is_empty());
+    state.set("turn", Value::Bool(false));
+    state.set(
+        "state",
+        Value::String(if waiting { "waiting" } else { "idle" }.into()),
+    );
+}
+
+/// whether the transcript at `path` ends in an interrupt: its last user or
+/// assistant entry is one
 fn ends_in_interrupt(path: &Path) -> bool {
-    last_line(path)
-        .and_then(|line| json::parse_stream(&line).ok())
-        .and_then(|entries| entries.into_iter().next())
+    tail(path)
+        .and_then(|text| last_conversation_entry(&text))
         .is_some_and(|entry| is_interrupt(&entry))
 }
 
-/// the last line of the file at `path`, read from its tail since
-/// transcripts reach tens of MB; none for a file that cannot be read
-fn last_line(path: &Path) -> Option<String> {
+/// the last user or assistant entry among the lines of `text`: Claude Code
+/// appends other entries (`last-prompt`, `cost-state`, `system`) after a
+/// turn's last one. A line that is not JSON, as the first of a tail is when
+/// the tail starts inside it, is passed over
+fn last_conversation_entry(text: &str) -> Option<Value> {
+    text.lines()
+        .filter_map(|line| json::parse_stream(line).ok()?.into_iter().next())
+        .filter(|entry| matches!(entry.get("type").as_str(), Some("user" | "assistant")))
+        .last()
+}
+
+/// the last bytes of the file at `path`, since transcripts reach tens of MB;
+/// none for a file that cannot be read
+fn tail(path: &Path) -> Option<String> {
     use std::io::{Read, Seek, SeekFrom};
-    // `tail -n1` of every agent-*.jsonl under ~/.claude/projects whose last
-    // line is an interrupt measured 507 to 612 bytes, on the Mac
-    const TAIL: u64 = 2048;
+    // the interrupt entry measured 507 to 612 bytes and what follows it 738 to
+    // 1045, over main transcripts in ~/.claude/projects on the Mac
+    const TAIL: u64 = 8192;
     let mut file = fs::File::open(path).ok()?;
     let len = file.metadata().ok()?.len();
     file.seek(SeekFrom::Start(len.saturating_sub(TAIL))).ok()?;
     let mut tail = Vec::new();
     file.read_to_end(&mut tail).ok()?;
-    let text = String::from_utf8_lossy(&tail);
-    text.trim_end_matches('\n').lines().last().map(str::to_string)
+    Some(String::from_utf8_lossy(&tail).into_owned())
 }
 
 /// whether transcript `entry` is a user entry whose first content text
@@ -675,7 +712,7 @@ mod tests {
     #[test]
     fn a_last_line_longer_than_the_window_is_no_interrupt() {
         let path = std::env::temp_dir().join(format!("long-last-line-{}.jsonl", std::process::id()));
-        let padding = "x".repeat(4096);
+        let padding = "x".repeat(16384);
         let line = format!(
             r#"{{"type":"user","message":{{"content":[{{"type":"text","text":"[Request interrupted by user]{padding}"}}]}}}}"#
         );
@@ -683,5 +720,36 @@ mod tests {
         let counted = ends_in_interrupt(&path);
         fs::remove_file(&path).unwrap();
         assert!(!counted);
+    }
+
+    #[test]
+    fn entries_after_the_last_conversation_entry_are_passed_over() {
+        let text = concat!(
+            r#"{"type":"user","message":{"content":"go"}}"#, "\n",
+            r#"{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}"#, "\n",
+            r#"{"type":"last-prompt","lastPrompt":"go"}"#, "\n",
+            r#"{"type":"cost-state"}"#, "\n",
+        );
+        assert!(is_interrupt(&last_conversation_entry(text).unwrap()));
+    }
+
+    #[test]
+    fn a_prompt_after_an_interrupt_is_the_last_conversation_entry() {
+        let text = concat!(
+            r#"{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}"#, "\n",
+            r#"{"type":"user","message":{"content":"again"}}"#, "\n",
+            r#"{"type":"last-prompt","lastPrompt":"again"}"#, "\n",
+        );
+        assert!(!is_interrupt(&last_conversation_entry(text).unwrap()));
+    }
+
+    #[test]
+    fn closing_a_turn_leaves_idle_or_the_wait_that_stands() {
+        let mut idle = entry(r#"{"state":"working","turn":true,"waits":[]}"#);
+        close_turn(&mut idle);
+        assert_eq!(idle.to_string(), r#"{"state":"idle","turn":false,"waits":[]}"#);
+        let mut waiting = entry(r#"{"state":"waiting","turn":true,"waits":["main"]}"#);
+        close_turn(&mut waiting);
+        assert_eq!(waiting.to_string(), r#"{"state":"waiting","turn":false,"waits":["main"]}"#);
     }
 }

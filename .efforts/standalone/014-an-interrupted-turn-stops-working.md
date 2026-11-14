@@ -36,7 +36,7 @@ transcripts, which both gathers already find for the subagent count.
 - `claude-sessions --help`, which says how `state` is derived
 
 **Acceptance criteria:**
-- [ ] A check gives a session a state file with its turn open and a
+- [x] A check gives a session a state file with its turn open and a
       transcript whose last entry is an interrupt, and both gathers report
       it idle with its turn closed
 - [ ] The same check with a later prompt entry after the interrupt reports
