@@ -106,7 +106,9 @@
 #                     host where that window is an ssh-tmux relay. The frame's
 #                     M-w runs it, from the right pane. The last pane of
 #                     a session's only window is left, as closing it would
-#                     end the usual tmux's client, and the frame with it
+#                     end the usual tmux's client, and the frame with it. A
+#                     pane running Claude is not closed at once: its window is
+#                     offered, as `close-entry` offers an entry's
 #   close-entry [HOST PANE RELAY SESSION-ID]
 #                     the frame's M-w with the sidebar focused. With no
 #                     arguments it has the running sidebar offer the entry
@@ -917,9 +919,10 @@ step() {
 }
 
 # the program M-w runs as POSIX sh on the usual tmux's client $client: it closes
-# that client's active pane, or says so for a pane running Claude, whose session
-# would need recovering, and for the last pane of a session's only window, as
-# closing that would end the client and the frame with it. A host runs the same
+# that client's active pane, or says so for the last pane of a session's only
+# window, as closing that would end the client and the frame with it. A pane
+# running Claude is not closed here: its id is printed as `claude PANE`, for
+# `close_pane` to have its window offered, as an entry's is. A host runs the same
 # program through its relay, with $client set to the relay's client (the one
 # ssh-tmux records on the host as @relay_client_<workstation>): a host with
 # several clients, each on its own session, would otherwise have the pane of
@@ -936,7 +939,7 @@ set -- $(tmux display -p -t "$session" "#{pane_id} #{session_windows} #{window_p
 # window, $4 what runs in the pane
 [ -n "$1" ] || exit 0
 if [ "$4" = claude ]; then
-  tmux display-message -c "$client" "Claude runs here: not closed"
+  echo "claude $1"
 elif [ "$2" = 1 ] && [ "$3" = 1 ]; then
   tmux display-message -c "$client" "last pane of the session: not closed"
 else
@@ -946,9 +949,10 @@ SCRIPT
 }
 
 # close the active pane of the usual tmux's client in the frame's right pane,
-# on the host where its window is an ssh-tmux relay
+# on the host where its window is an ssh-tmux relay; a pane running Claude has
+# its window offered to close instead, asking as `close-entry` does
 close_pane() {
-  local right_pane host tty window
+  local right_pane host tty window out
   right_pane=$(frame_main)
   [[ -n $right_pane ]] || return 0
   tty=${right_pane#* }
@@ -957,10 +961,17 @@ close_pane() {
   [[ -n $window ]] || return 0
   host=$(work display -p -t "$window" '#{@ssh_tmux}')
   if [[ -z $host ]]; then
-    env -u TMUX -u TMUX_PANE sh -c "client='$tty'; $(close_pane_script)"
+    out=$(env -u TMUX -u TMUX_PANE sh -c "client='$tty'; $(close_pane_script)")
   else
-    host_ssh "$host" "client=\$($relay_client -F '#{client_name}'); $(close_pane_script)" </dev/null
+    out=$(host_ssh "$host" "client=\$($relay_client -F '#{client_name}'); $(close_pane_script)" </dev/null)
+    local status=$?
+    if ((status)); then
+      tmux display-message "$(refusal $status "$out" "$host")"
+      return 0
+    fi
   fi
+  [[ $out =~ ^claude\ (%[0-9]+)$ ]] && close_entry "$host" "${BASH_REMATCH[1]}" "" ""
+  return 0
 }
 
 # the program `close-entry` runs as POSIX sh on the host holding the entry, with

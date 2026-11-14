@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** M-w with the sidebar focused closes the window of the entry under its cursor, after a prompt to confirm, ending the Claude sessions in it and keeping their conversations
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 **Current behavior:**
 The frame's M-w acts only from the right pane: it closes the active pane
@@ -53,7 +53,7 @@ stopped from the sidebar at all.
       `claude stop` with its job id
 - [x] On a heading or an empty hotkey slot M-w does nothing, and from
       the right pane it closes a pane that runs no Claude as before
-- [ ] In stand-in tmux servers, M-w from the right pane on a pane running
+- [x] In stand-in tmux servers, M-w from the right pane on a pane running
       Claude asks, and a yes closes that pane's window, for a local pane
       and a host's
 - [ ] **Maintainer:** On the Mac's frame, M-w on a linux-ws entry asks,

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Check the frame's M-w closes the focused pane, as the slice standalone/007 asks,
-# and leaves a pane running Claude.
+# and asks before closing a pane running Claude.
 #   close-pane.sh (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Changes nothing outside its temporary directory; kills only its own four
 # tmux servers.
@@ -172,7 +172,8 @@ press
 check "only pane of the session: left" is "$(w list-panes -t solo -F '#{pane_id}')" "$solo"
 check "only pane of the session: the frame stays open" test "$(f list-panes -F x | wc -l)" -eq 2
 
-# a pane running Claude, beside another: left, as its session would need recovering.
+# a pane running Claude, beside another: asked about, and left on anything but yes
+# (the close-entry check holds the yes).
 # A copy of sleep named claude is what tmux reads as its command
 cp "$(command -v sleep)" "$run/bin/claude"
 agent=$(w new-session -d -P -F '#{pane_id}' -s agent -x 120 -y 40 "'$run/bin/claude' 3600")
@@ -181,6 +182,9 @@ w switch-client -c "$(w list-clients -F '#{client_name}' | head -1)" -t agent
 sleep 0.3
 check "claude: the pane reads as claude" is "$(w display -p -t "$agent" '#{pane_current_command}')" claude
 press
+check "claude: it asks" grep -qF "(y/n)" <<<"$(tmux_on chkcloseo capture-pane -p -t o:)"
+f send-keys -K -c "$client" n
+sleep 0.5
 check "claude: the pane running Claude is left" is "$(w list-panes -t agent -F x | wc -l)" 2
 
 # through a relay: the pane closes on the host's tmux
