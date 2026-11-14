@@ -120,15 +120,14 @@
 #                     (`claude --resume` reopens them); a background entry is
 #                     stopped with `claude stop`, which keeps its conversation
 #                     too; where it has no job nothing is asked, the frame
-#                     saying "no background job for ID on HOST: not
-#                     stopped". A window that is its
-#                     tmux session's last is closed all the same, the clients
-#                     of that session first moving to the most recently used
-#                     other session, so the frame's right pane goes on showing
-#                     one. Where there is no other session nothing is asked:
-#                     the frame says "only session on HOST: not closed". A
-#                     heading, or a hotkey's slot with no session, does
-#                     nothing. `close-entry --describe` and `--yes`, with the
+#                     saying "no background job for ID on HOST: not stopped".
+#                     A window that is its tmux session's last is closed all
+#                     the same, the clients of that session first moving to
+#                     the most recently used other session, so the frame's
+#                     right pane goes on showing one. Where there is no other
+#                     session nothing is asked: the frame says "only session on
+#                     HOST: not closed". A heading, or a hotkey's slot with no
+#                     session, does nothing. `close-entry --describe` and `--yes`, with the
 #                     same four arguments, run on the entry's host;
 #                     `--confirmed` runs in the frame after the `y`. None is
 #                     for typing
@@ -1010,22 +1009,25 @@ describe_background() { # $1 session id
 }
 
 # stops background session $1 of this host, as `claude stop` does; with no job
-# for it, says so on stdout
+# for it, says so on stdout and returns 4, as describing it does
 stop_background() { # $1 session id
   local job
   job=$(job_of "$1")
-  [[ -n $job ]] || { echo "no background job for $1: not stopped"; return 1; }
+  [[ -n $job ]] || { echo "no background job for $1"; return 4; }
   claude stop "$job"
 }
 
-# the frame's message for a describe or yes that did not go through: status 3
+# the frame's message for a describe or yes that did not go through. Status 3
 # and 4 are the host's refusals (an only session; no job), what it printed $2
-# naming what; any other failure is a host that did not answer
+# naming what. 255 (ssh) and 127 (no claude-sidebar there) with nothing printed
+# are a host that did not answer; any other status shows what was printed, or
+# else that it failed
 refusal() { # $1 status, $2 what the host printed, $3 host
   case $1 in
     3) echo "$2 on $3: not closed" ;;
     4) echo "$2 on $3: not stopped" ;;
-    *) echo "close: $3 did not answer" ;;
+    255 | 127) [[ -n $2 ]] && echo "$2" || echo "close: $3 did not answer" ;;
+    *) [[ -n $2 ]] && echo "$2" || echo "close: failed on $3 (status $1)" ;;
   esac
 }
 
@@ -1053,15 +1055,13 @@ close_entry() { # [--describe|--yes] $1 ssh host, $2 pane, $3 relay session, $4 
       if [[ -n $pane ]]; then window_program "$pane" describe; else describe_background "$id"; fi
       ;;
     yes)
-      if [[ -n $pane ]]; then window_program "$pane" close; else stop_background "$id"; fi
+      # stderr too, so a failing kill-window reaches the frame
+      { if [[ -n $pane ]]; then window_program "$pane" close; else stop_background "$id"; fi; } 2>&1
       ;;
     confirmed)
       out=$(close_entry --yes "$@")
       status=$?
-      case $status in
-        0 | 1) ;; # done, or stop_background's own message
-        *) out=$(refusal $status "$out" "${host:-this host}") ;;
-      esac
+      ((status == 0)) || out=$(refusal $status "$out" "${host:-this host}")
       [[ -z $out ]] || tmux display-message "$out"
       kick
       # reported above: a nonzero exit would have run-shell say so over it

@@ -14,9 +14,10 @@
 # host's, which the stub ssh reaches; -L chkceo the terminal the frame's
 # client runs in, and -L chkcex a stand-in for the usual tmux with one session
 # only. M-w and the answer are typed with `send-keys -K` on that client, so
-# the frame's own keys take them. A stub `claude` answers `agents
-# --json` and records `stop`. Takes about a minute. Changes nothing outside its
-# temporary directory; kills only its own servers and its own sleep.
+# the frame's own keys take them. A stub `claude` answers
+# `claude agents --json` and records `stop`. Takes about a minute. Changes
+# nothing outside its temporary directory; kills only its own servers and its
+# own sleep.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
 (( $# == 0 )) || { usage >&2; exit 2; }
@@ -102,6 +103,7 @@ cat >"$run/bin/ssh" <<STUB
 for last; do :; done
 case "\$last" in *claude-sessions*) cat "$run/far.out"; exit 0 ;; esac
 case "\$last" in *--yes*) [ -e "$run/ssh-fails" ] && exit 255 ;; esac
+case "\$last" in *--yes*) [ -e "$run/ssh-fails7" ] && exit 7 ;; esac
 exec env -u TMUX -u TMUX_PANE CE_HOST=1 sh -c "\$last"
 STUB
 chmod +x "$run/bin/ssh"
@@ -203,13 +205,13 @@ f send-keys -K -c "$client" y
 wait_for "claude stop" test -s "$run/stopped"
 check "background, yes: claude stop runs on its job id" is "$(stopped)" job42
 
+# (A message lasts under a second, so seeing it in the wait is the check.)
 # a background entry the daemon has no job for: refused before any prompt
 cursor_on "$(item_of cccccccc-0000-4000-8000-00000000000c)"
 f select-pane -t "$side"
 f send-keys -K -c "$client" M-w
 nojob() { o capture-pane -p -t o: | grep -qF "no background job for cccccccc-0000-4000-8000-00000000000c on this host: not stopped"; }
-wait_for "the frame's message" nojob
-check "no job: the frame says so" nojob
+wait_for "the frame's message" nojob && echo "ok    " "no job: the frame says so"
 check "no job: no prompt" no_prompt
 
 # a host's entry: asked, naming the host, and the window closes on the host
@@ -219,10 +221,16 @@ cursor_on "$(item_of 00000000-0000-4000-8000-0000000000f1)"
 press M-w
 said_far() { o capture-pane -p -t o: | grep -qF "close: far did not answer"; }
 f send-keys -K -c "$client" y
-wait_for "the frame's message" said_far
-check "host down at the yes: the frame says it did not answer" said_far
+wait_for "the frame's message" said_far && echo "ok    " "host down at the yes: the frame says it did not answer"
 check "host down at the yes: nothing closed there" is "$(windows_of h)" "$host_before"
 rm "$run/ssh-fails"
+# a host failing some other way, with nothing said: the status is reported
+: >"$run/ssh-fails7"
+press M-w
+failed_far() { o capture-pane -p -t o: | grep -qF "close: failed on far (status 7)"; }
+f send-keys -K -c "$client" y
+wait_for "the frame's message" failed_far && echo "ok    host failing otherwise at the yes: the frame gives the status"
+rm "$run/ssh-fails7"
 press M-w
 check "host: it asks, naming the host" grep -qF "on far" <<<"$(prompt)"
 check "host: it counts the Claude sessions there" grep -qF "ending 1 Claude" <<<"$(prompt)"
@@ -247,8 +255,7 @@ only_describe >/dev/null
 check "only session: describe refuses with status 3" is $? 3
 in_scratch env CE_ONLY=1 TMUX="$(f display -p '#{socket_path}'),0,0" "$SIDEBAR" close-entry "" "$only" "" id
 said() { o capture-pane -p -t o: | grep -qF "only session on this host: not closed"; }
-wait_for "the frame's message" said
-check "only session: the frame says so" said
+wait_for "the frame's message" said && echo "ok    " "only session: the frame says so"
 check "only session: no prompt" no_prompt
 check "only session: nothing closes" is "$(windows_of x)" "only:only "
 
