@@ -894,18 +894,18 @@ fn slumped(breathing_in: bool, z: Option<(usize, usize)>) -> Pose {
 fn sleeping() -> Vec<Pose> {
     let slump = slumped(false, None);
     [
-        slump,                             // 0.0 s
-        slump,                             // 0.5
-        slumped(false, Some((9, 1))),      // 1.0
-        slumped(true, Some((9, 1))),       // 1.5
-        slumped(true, Some((11, 0))),      // 2.0
-        slumped(true, Some((13, 0))),      // 2.5
-        slumped(true, None),               // 3.0, the `z` gone
-        slump,                             // 3.5, breathing out
-        slump,                             // 4.0, breathing out
-        slump,                             // 4.5, at rest from here
-        slump,                             // 5.0
-        slump,                             // 5.5
+        slump,                        // 0.0 s
+        slump,                        // 0.5
+        slumped(false, Some((9, 1))), // 1.0
+        slumped(true, Some((9, 1))),  // 1.5
+        slumped(true, Some((11, 0))), // 2.0
+        slumped(true, Some((13, 0))), // 2.5
+        slumped(true, None),          // 3.0, the `z` gone
+        slump,                        // 3.5, breathing out
+        slump,                        // 4.0, breathing out
+        slump,                        // 4.5, at rest from here
+        slump,                        // 5.0
+        slump,                        // 5.5
     ]
     .into_iter()
     .flat_map(|pose| std::iter::repeat_n(pose, POSE_FRAMES))
@@ -1034,6 +1034,19 @@ mod tests {
         }
     }
 
+    /// a workstation host with one session, id `id`, named `name` if given
+    fn host_with_session(id: &str, name: Option<&str>) -> Host {
+        let name = name.map_or(String::new(), |n| format!(",\"name\":\"{n}\""));
+        let text = format!(
+            "{{\"session_id\":\"{id}\",\"tmux_pane\":\"%1\",\"repo\":\"~/a\",\
+             \"state\":\"idle\",\"since\":1,\"subagents\":0{name}}}"
+        );
+        let mut host = host_of("local", &[]);
+        host.sessions =
+            vec![Session::parse(&crate::json::parse_stream(&text).unwrap()[0]).unwrap()];
+        host
+    }
+
     /// the items of frame 0 of `hosts`, rendered with the pins file text
     /// `pins`, each split into its tab fields, with its display lines (field
     /// 7) stripped of their colour codes
@@ -1152,6 +1165,20 @@ mod tests {
     }
 
     #[test]
+    fn an_entry_without_a_name_falls_back_to_its_shortened_id() {
+        let named = items(&[host_with_session("zq9x7k1234567", Some("build"))], "");
+        assert!(named[1][7].lines().nth(1).unwrap().ends_with("   build"));
+        let unnamed = items(&[host_with_session("zq9x7k1234567", None)], "");
+        assert!(
+            unnamed[1][7]
+                .lines()
+                .nth(1)
+                .unwrap()
+                .ends_with("   zq9x7k12")
+        );
+    }
+
+    #[test]
     fn an_entry_shows_its_session_ids_first_six_characters_dimmed_after_its_age() {
         let id = "abcdef0123456789";
         let text = format!(
@@ -1182,8 +1209,7 @@ mod tests {
             };
             let entry = Entry::new(&session, &host, &place, &view);
             assert!(
-                entry.texts[2]
-                    .starts_with("   idle 1m \x1b[35m●\x1b[39m \x1b[2mabcdef\x1b[22m\n"),
+                entry.texts[2].starts_with("   idle 1m \x1b[35m●\x1b[39m \x1b[2mabcdef\x1b[22m\n"),
                 "{:?}",
                 entry.texts[2]
             );
@@ -1227,8 +1253,10 @@ mod tests {
         let id = " \x1b[2m1\x1b[22m\n";
         assert!(status_line("").starts_with(&format!("   idle 1m{id}")));
         assert!(status_line(",\"unseen\":false").starts_with(&format!("   idle 1m{id}")));
-        assert!(status_line(",\"unseen\":true")
-            .starts_with(&format!("   idle 1m \x1b[35m●\x1b[39m{id}")));
+        assert!(
+            status_line(",\"unseen\":true")
+                .starts_with(&format!("   idle 1m \x1b[35m●\x1b[39m{id}"))
+        );
     }
 
     #[test]
@@ -1275,8 +1303,14 @@ mod tests {
             status_line("waiting", ",\"shells\":2"),
             format!("   waiting 1m{id}{shells}")
         );
-        assert_eq!(status_line("working", ",\"shells\":2"), format!("   working 1m{id}"));
-        assert_eq!(status_line("idle", ",\"shells\":0"), format!("   idle 1m{id}"));
+        assert_eq!(
+            status_line("working", ",\"shells\":2"),
+            format!("   working 1m{id}")
+        );
+        assert_eq!(
+            status_line("idle", ",\"shells\":0"),
+            format!("   idle 1m{id}")
+        );
         // a remote host whose claude-sessions predates the field
         assert_eq!(status_line("idle", ""), format!("   idle 1m{id}"));
     }

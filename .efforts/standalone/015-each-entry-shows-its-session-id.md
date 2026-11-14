@@ -30,7 +30,7 @@ on screen.
 - [x] A unit test renders an entry and finds the session id's first six
       characters on its status line, after the age, for a local session and
       a remote host's session
-- [ ] An entry with no name still falls back to its shortened id on its
+- [x] An entry with no name still falls back to its shortened id on its
       name line, as now
 - [ ] A hotkey slot with no session and a host's heading carry no id
 - [ ] **Maintainer:** In the Mac's frame, an entry's id matches the
