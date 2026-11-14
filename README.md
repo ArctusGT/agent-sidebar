@@ -180,7 +180,7 @@ its hosts file lists, under one heading per host. Each entry
 shows Clawd, Claude Code's mascot, beside its number, repo, name, then state,
 time in that state, a magenta `●` where its window carries `@claude_wait` (a
 turn ended or a question came while nobody looked; the sidebar is what
-shows it), running subagents (`+N`) and, once its turn is over, the Bash
+shows it), the first six characters of its session id, dimmed, running subagents (`+N`) and, once its turn is over, the Bash
 tool commands still running under it (`$N`, a dev server or test run it
 started in the background). Clawd is orange and runs while the session
 works, yellow while it waits on you, looking about, stamping and

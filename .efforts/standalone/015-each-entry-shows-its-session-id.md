@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** Every session entry in the sidebar shows the first six characters of its Claude session id, so the Maintainer and the Agent can name one entry unambiguously, apart from its hotkey or position
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 **Current behavior:**
 An entry is named by its repo, its session name and its hotkey number, if
@@ -27,12 +27,12 @@ on screen.
   `claude-sidebar-loop sessions` print it, unchanged
 
 **Acceptance criteria:**
-- [ ] A unit test renders an entry and finds the session id's first six
+- [x] A unit test renders an entry and finds the session id's first six
       characters on its status line, after the age, for a local session and
       a remote host's session
-- [ ] An entry with no name still falls back to its shortened id on its
+- [x] An entry with no name still falls back to its shortened id on its
       name line, as now
-- [ ] A hotkey slot with no session and a host's heading carry no id
+- [x] A hotkey slot with no session and a host's heading carry no id
 - [ ] **Maintainer:** In the Mac's frame, an entry's id matches the
       `session_id` the Agent reads for that session from `claude-sessions`
       on its host
