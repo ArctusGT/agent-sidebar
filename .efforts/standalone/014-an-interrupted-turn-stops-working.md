@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** A turn the Maintainer interrupts stops showing as working, so the clawd settles when Claude stops rather than at the next prompt
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 **Current behavior:**
 The hooks open a session's main turn on `UserPromptSubmit` and close it on
