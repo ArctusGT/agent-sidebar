@@ -51,4 +51,9 @@ waiting=aaaaaaaa-0000-0000-0000-000000000002
 session $waiting '["main"]' waiting
 { entry $waiting "go"; entry $waiting "[Request interrupted by user]"; metadata $waiting; } >"$projects/$waiting.jsonl"
 echo "waiting"; both_report $waiting "waiting false"
+
+prompted=aaaaaaaa-0000-0000-0000-000000000003
+session $prompted '[]' working
+{ entry $prompted "[Request interrupted by user]"; metadata $prompted; entry $prompted "again"; metadata $prompted; } >"$projects/$prompted.jsonl"
+echo "prompted"; both_report $prompted "working true"
 exit $fail
