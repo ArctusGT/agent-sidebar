@@ -7,6 +7,10 @@
 # ~/.claude/projects/*/<session id>/subagents/, ends in `[Request interrupted
 # by user…]`: a subagent stopped by TaskStop or from the /tasks panel fires no
 # SubagentStop, and counts again once it writes after the interrupt),
+# its `turn` closed, and its `state` waiting if a wait stands, else idle, when
+# its own transcript, ~/.claude/projects/*/<session id>.jsonl, ends in an
+# interrupt: Claude Code fires no Stop for a turn the user interrupts, and the
+# next prompt opens it again,
 # `context` (the status line's last record, or null), `name` (the one
 # Claude Code's own record holds for it, else the status line's) and `repo`
 # (the repo root of the directory the session started in: Claude Code's record
@@ -75,17 +79,17 @@ state_files=("$dir"/!(*.context).json)
 shell_parent_pids=$(ps -A -o ppid= -o args= 2>/dev/null |
   awk '$3 == "-c" && $4 == "source" && index($5, "/shell-snapshots/") {print $1}')
 
-# each session's id, pid and repo directory, a line apiece separated by
-# \x1f, which unlike a tab does not run together around an empty field; the
-# pid empty for none: the record's where there are records, since a
-# background job's hooks run under the `claude daemon`, so its state file can
-# hold the daemon's pid, which outlives the job. A session missing from the
-# records has ended. The directory is the record's cwd, where the session
-# started, else the state file's, where it is now
+# each session's id, pid, repo directory and whether its turn is open, a line
+# apiece separated by \x1f, which unlike a tab does not run together around an
+# empty field; the pid empty for none: the record's where there are records,
+# since a background job's hooks run under the `claude daemon`, so its state
+# file can hold the daemon's pid, which outlives the job. A session missing
+# from the records has ended. The directory is the record's cwd, where the
+# session started, else the state file's, where it is now
 session_pids() {
   jq -r --argjson records "$records" '(input_filename | sub(".*/"; "") | rtrimstr(".json")) as $sid
     | [$sid, (if $records == {} then .pid else $records[$sid].pid end // ""),
-       $records[$sid].cwd // .cwd // ""]
+       $records[$sid].cwd // .cwd // "", (.turn // false)]
     | map(tostring) | join("\u001f")' \
     "${state_files[@]}" 2>/dev/null
 }
@@ -122,27 +126,43 @@ transcript_of() { # $1 session id, $2 marker
   echo "${found[0]}"
 }
 
-# the last line of file $1, read from its tail since transcripts reach tens
-# of MB; `tail -n1` of every agent-*.jsonl under ~/.claude/projects whose
-# last line is an interrupt measured 507 to 612 bytes, on the Mac
-last_line_of() { # $1 file
-  local tail_text
-  tail_text=$(tail -c 2048 "$1" 2>/dev/null)
-  echo "${tail_text##*$'\n'}"
+# whether transcript $1 ends in an interrupt: its last user or assistant
+# entry is a user entry whose first content text starts `[Request interrupted
+# by user`; content that is not an array has no text, so is not one. Claude
+# Code appends other entries (last-prompt, cost-state, system) after a turn's
+# last one, and transcripts reach tens of MB, so only a tail is read, 8 KiB to
+# hold the entries that follow. The first line of a tail may start inside it
+# and is passed over, as any line that is not JSON
+ends_in_interrupt() { # $1 file
+  tail -c 8192 "$1" 2>/dev/null | jq -e -Rs '
+    [split("\n")[] | fromjson? | select(.type == "user" or .type == "assistant")] | last
+    | .type == "user" and ((.message.content[0].text? // "") | startswith("[Request interrupted by user"))' \
+    >/dev/null 2>&1
+}
+
+# the transcript of session $1 itself, empty for none
+main_transcript_of() { # $1 session id
+  local found=("$HOME"/.claude/projects/*/"$1.jsonl")
+  echo "${found[0]}"
+}
+
+# whether session $1, whose turn is open where $2 is true, was interrupted:
+# its own transcript ends in an interrupt. No transcript found is no interrupt
+turn_interrupted() { # $1 session id, $2 whether its turn is open
+  [[ $2 == true ]] || return 1
+  local transcript
+  transcript=$(main_transcript_of "$1")
+  [[ -n $transcript ]] && ends_in_interrupt "$transcript"
 }
 
 # whether subagent $2 of session $1 was stopped rather than finished: Claude
 # Code fires no SubagentStop for one stopped by TaskStop or from the /tasks
-# panel, but its transcript ends in an interrupt, a user entry whose first
-# content text starts `[Request interrupted by user`. A marker with no
+# panel, but its transcript ends in an interrupt. A marker with no
 # transcript is running
 stopped() { # $1 session id, $2 marker
   local transcript
   transcript=$(transcript_of "$1" "$2")
-  [[ -n $transcript ]] || return 1
-  # content that is not an array has no text, so is not stopped
-  jq -e '.type == "user" and ((.message.content[0].text? // "") | startswith("[Request interrupted by user"))' \
-    <<<"$(last_line_of "$transcript")" >/dev/null 2>&1
+  [[ -n $transcript ]] && ends_in_interrupt "$transcript"
 }
 
 # session $1's count of running subagents: its markers less the stopped ones
@@ -156,10 +176,10 @@ running_subagents() { # $1 session id
 
 # the live sessions' state and context files, for the one pass below, and
 # each one's count of running subagents as a named argument, its id the
-# name; a dead session's files are removed. Each one's repo and its count
-# of shells, a line apiece
-live_files=() subagent_counts=() repo_lines='' shell_lines=''
-while IFS=$'\x1f' read -r sid pid repo_dir; do
+# name; a dead session's files are removed. Each one's repo, its count of
+# shells and whether its open turn was interrupted, a line apiece
+live_files=() subagent_counts=() repo_lines='' shell_lines='' interrupted_lines=''
+while IFS=$'\x1f' read -r sid pid repo_dir turn; do
   state_file=$dir/$sid.json
   if [[ -z $pid ]] || ! kill -0 "$pid" 2>/dev/null; then
     rm -rf "$state_file" "$dir/$sid.context.json" "$dir/$sid.agents"
@@ -168,6 +188,7 @@ while IFS=$'\x1f' read -r sid pid repo_dir; do
   live_files+=("$state_file")
   [[ -f $dir/$sid.context.json ]] && live_files+=("$dir/$sid.context.json")
   subagent_counts+=(--argjson "$sid" "$(running_subagents "$sid")")
+  turn_interrupted "$sid" "$turn" && interrupted_lines+=$sid$'\n'
   [[ -n $repo_dir ]] && repo_lines+=$sid$'\x1f'$(repo_of "$repo_dir")$'\n'
   shell_count=0
   for parent in $shell_parent_pids; do
@@ -176,17 +197,22 @@ while IFS=$'\x1f' read -r sid pid repo_dir; do
   shell_lines+=$sid$'\x1f'$shell_count$'\n'
 done < <(session_pids)
 ((${#live_files[@]})) || exit 0
-# {session id: repo} and {session id: shells}
+# {session id: repo}, {session id: shells} and {session id: true} for each
+# whose turn was interrupted
 repos=$(printf %s "$repo_lines" |
   jq -Rn '[inputs | split("\u001f") | {key: .[0], value: .[1]}] | from_entries')
 shell_counts=$(printf %s "$shell_lines" |
   jq -Rn '[inputs | split("\u001f") | {key: .[0], value: (.[1] | tonumber)}] | from_entries')
 
+interrupted=$(printf %s "$interrupted_lines" |
+  jq -Rn '[inputs | {key: ., value: true}] | from_entries')
+
 jq -nc --argjson panes "$panes" --argjson records "$records" --argjson repos "$repos" \
-  --argjson shells "$shell_counts" "${subagent_counts[@]}" '
+  --argjson shells "$shell_counts" --argjson interrupted "$interrupted" "${subagent_counts[@]}" '
   # the state files in order, each with its session id from its name, and
   # {session id: context} from the context files among them. The counts are
-  # read from $ARGS.named, which holds panes, records, repos and shells too:
+  # read from $ARGS.named, which holds panes, records, repos, shells and
+  # interrupted too:
   # session ids are UUIDs, so never one of those names
   (reduce inputs as $doc ({states: [], contexts: {}};
      (input_filename | sub(".*/"; "")) as $file
@@ -198,7 +224,12 @@ jq -nc --argjson panes "$panes" --argjson records "$records" --argjson repos "$r
      | $ARGS.named[.sid] as $subagents
      | $repos[.sid] as $repo
      | $shells[.sid] as $shell_count
+     | .sid as $sid
      | .state
+     | if $interrupted[$sid] then
+         .turn = false
+         | .state = (if (.waits // [] | length) > 0 then "waiting" else "idle" end)
+       else . end
      | ($records[.session_id] // {}) as $rec
      | select($rec.spare != true)
      | . + {name: ($rec.name // $ctx.name?), subagents: $subagents, context: $ctx,
