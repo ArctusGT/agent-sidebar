@@ -960,7 +960,7 @@ close_pane() {
 
 # the program `close-entry` runs as POSIX sh on the host holding the entry, with
 # $pane the entry's pane, and $mode `describe` or `close`. `describe` prints
-# "SESSION:INDEX<TAB>NAME<TAB>CLAUDES": the window's tmux session and index,
+# what the prompt offers to do, as a phrase: the window's tmux session and index,
 # its name, and how many of its panes run claude. `close` closes that pane's
 # window. A window that is its session's last would end the session and any
 # client showing it, which for the frame's right pane, or a relay's ssh-tmux,
@@ -971,7 +971,7 @@ close_entry_script() {
 window=$(tmux display -p -t "$pane" '#{window_id}') || exit 0
 if [ "$mode" = describe ]; then
   claudes=$(tmux list-panes -t "$window" -F '#{pane_current_command}' | grep -c '^claude$')
-  tmux display -p -t "$window" "#{session_name}:#{window_index}	#{window_name}	$claudes"
+  tmux display -p -t "$window" "Close window #{session_name}:#{window_index} (#{window_name}), ending $claudes Claude sessions"
   exit 0
 fi
 session=$(tmux display -p -t "$window" '#{session_id}')
@@ -1008,7 +1008,7 @@ close_entry() { # [--describe|--yes] $1 ssh host, $2 pane, $3 relay session, $4 
       if [[ -n $pane ]]; then
         env -u TMUX -u TMUX_PANE sh -c "pane='$pane' mode=describe; $(close_entry_script)"
       else
-        echo "background session $id"
+        echo "Stop background session $id"
       fi
       ;;
     yes)
@@ -1022,13 +1022,7 @@ close_entry() { # [--describe|--yes] $1 ssh host, $2 pane, $3 relay session, $4 
     ask)
       out=$(close_entry --describe "$@") || { tmux display-message "close: ${host:-this host} did not answer"; return 0; }
       [[ -n $out ]] || return 0
-      local where=${host:-this host} text window name claudes
-      if [[ -n $pane ]]; then
-        IFS=$'\t' read -r window name claudes <<<"$out"
-        text="Close window $window ($name) on $where, ending $claudes Claude sessions? (y/n)"
-      else
-        text="Stop $out on $where? (y/n)"
-      fi
+      local text="$out on ${host:-this host}? (y/n)"
       # confirm-before expands formats in its prompt, so a window's name is
       # made literal. The command is tmux's, which reads no escape inside
       # single quotes, so each word of the shell's command sits in double
