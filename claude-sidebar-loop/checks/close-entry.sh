@@ -13,7 +13,7 @@
 # host's, which the stub ssh reaches; -L chkceo the terminal the frame's
 # client runs in. M-w and the answer are typed with `send-keys -K` on that
 # client, so the frame's own keys take them. A stub `claude` answers `agents
-# --json` and records `stop`. Takes under a minute. Changes nothing outside its
+# --json` and records `stop`. Takes about a minute. Changes nothing outside its
 # temporary directory; kills only its own servers and its own sleep.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
@@ -48,6 +48,9 @@ mkdir -p "$run/home/.local/bin" "$run/home/.config"
 ln -s "$SIDEBAR" "$run/home/.local/bin/claude-sidebar"
 ln -s "$BINARY" "$run/home/.local/bin/claude-sidebar-loop"
 cache=$run/claude-sidebar
+# a repo holding hotkey 1 with no session: an empty slot, the first entry
+mkdir -p "$run/state/claude-sidebar"
+printf '1\t\t/r/nosession\n' >"$run/state/claude-sidebar/pins"
 printf '[[host]]\nname = "far"\nssh = "far"\n' >"$run/hosts.toml"
 CLAUDE_SIDEBAR_HOSTS=$run/hosts.toml
 
@@ -118,10 +121,14 @@ item_of() {
   perl -0ne 'BEGIN { $k = shift } chomp; @f = split /\t/, $_, -1; $i++; if ($f[3] eq $k) { print $i; exit }' "$1" "$cache/rows.0"
 }
 heading_item() { perl -0ne 'chomp; @f = split /\t/, $_, -1; $i++; if ($f[1] eq "" && $f[3] eq "") { print $i; exit }' "$cache/rows.0"; }
+# the item of rows.0 numbered $1: with no session, a hotkey's empty slot
+numbered_item() { perl -0ne 'BEGIN { $k = shift } chomp; @f = split /\t/, $_, -1; $i++; if ($f[4] eq $k) { print $i; exit }' "$1" "$cache/rows.0"; }
 # puts the sidebar's cursor on item $1, through its fifo
 cursor_on() { echo "pos $1" 1<>"$cache/kick"; sleep 0.4; }
 # M-w, on the frame's client, with the sidebar focused, until the prompt is up or 5 s have passed
 press() { f select-pane -t "$side"; f send-keys -K -c "$client" "$1"; for _ in $(seq 50); do prompt_up && break; sleep 0.1; done; }
+# M-w as above, where no prompt is to come: a pause for one to show
+press_nothing() { f select-pane -t "$side"; f send-keys -K -c "$client" "$1"; sleep 1.5; }
 # the prompt of the frame's client, as drawn, empty where none is up
 prompt() { o capture-pane -p -t o: | grep -F "(y/n)" | head -1; }
 prompt_up() { [[ -n $(prompt) ]]; }
@@ -200,4 +207,23 @@ f send-keys -K -c "$client" y
 wait_for "the host's window to close" window_gone far h
 check "host: its window is closed" is "$(windows_of h)" "$(sed 's/hostmain:far //' <<<"$host_before")"
 
+# a heading, and a hotkey's slot with no session: nothing is asked
+cursor_on "$(heading_item)"
+press_nothing M-w
+check "heading: nothing is asked" no_prompt
+check "empty slot: the slot is listed" test -n "$(numbered_item 1)"
+cursor_on "$(numbered_item 1)"
+press_nothing M-w
+check "empty slot: nothing is asked" no_prompt
+
+# from the right pane M-w closes a pane as before: main's window of the
+# remaining panes, a shell
+extra=$(w split-window -d -P -F '#{pane_id}' -t main:main 'sleep 3600')
+w select-window -t main:main
+w select-pane -t "$extra"
+f select-pane -t "$(f list-panes -F '#{@frame_main} #{pane_id}' | awk '$1 == 1 {print $2}')"
+f send-keys -K -c "$client" M-w
+wait_for "the pane to close" pane_gone "$extra"
+check "right pane: M-w closes the active pane" is "$(w list-panes -a -F '#{pane_id}' | grep -c -e "$extra")" 0
+check "right pane: no prompt" no_prompt
 exit $fail

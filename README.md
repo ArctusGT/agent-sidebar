@@ -20,7 +20,7 @@ sequence's state words and exits 0 with no `FAIL`, `compare-sessions.sh` prints
 
 `claude-sidebar-loop/checks/` holds the scripts that check the sidebar and the
 binary (`--help` says what each does): `attach.sh` drives `attach`, `push.sh` drives `push` to stub hosts,
-`respawn.sh`, `keys.sh`, `close-pane.sh` and `e2e.sh` drive a sidebar or its
+`respawn.sh`, `keys.sh`, `close-pane.sh`, `close-entry.sh` and `e2e.sh` drive a sidebar or its
 keys, `picker.sh` drives the frame's `M-Space` picker against stub hosts,
 `wait-daemon.sh` drives the `claude-tmux-status` hook for a daemon job,
 `workstations.sh` drives jumps and a gather from two workstations against one host,

@@ -48,7 +48,7 @@ stopped from the sidebar at all.
       closed, and the frame's right pane goes on showing another session
 - [x] On a background entry, a yes stops that session through
       `claude stop` with its job id
-- [ ] On a heading or an empty hotkey slot M-w does nothing, and from
+- [x] On a heading or an empty hotkey slot M-w does nothing, and from
       the right pane it closes a pane as before
 - [ ] **Maintainer:** On the Mac's frame, M-w on a linux-ws entry asks,
       and a yes closes its window there; the session's conversation is
