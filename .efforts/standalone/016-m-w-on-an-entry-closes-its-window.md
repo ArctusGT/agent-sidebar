@@ -24,9 +24,11 @@ stopped from the sidebar at all.
   and on yes stops the session with `claude stop`, which keeps its
   conversation too
 - Anything but yes leaves everything as it was
-- A window that is the last of its tmux session is not closed, as M-w
-  already leaves a session's last pane, since closing it ends the usual
-  tmux's client and the frame with it. The frame says so
+- A window that is the last of its tmux session is closed the same way,
+  after the same prompt, which then ends that tmux session. The frame
+  survives it: a client in the frame's right pane that showed the session,
+  the usual tmux's or a relay's, moves to another session rather than
+  ending
 - A heading, or a hotkey slot with no session, does nothing
 - M-w from the right pane, and from a float, works as now
 
@@ -42,8 +44,8 @@ stopped from the sidebar at all.
 - [ ] In stand-in tmux servers, M-w on an entry with a pane, answered
       yes, closes that entry's whole window and nothing else
 - [ ] Answered anything but yes, nothing is closed or stopped
-- [ ] A window that is the last of its tmux session is left, with a
-      message
+- [ ] A window that is the last of its tmux session, answered yes, is
+      closed, and the frame's right pane goes on showing another session
 - [ ] On a background entry, a yes stops that session through
       `claude stop` with its job id
 - [ ] On a heading or an empty hotkey slot M-w does nothing, and from
