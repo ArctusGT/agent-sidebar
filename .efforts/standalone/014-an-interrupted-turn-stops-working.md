@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** A turn the Maintainer interrupts stops showing as working, so the clawd settles when Claude stops rather than at the next prompt
-**Status:** ready-for-human
+**Status:** ready-for-closure
 
 **Current behavior:**
 The hooks open a session's main turn on `UserPromptSubmit` and close it on
@@ -42,9 +42,9 @@ transcripts, which both gathers already find for the subagent count.
 - [x] The same check with a later prompt entry after the interrupt reports
       it working
 - [x] A session with its turn open and no transcript is reported working
-- [ ] **Maintainer:** In a live session, Ctrl-C during a tool call settles
+- [x] **Maintainer:** In a live session, Ctrl-C during a tool call settles
       the clawd within a gather
-- [ ] **Maintainer:** In a live session, Ctrl-C while Claude is writing
+- [x] **Maintainer:** In a live session, Ctrl-C while Claude is writing
       settles the clawd within a gather (its transcript's ending is
       unmeasured for a main session; a subagent stopped mid-reply ends in
       `[Request interrupted by user]`)
