@@ -32,7 +32,7 @@ on screen.
       a remote host's session
 - [x] An entry with no name still falls back to its shortened id on its
       name line, as now
-- [ ] A hotkey slot with no session and a host's heading carry no id
+- [x] A hotkey slot with no session and a host's heading carry no id
 - [ ] **Maintainer:** In the Mac's frame, an entry's id matches the
       `session_id` the Agent reads for that session from `claude-sessions`
       on its host

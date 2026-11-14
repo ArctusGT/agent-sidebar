@@ -894,18 +894,18 @@ fn slumped(breathing_in: bool, z: Option<(usize, usize)>) -> Pose {
 fn sleeping() -> Vec<Pose> {
     let slump = slumped(false, None);
     [
-        slump,                        // 0.0 s
-        slump,                        // 0.5
-        slumped(false, Some((9, 1))), // 1.0
-        slumped(true, Some((9, 1))),  // 1.5
-        slumped(true, Some((11, 0))), // 2.0
-        slumped(true, Some((13, 0))), // 2.5
-        slumped(true, None),          // 3.0, the `z` gone
-        slump,                        // 3.5, breathing out
-        slump,                        // 4.0, breathing out
-        slump,                        // 4.5, at rest from here
-        slump,                        // 5.0
-        slump,                        // 5.5
+        slump,                            // 0.0 s
+        slump,                            // 0.5
+        slumped(false, Some((9, 1))),     // 1.0
+        slumped(true, Some((9, 1))),      // 1.5
+        slumped(true, Some((11, 0))),     // 2.0
+        slumped(true, Some((13, 0))),     // 2.5
+        slumped(true, None),              // 3.0, the `z` gone
+        slump,                            // 3.5, breathing out
+        slump,                            // 4.0, breathing out
+        slump,                            // 4.5, at rest from here
+        slump,                            // 5.0
+        slump,                            // 5.5
     ]
     .into_iter()
     .flat_map(|pose| std::iter::repeat_n(pose, POSE_FRAMES))
@@ -1162,6 +1162,15 @@ mod tests {
         };
         let f: Vec<String> = header(&host, BLUE).split('\t').map(String::from).collect();
         assert_eq!(f[..7], ["remote-1", "", "remote-1", "", "", "", ""]);
+    }
+
+    #[test]
+    fn a_slot_without_a_session_and_a_heading_carry_no_id() {
+        let hosts = [host_with_session("zq9x7k1234567", None)];
+        // the heading, a slot holding no session, then the session's own entry
+        let found = items(&hosts, "1\t\t~/gone\n");
+        let shown: Vec<bool> = found.iter().map(|item| item[7].contains("zq9x7k")).collect();
+        assert_eq!(shown, [false, false, true]);
     }
 
     #[test]
