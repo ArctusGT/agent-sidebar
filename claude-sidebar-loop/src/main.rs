@@ -31,7 +31,8 @@ at once on a line through the fifo CACHE/kick, render each gather's frames
 into CACHE/rows.0 on, a file a frame, and draw them on the terminal it runs
 in, the sidebar's pane, 8 frames a second while a Clawd moves, 2 while
 only sleeping ones do. A line
-`pos N` through the fifo puts the cursor on item N, from 1. The loop owns
+`pos N` through the fifo puts the cursor on item N, from 1, and a line
+`close` runs `claude-sidebar close-entry` for the entry under it. The loop owns
 the terminal: Up, Down, k, j and the wheel move the cursor, Enter or a click
 runs `claude-sidebar jump` for the entry (CLAUDE_SIDEBAR_SELF, the script's
 path), Esc focuses the frame's right pane, and other keys do nothing. Once
@@ -183,6 +184,7 @@ fn serve(mut serve: Serve<Pane>, events: &Receiver<Event>, dir: &Path) {
             Some(Event::Tick) => serve.tick(),
             Some(Event::Input(input)) => serve.sidebar().input(input),
             Some(Event::Cursor(position)) => serve.sidebar().move_cursor(position),
+            Some(Event::Close) => serve.sidebar().close_entry(),
             Some(Event::Closed) | None => return,
         }
     }
@@ -198,6 +200,8 @@ enum Event {
     Input(Input),
     /// `claude-sidebar` puts the cursor on item `.0`, from 1
     Cursor(usize),
+    /// `claude-sidebar` has the entry under the cursor offered for closing
+    Close,
     /// the terminal has ended
     Closed,
     /// made by `next_event`, never sent
@@ -241,7 +245,7 @@ fn next_event(
 
 /// the lines `claude-sidebar` sends through the fifo `kick` in the cache
 /// `dir`, as they come: a line `pos N` is sent on `events` as the cursor's
-/// move to item N, and any other line is a kick, which the receiver returned
+/// move to item N, a line `close` as `Event::Close`, and any other line is a kick, which the receiver returned
 /// has. Opened read and write, so the fifo always has a writer and a read
 /// waits for a line rather than seeing end of file
 fn kicks(dir: &Path, events: Sender<Event>) -> io::Result<Receiver<()>> {
@@ -258,6 +262,7 @@ fn kicks(dir: &Path, events: Sender<Event>) -> io::Result<Receiver<()>> {
             let position = line.strip_prefix("pos ").and_then(|n| n.trim().parse().ok());
             let sent = match position {
                 Some(position) => events.send(Event::Cursor(position)).is_ok(),
+                None if line == "close" => events.send(Event::Close).is_ok(),
                 None => send.send(()).is_ok(),
             };
             if !sent {
@@ -417,6 +422,16 @@ impl Pane {
         let script = std::env::var("CLAUDE_SIDEBAR_SELF").unwrap_or_else(|_| "claude-sidebar".into());
         run_detached(Command::new(script).arg("jump").args(target));
     }
+
+    /// has `claude-sidebar close-entry` offer to close the entry under the
+    /// cursor, as `jump` is given it
+    fn close_entry(&self) {
+        let Some(target) = self.screen.selected() else {
+            return;
+        };
+        let script = std::env::var("CLAUDE_SIDEBAR_SELF").unwrap_or_else(|_| "claude-sidebar".into());
+        run_detached(Command::new(script).arg("close-entry").args(target));
+    }
 }
 
 /// runs `command` without waiting for it, its errors going where this one's
@@ -534,6 +549,19 @@ mod tests {
         assert!(matches!(events.recv().unwrap(), Event::Cursor(3)));
         assert!(kicks.recv().is_ok());
         assert!(kicks.recv().is_ok());
+        assert!(kicks.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_close_line_through_the_fifo_is_the_close_event_and_no_kick() {
+        let dir = tempdir::Dir::new();
+        let fifo = dir.path().join("kick");
+        let status = Command::new("mkfifo").arg(&fifo).status().unwrap();
+        assert!(status.success());
+        let (send, events) = mpsc::channel();
+        let kicks = kicks(dir.path(), send).unwrap();
+        fs::write(&fifo, "close\n").unwrap();
+        assert!(matches!(events.recv().unwrap(), Event::Close));
         assert!(kicks.try_recv().is_err());
     }
 

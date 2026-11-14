@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# claude-sidebar [rows|pick N|pin-shown N|kick|edge|jump|attach|new|start|repos|picker|picker-fzf ACTION DIR|close-pane|keys|push [--tmux] [--settings] HOST]: list every Claude session on this host and
+# claude-sidebar [rows|pick N|pin-shown N|kick|edge|jump|attach|new|start|repos|picker|picker-fzf ACTION DIR|close-pane|close-entry|keys|push [--tmux] [--settings] HOST]: list every Claude session on this host and
 # on each host the hosts file lists, grouped by host, and jump to one. With
 # no argument, shows the list in the terminal it runs in, which
 # `claude-sidebar-loop` draws and reads (see its --help): Up, Down, k, j and
@@ -104,9 +104,27 @@
 #   close-pane        close the active pane of the usual tmux's client in the
 #                     frame's right pane, as `kill-pane` there would, on the
 #                     host where that window is an ssh-tmux relay. The frame's
-#                     M-w runs it, from the right pane only. The last pane of
+#                     M-w runs it, from the right pane. The last pane of
 #                     a session's only window is left, as closing it would
 #                     end the usual tmux's client, and the frame with it
+#   close-entry [HOST PANE RELAY SESSION-ID]
+#                     the frame's M-w with the sidebar focused: with no
+#                     arguments, has the running sidebar offer the entry under
+#                     its cursor, as `jump` is given it (the four arguments),
+#                     which asks in the frame to confirm, naming the host, the
+#                     tmux session and window and how many Claude sessions run
+#                     in it. On
+#                     `y`, and nothing else, an entry with a pane has its whole
+#                     window closed, on its host, ending the Claude sessions in
+#                     it as quitting them does (`claude --resume` reopens
+#                     them). A window that is its
+#                     tmux session's last is closed all the same, the clients
+#                     of that session first moving to the most recently used
+#                     other session, so the frame's right pane goes on
+#                     showing one; where there is none it is left. A heading,
+#                     or a hotkey's slot with no session, does nothing. A host
+#                     is asked through its own `claude-sidebar close-entry
+#                     --describe` and `--yes`, which are not for typing
 #   push [--tmux] [--settings] HOST
 #                     put the host side on ssh host HOST, an ssh destination
 #                     as the hosts file names them, from the HEAD of this
@@ -555,7 +573,7 @@ cursor-up	frame	C-M-Up	if -F '#{@claude_sidebar}' 'send-keys Up' 'send-keys @KEY
 cursor-down	frame	C-M-Down	if -F '#{@claude_sidebar}' 'send-keys Down' 'send-keys @KEY@'
 cursor-enter	frame	C-M-Right	if -F '#{@claude_sidebar}' 'send-keys Enter' 'send-keys @KEY@'
 cursor-left	frame	C-M-Left	if -F '#{!:#{@claude_sidebar}}' 'send-keys @KEY@'
-close-pane	frame	M-w	if -F '#{pane_floating_flag}' 'kill-pane' { if -F '#{@frame_main}' { run-shell -b '~/.local/bin/claude-sidebar close-pane' } }
+close-pane	frame	M-w	if -F '#{pane_floating_flag}' 'kill-pane' { if -F '#{@frame_main}' { run-shell -b '~/.local/bin/claude-sidebar close-pane' } { if -F '#{@claude_sidebar}' { run-shell -b '~/.local/bin/claude-sidebar close-entry' } } }
 picker	frame	M-Space	display-popup -E -w 90% -h 85% '~/.local/bin/claude-sidebar picker'
 TABLE
 )
@@ -932,6 +950,74 @@ close_pane() {
   else
     host_ssh "$host" "client=\$($relay_client -F '#{client_name}'); $(close_pane_script)" </dev/null
   fi
+}
+
+# the program `close-entry` runs as POSIX sh on the host holding the entry, with
+# $pane the entry's pane, and $mode `describe` or `close`. `describe` prints
+# "SESSION:INDEX<TAB>NAME<TAB>CLAUDES": the window's tmux session and index,
+# its name, and how many of its panes run claude. `close` closes that pane's
+# window. A window that is its session's last would end the session and any
+# client showing it, which for the frame's right pane, or a relay's ssh-tmux,
+# ends the client: so each client of the session first moves to the most
+# recently used other session, and where there is none the window is left
+close_entry_script() {
+  cat <<'SCRIPT'
+window=$(tmux display -p -t "$pane" '#{window_id}') || exit 0
+if [ "$mode" = describe ]; then
+  claudes=$(tmux list-panes -t "$window" -F '#{pane_current_command}' | grep -c '^claude$')
+  tmux display -p -t "$window" "#{session_name}:#{window_index}	#{window_name}	$claudes"
+  exit 0
+fi
+session=$(tmux display -p -t "$window" '#{session_id}')
+if [ "$(tmux display -p -t "$window" '#{session_windows}')" = 1 ]; then
+  other=$(tmux list-sessions -F '#{session_activity} #{session_id}' | awk -v s="$session" '$2 != s' | sort -rn | head -1 | cut -d' ' -f2)
+  [ -n "$other" ] || { tmux display-message "only session: not closed"; exit 0; }
+  for client in $(tmux list-clients -t "$session" -F '#{client_name}'); do
+    tmux switch-client -c "$client" -t "$other"
+  done
+fi
+tmux kill-window -t "$window"
+SCRIPT
+}
+
+# `close-entry`: see its --help. A mode, `--describe` or `--yes`, comes first
+# and runs on the entry's host through that host's own `claude-sidebar
+# close-entry`, with no host; no mode asks in the frame, and with no
+# arguments has the sidebar's loop offer the entry under its cursor
+close_entry() { # [--describe|--yes] $1 ssh host, $2 pane, $3 relay session, $4 session id
+  local mode=ask
+  case $1 in --describe | --yes) mode=${1#--}; shift ;; esac
+  if [[ $# == 0 ]]; then
+    tell_loop close
+    return 0
+  fi
+  local host=$1 pane=$2 id=$4 out
+  [[ -n $pane ]] || return 0 # a header, or a hotkey's slot with no session
+  if [[ $mode != ask && -n $host ]]; then
+    host_ssh "$host" claude-sidebar close-entry "--$mode" "''" "$(printf %q "$pane")" "''" "$(printf %q "$id")" </dev/null
+    return
+  fi
+  case $mode in
+    describe)
+      env -u TMUX -u TMUX_PANE sh -c "pane='$pane' mode=describe; $(close_entry_script)"
+      ;;
+    yes)
+      env -u TMUX -u TMUX_PANE sh -c "pane='$pane' mode=close; $(close_entry_script)"
+      kick
+      ;;
+    ask)
+      out=$(close_entry --describe "$@") || { tmux display-message "close: ${host:-this host} did not answer"; return 0; }
+      [[ -n $out ]] || return 0
+      local where=${host:-this host} text window name claudes
+      IFS=$'\t' read -r window name claudes <<<"$out"
+      text="Close window $window ($name) on $where, ending $claudes Claude sessions? (y/n)"
+      # confirm-before expands formats in its prompt, so a window's name is
+      # made literal. The command is tmux's, which reads no escape inside
+      # single quotes, so each word of the shell's command sits in double
+      # quotes: a path, host, pane or id holds none
+      tmux confirm-before -p "${text//#/##}" "run-shell -b '$(printf '"%s" ' "$self" close-entry --yes "$host" "$pane" "$3" "$id")'"
+      ;;
+  esac
 }
 
 # the session on show in the frame's right pane, as the running sidebar marks
@@ -1488,6 +1574,7 @@ case $1 in
   picker) picker ;;
   picker-fzf) picker_fzf "$2" "$3" ;;
   close-pane) close_pane ;;
+  close-entry) shift; close_entry "$@" ;;
   keys) case $2 in frame) keys_frame ;; *) "$self" --help >&2; exit 2 ;; esac ;;
   "")
     link=$cache

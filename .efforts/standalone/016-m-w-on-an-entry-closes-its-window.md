@@ -41,10 +41,10 @@ stopped from the sidebar at all.
   does
 
 **Acceptance criteria:**
-- [ ] In stand-in tmux servers, M-w on an entry with a pane, answered
+- [x] In stand-in tmux servers, M-w on an entry with a pane, answered
       yes, closes that entry's whole window and nothing else
-- [ ] Answered anything but yes, nothing is closed or stopped
-- [ ] A window that is the last of its tmux session, answered yes, is
+- [x] Answered anything but yes, nothing is closed or stopped
+- [x] A window that is the last of its tmux session, answered yes, is
       closed, and the frame's right pane goes on showing another session
 - [ ] On a background entry, a yes stops that session through
       `claude stop` with its job id
