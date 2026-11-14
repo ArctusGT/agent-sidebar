@@ -317,9 +317,7 @@ fn live_sessions(
                 continue;
             }
             add_fields(&mut state, dir, &id, own, home);
-            if state.get("turn").truthy()
-                && main_transcript(home, &id).is_some_and(|t| ends_in_interrupt(&t))
-            {
+            if turn_interrupted(&state, &id, home) {
                 close_turn(&mut state);
             }
             state.set("shells", Value::Number(shells.to_string()));
@@ -507,6 +505,13 @@ fn in_projects(home: &Path, at: impl Fn(&Path) -> PathBuf) -> Option<PathBuf> {
         .flatten()
         .map(|project| at(&project.path()))
         .find(|t| t.is_file())
+}
+
+/// whether session `id`, whose `state` holds its main turn open, was
+/// interrupted: its own transcript ends in an interrupt. No transcript found
+/// is no interrupt
+fn turn_interrupted(state: &Value, id: &str, home: &Path) -> bool {
+    state.get("turn").truthy() && main_transcript(home, id).is_some_and(|t| ends_in_interrupt(&t))
 }
 
 /// closes `state`'s main turn, which leaves it waiting where a wait stands
