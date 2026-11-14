@@ -56,4 +56,8 @@ prompted=aaaaaaaa-0000-0000-0000-000000000003
 session $prompted '[]' working
 { entry $prompted "[Request interrupted by user]"; metadata $prompted; entry $prompted "again"; metadata $prompted; } >"$projects/$prompted.jsonl"
 echo "prompted"; both_report $prompted "working true"
+
+bare=aaaaaaaa-0000-0000-0000-000000000004
+session $bare '[]' working
+echo "no transcript"; both_report $bare "working true"
 exit $fail

@@ -41,7 +41,7 @@ transcripts, which both gathers already find for the subagent count.
       it idle with its turn closed
 - [x] The same check with a later prompt entry after the interrupt reports
       it working
-- [ ] A session with its turn open and no transcript is reported working
+- [x] A session with its turn open and no transcript is reported working
 - [ ] **Maintainer:** In a live session, Ctrl-C during a tool call settles
       the clawd within a gather
 - [ ] **Maintainer:** In a live session, Ctrl-C while Claude is writing
