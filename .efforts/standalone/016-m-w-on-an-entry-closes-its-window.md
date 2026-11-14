@@ -46,7 +46,7 @@ stopped from the sidebar at all.
 - [x] Answered anything but yes, nothing is closed or stopped
 - [x] A window that is the last of its tmux session, answered yes, is
       closed, and the frame's right pane goes on showing another session
-- [ ] On a background entry, a yes stops that session through
+- [x] On a background entry, a yes stops that session through
       `claude stop` with its job id
 - [ ] On a heading or an empty hotkey slot M-w does nothing, and from
       the right pane it closes a pane as before

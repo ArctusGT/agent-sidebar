@@ -177,6 +177,19 @@ check "last window: the session is gone" is "$(w list-sessions -F '#{session_nam
 check "last window: the client remains, on another session" is "$(right_session)" main
 check "last window: the frame stays open" test "$(f list-panes -F x | wc -l)" -eq 2
 
+# a background entry: asked, and a yes stops its job
+cursor_on "$(item_of bbbbbbbb-0000-4000-8000-00000000000b)"
+press M-w
+check "background: it asks" prompt_up
+check "background: it names the session" grep -qF "bbbbbbbb-0000-4000-8000-00000000000b" <<<"$(prompt)"
+f send-keys -K -c "$client" n
+sleep 0.5
+check "background, no: nothing is stopped" is "$(stopped)" ""
+press M-w
+f send-keys -K -c "$client" y
+wait_for "claude stop" test -s "$run/stopped"
+check "background, yes: claude stop runs on its job id" is "$(stopped)" job42
+
 # a host's entry: asked, naming the host, and the window closes on the host
 host_before=$(windows_of h)
 cursor_on "$(item_of 00000000-0000-4000-8000-0000000000f1)"

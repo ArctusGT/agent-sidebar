@@ -113,11 +113,12 @@
 #                     its cursor, as `jump` is given it (the four arguments),
 #                     which asks in the frame to confirm, naming the host, the
 #                     tmux session and window and how many Claude sessions run
-#                     in it. On
+#                     in it, or for a background entry its session id. On
 #                     `y`, and nothing else, an entry with a pane has its whole
 #                     window closed, on its host, ending the Claude sessions in
 #                     it as quitting them does (`claude --resume` reopens
-#                     them). A window that is its
+#                     them); a background entry is stopped with `claude stop`,
+#                     which keeps its conversation too. A window that is its
 #                     tmux session's last is closed all the same, the clients
 #                     of that session first moving to the most recently used
 #                     other session, so the frame's right pane goes on
@@ -255,6 +256,12 @@ tmux_session_for() { # $1 directory
   echo "${name//[.:]/_}"
 }
 
+# the daemon's job id of background session $1 on this host, which
+# `claude attach` and `claude stop` take, and which need not be the session's
+job_of() { # $1 session id
+  claude agents --json | jq -r --arg s "$1" '.[] | select(.sessionId == $s) | .id // empty'
+}
+
 # the pane showing background session $1 on this host. If none does, opens one
 # in a new window of the tmux session named for the session's repo, creating
 # that tmux session detached if absent. The window starts in the repo too, since
@@ -271,8 +278,7 @@ attach() { # $1 session id
     repo=$(jq -r '.repo // empty' <<<"$row")
     [[ -n $repo ]] || return 1
     repo=$(expand_home "$repo")
-    # `claude attach` takes the daemon's job id, which need not be the session's
-    job=$(claude agents --json | jq -r --arg s "$1" '.[] | select(.sessionId == $s) | .id // empty')
+    job=$(job_of "$1")
     [[ -n $job ]] || return 1
     # tagged in the same call, so a select racing this one finds the window.
     # The new window, or session, becomes current, which `set` without -t
@@ -991,26 +997,38 @@ close_entry() { # [--describe|--yes] $1 ssh host, $2 pane, $3 relay session, $4 
     tell_loop close
     return 0
   fi
-  local host=$1 pane=$2 id=$4 out
-  [[ -n $pane ]] || return 0 # a header, or a hotkey's slot with no session
+  local host=$1 pane=$2 id=$4 out job
+  [[ -n $pane || -n $id ]] || return 0 # a header, or a hotkey's slot with no session
   if [[ $mode != ask && -n $host ]]; then
     host_ssh "$host" claude-sidebar close-entry "--$mode" "''" "$(printf %q "$pane")" "''" "$(printf %q "$id")" </dev/null
     return
   fi
   case $mode in
     describe)
-      env -u TMUX -u TMUX_PANE sh -c "pane='$pane' mode=describe; $(close_entry_script)"
+      if [[ -n $pane ]]; then
+        env -u TMUX -u TMUX_PANE sh -c "pane='$pane' mode=describe; $(close_entry_script)"
+      else
+        echo "background session $id"
+      fi
       ;;
     yes)
-      env -u TMUX -u TMUX_PANE sh -c "pane='$pane' mode=close; $(close_entry_script)"
+      if [[ -n $pane ]]; then
+        env -u TMUX -u TMUX_PANE sh -c "pane='$pane' mode=close; $(close_entry_script)"
+      else
+        job=$(job_of "$id") && [[ -n $job ]] && claude stop "$job"
+      fi
       kick
       ;;
     ask)
       out=$(close_entry --describe "$@") || { tmux display-message "close: ${host:-this host} did not answer"; return 0; }
       [[ -n $out ]] || return 0
       local where=${host:-this host} text window name claudes
-      IFS=$'\t' read -r window name claudes <<<"$out"
-      text="Close window $window ($name) on $where, ending $claudes Claude sessions? (y/n)"
+      if [[ -n $pane ]]; then
+        IFS=$'\t' read -r window name claudes <<<"$out"
+        text="Close window $window ($name) on $where, ending $claudes Claude sessions? (y/n)"
+      else
+        text="Stop $out on $where? (y/n)"
+      fi
       # confirm-before expands formats in its prompt, so a window's name is
       # made literal. The command is tmux's, which reads no escape inside
       # single quotes, so each word of the shell's command sits in double
