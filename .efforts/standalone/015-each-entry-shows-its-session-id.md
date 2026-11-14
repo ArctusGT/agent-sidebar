@@ -27,7 +27,7 @@ on screen.
   `claude-sidebar-loop sessions` print it, unchanged
 
 **Acceptance criteria:**
-- [ ] A unit test renders an entry and finds the session id's first six
+- [x] A unit test renders an entry and finds the session id's first six
       characters on its status line, after the age, for a local session and
       a remote host's session
 - [ ] An entry with no name still falls back to its shortened id on its

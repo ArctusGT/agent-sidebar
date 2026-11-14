@@ -315,7 +315,7 @@ impl Entry {
             session
                 .name
                 .as_deref()
-                .unwrap_or_else(|| short_id(&session.id))
+                .unwrap_or_else(|| short_id(&session.id, 8))
         );
         // the status bar's dot after the age, in MAGENTA: clear of every
         // colour the status line gives a state
@@ -324,6 +324,9 @@ impl Entry {
         } else {
             String::new()
         };
+        // the id's first 6 characters, dimmed, then back to the entry's own
+        // brightness (22 clears dim, which a background entry then resumes)
+        let id_label = format!(" {DIM}{}\x1b[22m{dim}", short_id(&session.id, 6));
         let state = session.state.word();
         let age = ago(view.now as f64 - session.since);
         // running subagents in the working colour, so an idle session whose
@@ -352,7 +355,7 @@ impl Entry {
         // reset at the end, or the dim of a background entry leaks into the
         // entries drawn after it
         let status_text = format!(
-            "   {state} {age}{unseen_label}{subagents_label}{shells_label}{background_label}\n{indent}{dim}{context}{RESET}"
+            "   {state} {age}{unseen_label}{id_label}{subagents_label}{shells_label}{background_label}\n{indent}{dim}{context}{RESET}"
         );
         Entry {
             fields,
@@ -380,9 +383,9 @@ fn last_part(cwd: &str) -> &str {
     cwd.rsplit('/').next().unwrap_or_default()
 }
 
-/// the first 8 characters of `id`
-fn short_id(id: &str) -> &str {
-    id.char_indices().nth(8).map_or(id, |(end, _)| &id[..end])
+/// the first `len` characters of `id`
+fn short_id(id: &str, len: usize) -> &str {
+    id.char_indices().nth(len).map_or(id, |(end, _)| &id[..end])
 }
 
 /// `seconds` as whole minutes or hours
@@ -1149,6 +1152,45 @@ mod tests {
     }
 
     #[test]
+    fn an_entry_shows_its_session_ids_first_six_characters_dimmed_after_its_age() {
+        let id = "abcdef0123456789";
+        let text = format!(
+            "{{\"session_id\":\"{id}\",\"tmux_pane\":\"%1\",\"state\":\"idle\",\
+             \"since\":1,\"subagents\":0,\"unseen\":true}}"
+        );
+        let session = Session::parse(&crate::json::parse_stream(&text).unwrap()[0]).unwrap();
+        let view = View {
+            width: 20,
+            warn: 50.0,
+            now: 120,
+            pins: Pins::parse(""),
+        };
+        // the workstation's own session, and a remote host's
+        for ssh_host in ["", "remote-1"] {
+            let host = Host {
+                label: ssh_host.into(),
+                ssh_host: ssh_host.into(),
+                relay: ssh_host.into(),
+                down: false,
+                on_show: None,
+                sessions: vec![],
+            };
+            let place = Place {
+                number: None,
+                tag: "",
+                indented: false,
+            };
+            let entry = Entry::new(&session, &host, &place, &view);
+            assert!(
+                entry.texts[2]
+                    .starts_with("   idle 1m \x1b[35m●\x1b[39m \x1b[2mabcdef\x1b[22m\n"),
+                "{:?}",
+                entry.texts[2]
+            );
+        }
+    }
+
+    #[test]
     fn an_unseen_session_carries_the_status_bars_dot_after_its_age() {
         let status_line = |extra: &str| {
             let text = format!(
@@ -1182,9 +1224,11 @@ mod tests {
             );
             entry.texts[2].clone()
         };
-        assert!(status_line("").starts_with("   idle 1m\n"));
-        assert!(status_line(",\"unseen\":false").starts_with("   idle 1m\n"));
-        assert!(status_line(",\"unseen\":true").starts_with("   idle 1m \x1b[35m●\x1b[39m\n"));
+        let id = " \x1b[2m1\x1b[22m\n";
+        assert!(status_line("").starts_with(&format!("   idle 1m{id}")));
+        assert!(status_line(",\"unseen\":false").starts_with(&format!("   idle 1m{id}")));
+        assert!(status_line(",\"unseen\":true")
+            .starts_with(&format!("   idle 1m \x1b[35m●\x1b[39m{id}")));
     }
 
     #[test]
@@ -1221,19 +1265,20 @@ mod tests {
             );
             entry.texts[2].lines().next().unwrap().to_string()
         };
+        let id = " \x1b[2m1\x1b[22m";
         let shells = format!("  {}", paint("$2", ORANGE));
         assert_eq!(
             status_line("idle", ",\"shells\":2"),
-            format!("   idle 1m{shells}")
+            format!("   idle 1m{id}{shells}")
         );
         assert_eq!(
             status_line("waiting", ",\"shells\":2"),
-            format!("   waiting 1m{shells}")
+            format!("   waiting 1m{id}{shells}")
         );
-        assert_eq!(status_line("working", ",\"shells\":2"), "   working 1m");
-        assert_eq!(status_line("idle", ",\"shells\":0"), "   idle 1m");
+        assert_eq!(status_line("working", ",\"shells\":2"), format!("   working 1m{id}"));
+        assert_eq!(status_line("idle", ",\"shells\":0"), format!("   idle 1m{id}"));
         // a remote host whose claude-sessions predates the field
-        assert_eq!(status_line("idle", ""), "   idle 1m");
+        assert_eq!(status_line("idle", ""), format!("   idle 1m{id}"));
     }
 
     #[test]
