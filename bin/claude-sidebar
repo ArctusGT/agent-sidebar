@@ -986,6 +986,18 @@ tmux kill-window -t "$window"
 SCRIPT
 }
 
+# runs the window program in mode $2, `describe` or `close`, on pane $1 of this host
+window_program() { # $1 pane, $2 mode
+  env -u TMUX -u TMUX_PANE sh -c "pane='$1' mode=$2; $(close_entry_script)"
+}
+
+# stops background session $1 of this host, as `claude stop` does
+stop_background() { # $1 session id
+  local job
+  job=$(job_of "$1")
+  [[ -n $job ]] && claude stop "$job"
+}
+
 # `close-entry`: see its --help. A mode, `--describe` or `--yes`, comes first
 # and runs on the entry's host through that host's own `claude-sidebar
 # close-entry`, with no host; no mode asks in the frame, and with no
@@ -997,7 +1009,7 @@ close_entry() { # [--describe|--yes] $1 ssh host, $2 pane, $3 relay session, $4 
     tell_loop close
     return 0
   fi
-  local host=$1 pane=$2 id=$4 out job
+  local host=$1 pane=$2 id=$4 out
   [[ -n $pane || -n $id ]] || return 0 # a header, or a hotkey's slot with no session
   if [[ $mode != ask && -n $host ]]; then
     host_ssh "$host" claude-sidebar close-entry "--$mode" "''" "$(printf %q "$pane")" "''" "$(printf %q "$id")" </dev/null
@@ -1005,18 +1017,10 @@ close_entry() { # [--describe|--yes] $1 ssh host, $2 pane, $3 relay session, $4 
   fi
   case $mode in
     describe)
-      if [[ -n $pane ]]; then
-        env -u TMUX -u TMUX_PANE sh -c "pane='$pane' mode=describe; $(close_entry_script)"
-      else
-        echo "Stop background session $id"
-      fi
+      if [[ -n $pane ]]; then window_program "$pane" describe; else echo "Stop background session $id"; fi
       ;;
     yes)
-      if [[ -n $pane ]]; then
-        env -u TMUX -u TMUX_PANE sh -c "pane='$pane' mode=close; $(close_entry_script)"
-      else
-        job=$(job_of "$id") && [[ -n $job ]] && claude stop "$job"
-      fi
+      if [[ -n $pane ]]; then window_program "$pane" close; else stop_background "$id"; fi
       kick
       ;;
     ask)

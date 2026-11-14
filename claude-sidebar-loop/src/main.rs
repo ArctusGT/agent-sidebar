@@ -416,21 +416,23 @@ impl Pane {
 
     /// has `claude-sidebar jump` show the entry under the cursor
     fn jump(&self) {
-        let Some(target) = self.screen.selected() else {
-            return;
-        };
-        let script = std::env::var("CLAUDE_SIDEBAR_SELF").unwrap_or_else(|_| "claude-sidebar".into());
-        run_detached(Command::new(script).arg("jump").args(target));
+        self.run_on_selected("jump");
     }
 
     /// has `claude-sidebar close-entry` offer to close the entry under the
-    /// cursor, as `jump` is given it
+    /// cursor
     fn close_entry(&self) {
+        self.run_on_selected("close-entry");
+    }
+
+    /// runs `claude-sidebar SUBCOMMAND` with the fields of the entry under
+    /// the cursor, if there is one
+    fn run_on_selected(&self, subcommand: &str) {
         let Some(target) = self.screen.selected() else {
             return;
         };
         let script = std::env::var("CLAUDE_SIDEBAR_SELF").unwrap_or_else(|_| "claude-sidebar".into());
-        run_detached(Command::new(script).arg("close-entry").args(target));
+        run_detached(Command::new(script).arg(subcommand).args(target));
     }
 }
 
