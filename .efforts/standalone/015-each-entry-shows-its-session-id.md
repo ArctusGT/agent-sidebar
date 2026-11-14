@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** Every session entry in the sidebar shows the first six characters of its Claude session id, so the Maintainer and the Agent can name one entry unambiguously, apart from its hotkey or position
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 **Current behavior:**
 An entry is named by its repo, its session name and its hotkey number, if

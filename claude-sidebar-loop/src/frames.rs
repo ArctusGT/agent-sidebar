@@ -97,6 +97,7 @@ const NAME_ID_LEN: usize = 8;
 /// characters of a session id on an entry's status line, enough to name the
 /// session in `claude-sessions`' output
 const STATUS_ID_LEN: usize = 6;
+
 const DIM: &str = "\x1b[2m";
 const RESET: &str = "\x1b[0m";
 
@@ -329,8 +330,9 @@ impl Entry {
         } else {
             String::new()
         };
-        // the id's first `STATUS_ID_LEN` characters, dimmed, then back to the entry's own
-        // brightness (22 clears dim, which a background entry then resumes)
+        // the id's first `STATUS_ID_LEN` characters, dimmed, then back to the
+        // entry's own brightness (22 clears dim, which a background entry
+        // then resumes)
         let id_label = format!(" {DIM}{}\x1b[22m{dim}", short_id(&session.id, STATUS_ID_LEN));
         let state = session.state.word();
         let age = ago(view.now as f64 - session.since);
