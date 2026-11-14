@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** M-w with the sidebar focused closes the window of the entry under its cursor, after a prompt to confirm, ending the Claude sessions in it and keeping their conversations
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 **Current behavior:**
 The frame's M-w acts only from the right pane: it closes the active pane
