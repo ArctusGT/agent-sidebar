@@ -4,14 +4,15 @@
 # `y` answers, the whole window of an entry with a pane goes, on this host and
 # on a host through a stub ssh, and nothing else; a window that is its tmux
 # session's last goes too, and the client in the frame's right pane moves to
-# another session; a background entry is stopped with `claude stop` on its job
+# another session, or, where there is no other session, is refused with a message
+# before any prompt; a background entry is stopped with `claude stop` on its job
 # id; a heading does nothing; from the right pane M-w closes a pane as before.
 #   close-entry.sh (SIDEBAR and BINARY choose what runs, as in lib.sh)
-# Four throwaway tmux servers: -L chkcef is the frame, loading the repo's
+# Five throwaway tmux servers: -L chkcef is the frame, loading the repo's
 # tmux/tmux-frame.conf under a HOME of its own, with the real sidebar in its
 # left pane; -L chkcew the usual tmux its right pane attaches to; -L chkceh a
 # host's, which the stub ssh reaches; -L chkceo the terminal the frame's
-# client runs in. M-w and the answer are typed with `send-keys -K` on that
+# client runs in, and -L chkcex a host of one session only. M-w and the answer are typed with `send-keys -K` on that
 # client, so the frame's own keys take them. A stub `claude` answers `agents
 # --json` and records `stop`. Takes about a minute. Changes nothing outside its
 # temporary directory; kills only its own servers and its own sleep.
@@ -19,12 +20,13 @@ usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
 (( $# == 0 )) || { usage >&2; exit 2; }
 source "$(dirname "$0")/lib.sh"
-for s in f w h o; do claim_server chkce$s; done
+for s in f w h o x; do claim_server chkce$s; done
 scratch chkcew
 cat >"$run/bin/tmux" <<STUB
 #!/bin/sh
 if [ -n "\$TMUX" ]; then exec "$real_tmux" "\$@"; fi
 if [ -n "\$CE_HOST" ]; then exec "$real_tmux" -L chkceh "\$@"; fi
+if [ -n "\$CE_ONLY" ]; then exec "$real_tmux" -L chkcex "\$@"; fi
 exec "$real_tmux" -L chkcew "\$@"
 STUB
 cat >"$run/bin/claude" <<STUB
@@ -38,7 +40,7 @@ STUB
 ln -s "$repo/bin/claude-sessions" "$run/bin/claude-sessions"
 chmod +x "$run/bin/tmux" "$run/bin/claude"
 cleanup() {
-  for s in f w h o; do tmux_on chkce$s kill-server 2>/dev/null; done
+  for s in f w h o x; do tmux_on chkce$s kill-server 2>/dev/null; done
   kill $live 2>/dev/null
   rm -rf "$run"
 }
@@ -58,6 +60,7 @@ f() { tmux_on chkcef "$@"; }
 w() { tmux_on chkcew "$@"; }
 h() { tmux_on chkceh "$@"; }
 o() { tmux_on chkceo "$@"; }
+x() { tmux_on chkcex "$@"; }
 is() { [[ $1 == "$2" ]]; }
 wait_for() { # $1 what, then a command
   local what=$1
@@ -215,6 +218,19 @@ check "empty slot: the slot is listed" test -n "$(numbered_item 1)"
 cursor_on "$(numbered_item 1)"
 press_nothing M-w
 check "empty slot: nothing is asked" no_prompt
+
+# an only session: refused before any prompt, saying so, and nothing closes
+tmux_on chkcex new-session -d -s only -n only -x 120 -y 40 'sleep 3600'
+only=$(tmux_on chkcex display -p -t only: '#{pane_id}')
+only_describe() { in_scratch env CE_ONLY=1 "$SIDEBAR" close-entry --describe "" "$only" "" id; }
+only_describe >/dev/null
+check "only session: describe refuses with status 3" is $? 3
+in_scratch env CE_ONLY=1 TMUX="$(f display -p '#{socket_path}'),0,0" "$SIDEBAR" close-entry "" "$only" "" id
+said() { o capture-pane -p -t o: | grep -qF "only session on this host: not closed"; }
+wait_for "the frame's message" said
+check "only session: the frame says so" said
+check "only session: no prompt" no_prompt
+check "only session: nothing closes" is "$(windows_of x)" "only:only "
 
 # from the right pane M-w closes a pane as before: main's window of the
 # remaining panes, a shell
