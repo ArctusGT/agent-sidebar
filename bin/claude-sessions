@@ -81,10 +81,10 @@ shell_parent_pids=$(ps -A -o ppid= -o args= 2>/dev/null |
 
 # each session's id, pid, repo directory and whether its turn is open, a line
 # apiece separated by \x1f, which unlike a tab does not run together around an
-# empty field; the pid empty for none: the record's where there are records, since a
-# background job's hooks run under the `claude daemon`, so its state file can
-# hold the daemon's pid, which outlives the job. A session missing from the
-# records has ended. The directory is the record's cwd, where the session
+# empty field; the pid empty for none: the record's where there are records,
+# since a background job's hooks run under the `claude daemon`, so its state
+# file can hold the daemon's pid, which outlives the job. A session missing
+# from the records has ended. The directory is the record's cwd, where the session
 # started, else the state file's, where it is now
 session_pids() {
   jq -r --argjson records "$records" '(input_filename | sub(".*/"; "") | rtrimstr(".json")) as $sid
@@ -212,7 +212,8 @@ jq -nc --argjson panes "$panes" --argjson records "$records" --argjson repos "$r
   --argjson shells "$shell_counts" --argjson interrupted "$interrupted" "${subagent_counts[@]}" '
   # the state files in order, each with its session id from its name, and
   # {session id: context} from the context files among them. The counts are
-  # read from $ARGS.named, which holds panes, records, repos, shells and interrupted too:
+  # read from $ARGS.named, which holds panes, records, repos, shells and
+  # interrupted too:
   # session ids are UUIDs, so never one of those names
   (reduce inputs as $doc ({states: [], contexts: {}};
      (input_filename | sub(".*/"; "")) as $file
