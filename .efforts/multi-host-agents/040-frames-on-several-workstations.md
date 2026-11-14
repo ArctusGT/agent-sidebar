@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** Frames run on more than one workstation at once, each listing the same hosts' sessions and each moving only its own clients, so work goes on from either machine, or both, without one disturbing the other
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** [multi-host-agents/041-waits-show-in-the-sidebar-only]
 
 **Current behavior:**
@@ -57,7 +57,7 @@ The relay and the jumps assume one workstation per remote host:
       cursor on linux-ws's entries
 - [x] **Maintainer:** Closing the Mac's frame or sleeping the Mac leaves linux-ws's frame
       and its relays working
-- [ ] **Maintainer:** A linux-ws Claude's turn ending marks its entry in both
+- [x] **Maintainer:** A linux-ws Claude's turn ending marks its entry in both
       frames' sidebars
 
 **Out of scope:**
