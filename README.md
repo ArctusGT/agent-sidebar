@@ -20,7 +20,7 @@ sequence's state words and exits 0 with no `FAIL`, `compare-sessions.sh` prints
 
 `claude-sidebar-loop/checks/` holds the scripts that check the sidebar and the
 binary (`--help` says what each does): `attach.sh` drives `attach`, `push.sh` drives `push` to stub hosts,
-`respawn.sh`, `keys.sh`, `close-pane.sh` and `e2e.sh` drive a sidebar or its
+`respawn.sh`, `keys.sh`, `close-pane.sh`, `close-entry.sh` and `e2e.sh` drive a sidebar or its
 keys, `picker.sh` drives the frame's `M-Space` picker against stub hosts,
 `wait-daemon.sh` drives the `claude-tmux-status` hook for a daemon job,
 `workstations.sh` drives jumps and a gather from two workstations against one host,
@@ -212,7 +212,7 @@ These are the default keys, and the file below rebinds the ones it names.
 | `M-1` … `M-9`, `M-0` | the same for the entry numbered 1 to 9, and 0, the tenth; for a number held by a repo with no session, start one there, unless its host is no longer listed (see below) |
 | `M-Shift-1` … `M-Shift-9`, `M-Shift-0` | give that number to the repo of the session on show, so `M-N` comes back to it, taking it from any repo that held it; for the number that repo holds already, take it away |
 | `M-s` | move into the sidebar, and back out |
-| `M-w` | close the pane with focus: a float of the frame, or in the right pane the usual tmux's active pane, on its host where the window is an `ssh-tmux` relay (nothing, where the host has no relay client recorded for this workstation); in the sidebar nothing |
+| `M-w` | close the pane with focus: a float of the frame, or in the right pane the usual tmux's active pane, on its host where the window is an `ssh-tmux` relay (nothing, where the host has no relay client recorded for this workstation); in the sidebar, the entry under the cursor: asks to confirm, then closes its window, or stops a background session |
 | `Cmd+Left` in a window's leftmost pane | move into the sidebar |
 | `Cmd+Up`, `Cmd+Down` in the sidebar | move its cursor |
 | `Cmd+Right` in the sidebar | as `Enter` |
@@ -248,7 +248,7 @@ them.
 | action | default | does |
 |---|---|---|
 | `sidebar-toggle` | `M-s` | frame: move into the sidebar, and back out |
-| `close-pane` | `M-w` | frame: close the pane with focus without asking. A float closes and whatever it mirrors carries on. From the right pane the usual tmux's active pane closes, as `kill-pane` there would, on its host through an `ssh-tmux` relay. In the sidebar nothing closes, and a pane running Claude is left with a message, as is the last pane of a session's only window, as closing it would end the usual tmux's client and the frame with it |
+| `close-pane` | `M-w` | frame: close the pane with focus; from a float or the right pane without asking. A float closes and whatever it mirrors carries on. From the right pane the usual tmux's active pane closes, as `kill-pane` there would, on its host through an `ssh-tmux` relay. In the sidebar it offers to close the entry under the cursor: it asks, naming the host, the tmux session and window and the Claude sessions in it, and on `y` closes the whole window (ending those sessions, whose conversations `claude --resume` keeps), or stops a background session with `claude stop`; a window that is its session's last is closed too, the frame's right pane moving to another session, and where there is none nothing is asked and the frame says "only session on HOST: not closed". A pane running Claude is left with a message from the right pane, as is the last pane of a session's only window, as closing it would end the usual tmux's client and the frame with it |
 | `jump-1` … `jump-9`, `jump-0` | `M-1` … `M-9`, `M-0` | frame: show the entry numbered 1 to 9, or 0; start a session in a number's repo where it has none |
 | `pin-1` … `pin-9`, `pin-0` | `M-!`, `M-S-1`, `M-S-!` … `M-(`, `M-S-9`, `M-S-(`, `M-)`, `M-S-0`, `M-S-)` | frame: give that number to the repo of the session on show, or take it away where it holds it, as `claude-sidebar pin-shown N` |
 | `cursor-up` | `C-M-Up` | frame: in the sidebar, move its cursor up; elsewhere the key passes on |
