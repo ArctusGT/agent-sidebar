@@ -4,6 +4,7 @@
 # the workstation whose `ssh-tmux` relay this host is reached through:
 #   xclip -selection clipboard -t TARGETS -o     prints image/png when it holds one
 #   xclip -selection clipboard -t image/png -o   writes its PNG bytes
+# each also with `-o` ahead of `-t`, the order Claude Code 2.1.328 took up.
 # Any other call, no relay, or no image: exits 1 with no output, as a host
 # without xclip does. Reads ~/.cache/ssh-tmux/clipboard.sock, the socket
 # `ssh-tmux` forwards back to the workstation; needs curl. Changes nothing.
@@ -12,10 +13,10 @@ sock=$HOME/.cache/ssh-tmux/clipboard.sock
 # -f turns the listener's 404, no image on the clipboard, into a failure
 fetch() { curl -sf --max-time 5 --unix-socket "$sock" http://clipboard/ 2>/dev/null; }
 case $* in
-  "-selection clipboard -t TARGETS -o")
+  "-selection clipboard -t TARGETS -o" | "-selection clipboard -o -t TARGETS")
     # bytes 2 to 4 of the PNG signature spell PNG; byte 1 is 0x89, not text,
     # so the check skips it
     if [[ $(fetch | head -c 4 | tail -c 3) == PNG ]]; then echo image/png; else exit 1; fi ;;
-  "-selection clipboard -t image/png -o") fetch || exit 1 ;;
+  "-selection clipboard -t image/png -o" | "-selection clipboard -o -t image/png") fetch || exit 1 ;;
   *) exit 1 ;;
 esac
