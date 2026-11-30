@@ -12,7 +12,7 @@ mod sessions;
 mod term;
 
 use frames::{FRAME_COUNT, View};
-use gather::Host;
+use gather::{Host, Polls, Wake};
 use item::{Frame, Item};
 use screen::{GUTTER, Screen};
 use serve::{Gather, Serve, Sidebar};
@@ -44,19 +44,21 @@ does.
 A gather reads this host's sessions from the state files in
 ${XDG_STATE_HOME:-~/.local/state}/claude-sessions, Claude Code's records in
 ~/.claude/sessions and the default tmux server's panes, removing a dead
-session's files, as claude-sessions does, and runs claude-sessions over ssh
-on each host the hosts file lists: CLAUDE_SIDEBAR_HOSTS, or
-claude-sidebar/hosts.toml in ${XDG_CONFIG_HOME:-~/.config}. The list is
-drawn the width of the terminal, a context line red at CLAUDE_CTX_WARN
-percent (default 50), the repos holding a hotkey listed first and numbered
-by it, from ${XDG_STATE_HOME:-~/.local/state}/claude-sidebar/pins, which
+session's files, as claude-sessions does. Each host the hosts file lists,
+CLAUDE_SIDEBAR_HOSTS or claude-sidebar/hosts.toml in
+${XDG_CONFIG_HOME:-~/.config}, is polled on its own with claude-sessions over
+ssh, and a gather reads its latest answer and never waits on ssh; `rows`
+polls each once and waits for all. The list is drawn the width of the
+terminal, a context line red at CLAUDE_CTX_WARN percent (default 50), the
+repos holding a hotkey listed first and numbered by it, from ${XDG_STATE_HOME:-~/.local/state}/claude-sidebar/pins, which
 `claude-sidebar pin-shown` writes.";
 
 /// 8 frames a second; with only sleepers moving, a tick steps `POSE_FRAMES`
 /// frames and comes that many frame times apart, 2 a second
 const TICK: Duration = Duration::from_millis(125);
 
-/// how long `gathering` waits for a kick after a gather before the next
+/// how long `gathering` waits for a kick or an answer after a gather before
+/// the next, and how long a remote's poll waits for a kick after it ended
 const GATHER_EVERY: Duration = Duration::from_secs(1);
 
 /// the rows and columns taken for a terminal that cannot be sized
@@ -95,13 +97,11 @@ fn main() {
 /// gathering, input and the pane
 fn run(cache: Cache, warn: f64) {
     let (send, events) = mpsc::channel();
-    let kicks = match kicks(&cache.dir, send.clone()) {
-        Ok(kicks) => kicks,
-        Err(err) => {
-            eprintln!("claude-sidebar-loop: {}/kick: {err}", cache.dir.display());
-            std::process::exit(1);
-        }
-    };
+    let (wake, wakes) = mpsc::channel();
+    if let Err(err) = kicks(&cache.dir, send.clone(), wake.clone()) {
+        eprintln!("claude-sidebar-loop: {}/kick: {err}", cache.dir.display());
+        std::process::exit(1);
+    }
     let terminal = match Terminal::take() {
         Ok(terminal) => terminal,
         Err(err) => {
@@ -109,9 +109,12 @@ fn run(cache: Cache, warn: f64) {
             std::process::exit(1);
         }
     };
-    let gathering_cache = cache.clone();
     let gathering_send = send.clone();
-    thread::spawn(move || gathering(&gathering_cache, warn, &kicks, &gathering_send));
+    let polls = Polls::new(GATHER_EVERY, wake, {
+        let cache = cache.clone();
+        move || cache.jumped()
+    });
+    thread::spawn(move || gathering(&polls, warn, &wakes, &gathering_send));
     thread::spawn(move || {
         term::read_inputs(|input| {
             let _ = send.send(Event::Input(input));
@@ -246,14 +249,14 @@ fn next_event(
 /// the lines `claude-sidebar` sends through the fifo `kick` in the cache
 /// `dir`, as they come: a line `pos N` is sent on `events` as the cursor's
 /// move to item N, a line `close` as `Event::Close`, and any other line is a
-/// kick, which the receiver returned has. Opened read and write, so the fifo always has a writer and a read
-/// waits for a line rather than seeing end of file
-fn kicks(dir: &Path, events: Sender<Event>) -> io::Result<Receiver<()>> {
+/// kick, which is a `Wake::Kick` sent on `wake`. Opened read and write, so
+/// the fifo always has a writer and a read waits for a line rather than
+/// seeing end of file
+fn kicks(dir: &Path, events: Sender<Event>, wake: Sender<Wake>) -> io::Result<()> {
     let file = OpenOptions::new()
         .read(true)
         .write(true)
         .open(dir.join("kick"))?;
-    let (send, receive) = mpsc::channel();
     thread::spawn(move || {
         for line in BufReader::new(file).lines() {
             let Ok(line) = line else {
@@ -263,47 +266,65 @@ fn kicks(dir: &Path, events: Sender<Event>) -> io::Result<Receiver<()>> {
             let sent = match position {
                 Some(position) => events.send(Event::Cursor(position)).is_ok(),
                 None if line == "close" => events.send(Event::Close).is_ok(),
-                None => send.send(()).is_ok(),
+                None => wake.send(Wake::Kick).is_ok(),
             };
             if !sent {
                 return;
             }
         }
     });
-    Ok(receive)
+    Ok(())
 }
 
-/// gathers every second, or as soon as a kick comes, and hands each gather
-/// to `send`, rendered, with the value `jumped` had when it began, and
-/// whether a kick came during it, so what it saw on show in the frame may
-/// already be gone. A kick during a gather gathers again at once; otherwise
-/// the next gather waits for a kick or for `GATHER_EVERY`. Returns once
-/// `send`'s receiver is gone or the kicks stop
-fn gathering(cache: &Cache, warn: f64, kicks: &Receiver<()>, send: &Sender<Event>) {
+/// gathers every second, or as soon as a kick comes or a remote's poll
+/// ends, and hands each gather to `send`, rendered, with the value `jumped`
+/// had before the oldest part of what it shows began, and whether a kick
+/// came during it, so what it saw on show may already be gone. A kick has
+/// every remote poll again at once. A wake during a gather, a kick or an
+/// answer, gathers again at once; otherwise the next gather waits for a wake
+/// or for `GATHER_EVERY`. Returns once `send`'s receiver is gone
+fn gathering(polls: &Polls, warn: f64, wakes: &Receiver<Wake>, send: &Sender<Event>) {
     loop {
-        drained(kicks); // the kicks this gather answers
-        let since = cache.jumped();
-        let frames = render(&gather::gather(), FRAME_COUNT, warn);
-        let moved = drained(kicks);
+        drained(wakes, polls); // the wakes this gather answers
+        let gathered = polls.gather();
+        let frames = render(&gathered.hosts, FRAME_COUNT, warn);
+        let woken = drained(wakes, polls);
         if send
             .send(Event::Gather(Gather {
-                since,
-                moved,
+                since: gathered.since,
+                moved: woken.kicked,
                 frames,
             }))
             .is_err()
         {
             return;
         }
-        if !moved && kicks.recv_timeout(GATHER_EVERY) == Err(RecvTimeoutError::Disconnected) {
-            return;
+        if !woken.any {
+            // `polls` holds a sender of `wakes`, so it cannot disconnect
+            if let Ok(wake) = wakes.recv_timeout(GATHER_EVERY) {
+                polls.hear(wake);
+            }
         }
     }
 }
 
-/// empties `kicks` of the kicks waiting; true if there were any
-fn drained(kicks: &Receiver<()>) -> bool {
-    kicks.try_iter().count() > 0
+/// what `drained` found waiting
+struct Woken {
+    /// a wake of either kind
+    any: bool,
+    /// one of the wakes is a kick
+    kicked: bool,
+}
+
+/// empties `wakes` of the wakes waiting, each heard by `polls`
+fn drained(wakes: &Receiver<Wake>, polls: &Polls) -> Woken {
+    let mut woken = Woken { any: false, kicked: false };
+    for wake in wakes.try_iter() {
+        woken.any = true;
+        woken.kicked |= matches!(wake, Wake::Kick);
+        polls.hear(wake);
+    }
+    woken
 }
 
 /// each of `frames` to its `rows.N` in `dir`, replaced whole, as
@@ -546,12 +567,13 @@ mod tests {
         let status = Command::new("mkfifo").arg(&fifo).status().unwrap();
         assert!(status.success());
         let (send, events) = mpsc::channel();
-        let kicks = kicks(dir.path(), send).unwrap();
+        let (wake, wakes) = mpsc::channel();
+        kicks(dir.path(), send, wake).unwrap();
         fs::write(&fifo, "\npos 3\npos x\n").unwrap();
         assert!(matches!(events.recv().unwrap(), Event::Cursor(3)));
-        assert!(kicks.recv().is_ok());
-        assert!(kicks.recv().is_ok());
-        assert!(kicks.try_recv().is_err());
+        assert!(matches!(wakes.recv().unwrap(), Wake::Kick));
+        assert!(matches!(wakes.recv().unwrap(), Wake::Kick));
+        assert!(wakes.try_recv().is_err());
     }
 
     #[test]
@@ -561,10 +583,11 @@ mod tests {
         let status = Command::new("mkfifo").arg(&fifo).status().unwrap();
         assert!(status.success());
         let (send, events) = mpsc::channel();
-        let kicks = kicks(dir.path(), send).unwrap();
+        let (wake, wakes) = mpsc::channel();
+        kicks(dir.path(), send, wake).unwrap();
         fs::write(&fifo, "close\n").unwrap();
         assert!(matches!(events.recv().unwrap(), Event::Close));
-        assert!(kicks.try_recv().is_err());
+        assert!(wakes.try_recv().is_err());
     }
 
     #[test]
@@ -584,12 +607,18 @@ mod tests {
     }
 
     #[test]
-    fn a_kick_during_a_gather_is_drained_and_reported() {
-        let (send, kicks) = mpsc::channel();
-        assert!(!drained(&kicks));
-        send.send(()).unwrap();
-        send.send(()).unwrap();
-        assert!(drained(&kicks));
-        assert!(!drained(&kicks));
+    fn wakes_during_a_gather_are_drained_and_only_a_kick_is_reported_as_one() {
+        let (wake, wakes) = mpsc::channel();
+        let polls = Polls::new(GATHER_EVERY, wake.clone(), String::new);
+        let woken = drained(&wakes, &polls);
+        assert!(!woken.any && !woken.kicked);
+        wake.send(Wake::Answer).unwrap();
+        let woken = drained(&wakes, &polls);
+        assert!(woken.any && !woken.kicked);
+        wake.send(Wake::Answer).unwrap();
+        wake.send(Wake::Kick).unwrap();
+        let woken = drained(&wakes, &polls);
+        assert!(woken.any && woken.kicked);
+        assert!(!drained(&wakes, &polls).any);
     }
 }

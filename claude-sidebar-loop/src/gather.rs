@@ -1,14 +1,19 @@
 //! One gather: every host's sessions, this host's read in-process
-//! (`sessions`), each remote host's from its own `claude-sessions` over ssh,
-//! all hosts at once, so an unreachable one costs one ssh ConnectTimeout,
-//! not more.
+//! (`sessions`), each remote host's from its own `claude-sessions` over ssh.
+//! `gather` asks every remote at once and waits, so an unreachable one costs
+//! one ssh ConnectTimeout, not more. `Polls` asks each remote on its own and
+//! keeps its latest answer, so its `gather` never waits on ssh.
 
 use crate::json::{self, Value};
 use crate::session::Session;
 use crate::sessions::{self, Sources};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
+use std::time::{Duration, Instant};
 
 /// ServerAlive drops a master connection to a host gone quiet within 4s,
 /// where ConnectTimeout does not reach a call made over an existing master;
@@ -107,7 +112,7 @@ impl Host {
 }
 
 /// A host the hosts file lists.
-#[derive(Default)]
+#[derive(Clone, Default, PartialEq)]
 struct Remote {
     /// the host's heading and the name of its relay session
     name: String,
@@ -127,7 +132,14 @@ enum OnShow {
     Relay(String),
 }
 
-/// every host, this one first
+impl OnShow {
+    /// whether the frame's right pane shows the relay window of ssh host `ssh_host`
+    fn relays(&self, ssh_host: &str) -> bool {
+        matches!(self, OnShow::Relay(h) if h == ssh_host)
+    }
+}
+
+/// every host, this one first, once every remote has answered or failed to
 pub fn gather() -> Vec<Host> {
     let on_show = on_show();
     let remotes = remotes();
@@ -135,17 +147,227 @@ pub fn gather() -> Vec<Host> {
     thread::scope(|scope| {
         let polls: Vec<_> = remotes
             .iter()
-            .map(|remote| (remote, scope.spawn(|| poll(remote, &on_show, &command))))
+            .map(|remote| (remote, scope.spawn(|| remote.poll(&command))))
             .collect();
         let mut hosts = vec![Host::local(
             &on_show,
             sessions::read(&Sources::from_env()),
         )];
         for (remote, poll) in polls {
-            hosts.push(poll.join().unwrap_or_else(|_| remote.host(true)));
+            let answer = poll.join().unwrap_or(Answer::Down);
+            hosts.push(remote.host(&answer, &on_show));
         }
         hosts
     })
+}
+
+/// What stirs the loop that gathers.
+pub enum Wake {
+    /// a line through the kick fifo that asks for a gather
+    Kick,
+    /// a remote's poll ended
+    Answer,
+}
+
+/// The remote hosts' polls, each running on its own for as long as the hosts
+/// file lists its host, and the latest answer of each.
+pub struct Polls {
+    /// started polls, in the hosts file's order
+    polled: Mutex<Vec<Polled>>,
+    command: Arc<String>,
+    every: Duration,
+    /// rung by a kick; each poll waits on it between polls
+    kicks: Arc<Kicks>,
+    /// where each poll's end is reported to the loop
+    wake: Sender<Wake>,
+    /// the value of the cache's `jumped`, read as `claude-sidebar-loop` reads it
+    jumped: Arc<dyn Fn() -> String + Send + Sync>,
+}
+
+/// A remote's poll, running.
+struct Polled {
+    remote: Remote,
+    kept: Arc<Mutex<Kept>>,
+    /// set once the hosts file stops listing the remote
+    stopped: Arc<AtomicBool>,
+}
+
+/// The latest answer of a remote's poll, and when its poll began.
+struct Kept {
+    answer: Answer,
+    since: Since,
+}
+
+/// What one poll of a remote found.
+#[derive(Clone)]
+enum Answer {
+    /// no poll has ended yet
+    Unanswered,
+    /// ssh failed
+    Down,
+    /// the sessions it printed, and the pane of the client this workstation's
+    /// relay holds there, if any
+    Up {
+        sessions: Vec<Value>,
+        client_pane: Option<String>,
+    },
+}
+
+/// When a part of a gather began, and the value `jumped` held then.
+#[derive(Clone)]
+struct Since {
+    began: Instant,
+    jumped: String,
+}
+
+impl Since {
+    /// whichever began first, this or a part that began at `began`
+    fn older(self, other: &Since) -> Since {
+        if other.began < self.began { other.clone() } else { self }
+    }
+}
+
+/// A gather by `Polls`.
+pub struct Gathered {
+    pub hosts: Vec<Host>,
+    /// the value `jumped` held before the oldest part of what the frame's
+    /// right pane shows began: the gather's own start, or the answer of the
+    /// host whose relay it shows, if that began before
+    pub since: String,
+}
+
+/// A count of kicks the polls wait on.
+#[derive(Default)]
+struct Kicks {
+    count: Mutex<u64>,
+    rung: Condvar,
+}
+
+impl Kicks {
+    fn count(&self) -> u64 {
+        *lock(&self.count)
+    }
+
+    fn ring(&self) {
+        *lock(&self.count) += 1;
+        self.rung.notify_all();
+    }
+
+    /// returns once the count is past `seen`, or `timeout` has passed
+    fn wait_past(&self, seen: u64, timeout: Duration) {
+        let count = lock(&self.count);
+        let _ = self
+            .rung
+            .wait_timeout_while(count, timeout, |count| *count <= seen);
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Polls {
+    /// polls of the hosts file's hosts, each again `every` after it ended;
+    /// each answer that arrives sends `wake` a `Wake::Answer`. `jumped` reads
+    /// the cache's `jumped`
+    pub fn new(
+        every: Duration,
+        wake: Sender<Wake>,
+        jumped: impl Fn() -> String + Send + Sync + 'static,
+    ) -> Polls {
+        Polls {
+            polled: Mutex::new(Vec::new()),
+            command: Arc::new(remote_command(&workstation())),
+            every,
+            kicks: Arc::default(),
+            wake,
+            jumped: Arc::new(jumped),
+        }
+    }
+
+    /// takes in a wake the loop heard: a kick has each poll start again as
+    /// soon as its current one ends, without waiting out its interval
+    pub fn hear(&self, wake: Wake) {
+        if matches!(wake, Wake::Kick) {
+            self.kicks.ring();
+        }
+    }
+
+    /// every host, this one first, from this host's sessions now and each
+    /// remote's latest answer; a remote that has not answered yet has none
+    /// of its sessions and is not down. The hosts file is read again, so a
+    /// host added or removed there starts or ends its poll
+    pub fn gather(&self) -> Gathered {
+        let began = Instant::now();
+        let mut since = Since { began, jumped: (self.jumped)() };
+        let on_show = on_show();
+        let mut hosts = vec![Host::local(
+            &on_show,
+            sessions::read(&Sources::from_env()),
+        )];
+        let mut started = lock(&self.polled);
+        self.sync(&mut started);
+        for polled in started.iter() {
+            let kept = lock(&polled.kept);
+            let shows_this = on_show.relays(&polled.remote.ssh_host);
+            if shows_this && !matches!(kept.answer, Answer::Unanswered) {
+                since = since.older(&kept.since);
+            }
+            hosts.push(polled.remote.host(&kept.answer, &on_show));
+        }
+        Gathered { hosts, since: since.jumped }
+    }
+
+    /// makes `polled` match the hosts file: starts a poll for each newly
+    /// listed host, and tells the poll of each unlisted host to stop
+    fn sync(&self, polled: &mut Vec<Polled>) {
+        let listed = remotes();
+        for p in polled.iter().filter(|p| !listed.contains(&p.remote)) {
+            p.stopped.store(true, Ordering::Relaxed);
+        }
+        polled.retain(|p| listed.contains(&p.remote));
+        // the file's order, each host keeping the poll it has
+        let mut ordered = Vec::new();
+        for remote in listed {
+            match polled.iter().position(|p| p.remote == remote) {
+                Some(at) => ordered.push(polled.remove(at)),
+                None => ordered.push(self.start(remote)),
+            }
+        }
+        *polled = ordered;
+    }
+
+    /// `remote`'s poll, running: after each poll ends it waits `every` before
+    /// the next, or less if a kick comes, and sends `Wake::Answer` each time.
+    /// Ends once the host is no longer listed, or the loop has gone
+    fn start(&self, remote: Remote) -> Polled {
+        let polled = Polled {
+            remote: remote.clone(),
+            kept: Arc::new(Mutex::new(Kept {
+                answer: Answer::Unanswered,
+                since: Since { began: Instant::now(), jumped: String::new() },
+            })),
+            stopped: Arc::default(),
+        };
+        let kept = polled.kept.clone();
+        let stopped = polled.stopped.clone();
+        let (command, every) = (self.command.clone(), self.every);
+        let (kicks, wake, jumped) = (self.kicks.clone(), self.wake.clone(), self.jumped.clone());
+        thread::spawn(move || {
+            while !stopped.load(Ordering::Relaxed) {
+                // a kick during a poll is one the answer may not have seen
+                let seen = kicks.count();
+                let (began, jumped) = (Instant::now(), jumped());
+                let answer = remote.poll(&command);
+                *lock(&kept) = Kept { answer, since: Since { began, jumped } };
+                if wake.send(Wake::Answer).is_err() {
+                    return;
+                }
+                kicks.wait_past(seen, every);
+            }
+        });
+        polled
+    }
 }
 
 /// what the frame's right pane shows, from its pane on the usual tmux and
@@ -276,46 +498,66 @@ fn assignment<'a>(line: &'a str, key: &str) -> Option<&'a str> {
 }
 
 impl Remote {
-    /// the host, with no sessions
-    fn host(&self, down: bool) -> Host {
-        Host {
+    /// the host as `answer` has it: down if ssh failed, with its sessions if
+    /// it answered, and neither if it has not. Its pane on show is set only
+    /// where the frame's right pane shows its relay window
+    fn host(&self, answer: &Answer, on_show: &OnShow) -> Host {
+        let mut host = Host {
             label: self.name.clone(),
             ssh_host: self.ssh_host.clone(),
             relay: self.name.clone(),
-            down,
+            down: matches!(answer, Answer::Down),
             on_show: None,
             sessions: Vec::new(),
+        };
+        if let Answer::Up { sessions, client_pane } = answer {
+            if on_show.relays(&self.ssh_host) {
+                host.on_show = client_pane.clone();
+            }
+            host.sessions = listed(sessions.clone(), host.on_show.as_deref());
         }
+        host
+    }
+
+    /// what the host answers: its sessions, and the pane of its client held
+    /// by this workstation's relay; down if ssh failed. One master
+    /// connection per host, so a poll is not a login
+    fn poll(&self, command: &str) -> Answer {
+        match self.ssh_stdout(command) {
+            Some(out) => Answer::from_output(&out),
+            None => Answer::Down,
+        }
+    }
+
+    /// what `command` prints on the host, if ssh succeeded
+    fn ssh_stdout(&self, command: &str) -> Option<String> {
+        let output = Command::new("ssh")
+            .args(SSH_OPTS)
+            .args(["-o", "ControlMaster=auto", "-o", "ControlPersist=60"])
+            .args([&self.ssh_host, command])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .ok()?;
+        output
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
     }
 }
 
-/// `remote` as it answers: its sessions, and its pane on show where the
-/// frame's right pane shows its relay window; down if ssh failed. One master
-/// connection per host, so a poll is not a login
-fn poll(remote: &Remote, on_show: &OnShow, command: &str) -> Host {
-    let answer = Command::new("ssh")
-        .args(SSH_OPTS)
-        .args(["-o", "ControlMaster=auto", "-o", "ControlPersist=60"])
-        .args([&remote.ssh_host, command])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output();
-    let out = match answer {
-        Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout).into_owned(),
-        _ => return remote.host(true),
-    };
-    // with no \036, both halves are the whole answer, as bash's
-    // ${out%%$'\036'*} and ${out#*$'\036'} take it
-    let (sessions, client_pane) = out.split_once('\u{1e}').unwrap_or((&out, &out));
-    let mut host = remote.host(false);
-    if matches!(on_show, OnShow::Relay(h) if *h == remote.ssh_host) {
-        host.on_show = Some(client_pane.replace('\n', "")).filter(|p| !p.is_empty());
+impl Answer {
+    /// what `remote_command` printed: the sessions, then \036 and the client's
+    /// pane. With no \036 the whole of it is sessions, and there is no client
+    fn from_output(out: &str) -> Answer {
+        let (sessions, pane) = out.split_once('\u{1e}').unwrap_or((out, ""));
+        let pane = pane.replace('\n', "");
+        Answer::Up {
+            // an answer that is not all JSON shows as a host with no sessions
+            sessions: json::parse_stream(sessions).unwrap_or_default(),
+            client_pane: (!pane.is_empty()).then_some(pane),
+        }
     }
-    // an answer that is not all JSON shows as a host with no sessions
-    if let Ok(sessions) = json::parse_stream(sessions) {
-        host.sessions = listed(sessions, host.on_show.as_deref());
-    }
-    host
 }
 
 /// a host's `sessions` (the objects `claude-sessions` prints) as the sidebar
@@ -358,6 +600,16 @@ fn listed(sessions: Vec<Value>, on_show: Option<&str>) -> Vec<Session> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_gather_is_no_newer_than_the_oldest_part_the_frame_shows() {
+        let now = Instant::now();
+        let earlier = now - Duration::from_secs(2);
+        let part = |began, jumped: &str| Since { began, jumped: jumped.into() };
+        let gather = || part(now, "j2");
+        assert_eq!(gather().older(&part(earlier, "j1")).jumped, "j1");
+        assert_eq!(gather().older(&part(now + Duration::from_secs(1), "j3")).jumped, "j2");
+    }
 
     #[test]
     fn the_remote_command_finds_the_client_this_workstations_relay_recorded() {

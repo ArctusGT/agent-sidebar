@@ -23,6 +23,8 @@ binary (`--help` says what each does): `attach.sh` drives `attach`, `push.sh` dr
 `respawn.sh`, `keys.sh`, `close-pane.sh`, `close-entry.sh` and `e2e.sh` drive a sidebar or its
 keys, `picker.sh` drives the frame's `M-Space` picker against stub hosts,
 `wait-daemon.sh` drives the `claude-tmux-status` hook for a daemon job,
+`unanswered-host.sh` drives a loop against three stub hosts, one answering at once, one
+after 2 s and one failing after 3 s,
 `workstations.sh` drives jumps and a gather from two workstations against one host,
 `replay-state.sh` replays hook events through `claude-session-state` and prints
 the state word after each (`replay-state.txt` holds the sequences it checks),
@@ -196,11 +198,15 @@ entry ends in a line across the sidebar showing its context use: filled up to
 the share used, green over its first quarter, then yellow, orange and red,
 with the percentage at its end, and all grey before the session reports any.
 At or past `CLAUDE_CTX_WARN` percent (default 50) the filled part and
-percentage turn red, the cue to hand off and clear. A host that does not
-answer shows `unreachable` beside its heading. The list comes from
-`claude-sessions` on each remote host, and from the same session files and
-process table read in-process on the workstation, rebuilt every second, and at once when a tmux
-client changes session or window, over one shared ssh connection per host.
+percentage turn red, the cue to hand off and clear. A host whose poll has
+failed shows `unreachable` beside its heading; one that has not answered since
+the sidebar started is listed with no sessions. The list comes from the same
+session files and process table read in-process on the workstation, rebuilt
+every second and at once when a tmux client changes session or window, and from
+`claude-sessions` on each remote host. Each remote host is polled on its own,
+one poll at a time over one shared ssh connection, each starting a second after
+the last ended, or at once on a kick, and a rebuild reads the latest answer
+kept for each, so a host that does not answer holds up no other.
 
 These are the default keys, and the file below rebinds the ones it names.
 

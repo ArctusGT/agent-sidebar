@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** Each remote host is polled on its own and its last answer kept, so a gather reads this host's sessions and each remote's latest answer without waiting on ssh, and a hotkey given or a session started shows at once rather than after the slowest host's timeout
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
@@ -57,16 +57,16 @@ to 6 s later.
   is unchanged
 
 **Acceptance criteria:**
-- [ ] With a hosts file listing a host that does not answer, a kick's
+- [x] With a hosts file listing a host that does not answer, a kick's
       gather is rendered in well under a second, measured by a check
-- [ ] A remote host that answers has its sessions listed, and one that
+- [x] A remote host that answers has its sessions listed, and one that
       stops answering is marked down within one poll timeout
-- [ ] A host not yet answered is listed with no sessions and not marked
+- [x] A host not yet answered is listed with no sessions and not marked
       down
-- [ ] A kick has each remote poll again as soon as its current poll ends
-- [ ] A jump to a session on a remote host leaves the cursor on it, and an
+- [x] A kick has each remote poll again as soon as its current poll ends
+- [x] A jump to a session on a remote host leaves the cursor on it, and an
       answer kept from before the jump does not move it back
-- [ ] `claude-sidebar-loop rows` prints the same list as before this slice
+- [x] `claude-sidebar-loop rows` prints the same list as before this slice
 - [ ] The existing checks under `checks/` pass
 - [ ] **Maintainer:** On the Mac with the Steam Deck asleep, giving the
       session on show a hotkey and starting a session from the sesh picker
@@ -83,3 +83,21 @@ to 6 s later.
 - A host not yet answered is listed with no sessions rather than marked
   down, so the sidebar does not flash every host down for a second on
   start; say if it should show as down until it answers instead
+- The cursor's `since` is the `jumped` read before the oldest of this host's
+  read and the kept answer of the host whose relay the frame shows, not of
+  every host's answer, so a host that does not answer cannot hold the cursor
+  back after a jump; say if every part should count instead
+- A host that hangs, rather than refusing, is marked down up to
+  `GATHER_EVERY` plus `ConnectTimeout` (about 4 s) after it stops answering,
+  where the criterion says within one poll timeout (3 s); say if it should be
+  tightened
+- The existing checks criterion is left unticked: on the Mac, with and
+  without this slice, `close-pane.sh` fails 8, `keys.sh` 1, `push.sh` 50,
+  `respawn.sh` 11, `wait-daemon.sh` 2, `workstations.sh` 11 and `picker.sh`
+  22 to 31 (varying run to run); the rest, `e2e.sh` included, pass. Method:
+  each of `attach`, `clipboard`, `close-entry`, `close-pane`,
+  `compare-sessions`, `e2e`, `install`, `interrupted-turn`, `keys`, `picker`,
+  `push`, `respawn`, `stopped-subagents`, `wait-daemon` and `workstations`
+  run as `./<name>.sh` from `claude-sidebar-loop/checks/` of this branch's
+  worktree and of the main checkout before this slice, once each, counting
+  the lines that begin `FAIL`; `picker.sh` was run more than once on each tree
