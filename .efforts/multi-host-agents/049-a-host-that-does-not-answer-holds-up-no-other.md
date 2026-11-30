@@ -57,16 +57,16 @@ to 6 s later.
   is unchanged
 
 **Acceptance criteria:**
-- [ ] With a hosts file listing a host that does not answer, a kick's
+- [x] With a hosts file listing a host that does not answer, a kick's
       gather is rendered in well under a second, measured by a check
-- [ ] A remote host that answers has its sessions listed, and one that
+- [x] A remote host that answers has its sessions listed, and one that
       stops answering is marked down within one poll timeout
-- [ ] A host not yet answered is listed with no sessions and not marked
+- [x] A host not yet answered is listed with no sessions and not marked
       down
-- [ ] A kick has each remote poll again as soon as its current poll ends
-- [ ] A jump to a session on a remote host leaves the cursor on it, and an
+- [x] A kick has each remote poll again as soon as its current poll ends
+- [x] A jump to a session on a remote host leaves the cursor on it, and an
       answer kept from before the jump does not move it back
-- [ ] `claude-sidebar-loop rows` prints the same list as before this slice
+- [x] `claude-sidebar-loop rows` prints the same list as before this slice
 - [ ] The existing checks under `checks/` pass
 - [ ] **Maintainer:** On the Mac with the Steam Deck asleep, giving the
       session on show a hotkey and starting a session from the sesh picker

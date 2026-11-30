@@ -23,6 +23,7 @@ binary (`--help` says what each does): `attach.sh` drives `attach`, `push.sh` dr
 `respawn.sh`, `keys.sh`, `close-pane.sh`, `close-entry.sh` and `e2e.sh` drive a sidebar or its
 keys, `picker.sh` drives the frame's `M-Space` picker against stub hosts,
 `wait-daemon.sh` drives the `claude-tmux-status` hook for a daemon job,
+`unanswered-host.sh` drives a loop against stub hosts, one not answering,
 `workstations.sh` drives jumps and a gather from two workstations against one host,
 `replay-state.sh` replays hook events through `claude-session-state` and prints
 the state word after each (`replay-state.txt` holds the sequences it checks),

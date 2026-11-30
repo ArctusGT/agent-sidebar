@@ -349,6 +349,11 @@ note_of() { in_scratch "$SIDEBAR" rows | perl -0ne 'BEGIN { $n = shift } chomp; 
   if ($f[4] eq $n) { $f[7] =~ s/\e\[[0-9;]*m//g; print +(split /\n/, $f[7])[1] =~ s/^\s+//r; exit }' "$1"; }
 cmd pin-shown 0
 wait_for "0 taken away" 6 numbers_are "1 3 4"
+# the window pick 1 opened is on show; b, whose repo 2 goes to, takes its place
+w switch-client -t "$pane_b"; w select-pane -t "$pane_b"
+cmd kick
+b_on_show() { perl -0ne 'BEGIN { $p = shift } chomp; @f = split /\t/, $_, -1; $hit = 1 if $f[1] eq $p && $f[5] eq "1"; END { exit($hit ? 0 : 1) }' "$pane_b" "$cache/rows.0"; }
+wait_for "b on show" 6 b_on_show
 cmd pin-shown 2
 wait_for "2 given" 6 numbers_are "1 2 3 4"
 # a slot on an unreachable host says so, and one on a host the hosts file does
@@ -365,7 +370,6 @@ sleep 1
 check "M-7 on the unlisted host starts nothing" started_none
 # its number is released: M-Shift-7 on the repo on show takes it as usual
 cmd pick 2
-b_on_show() { perl -0ne 'BEGIN { $p = shift } chomp; @f = split /\t/, $_, -1; $hit = 1 if $f[1] eq $p && $f[5] eq "1"; END { exit($hit ? 0 : 1) }' "$pane_b" "$cache/rows.0"; }
 wait_for "b on show" 9 b_on_show
 cmd pin-shown 7
 no_ghost() { ! grep -q ghost "$pins"; }
