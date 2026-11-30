@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Check that a host which does not answer holds up no other: with a running
 # sidebar loop listing hosts `live` (answers at once), `late` (answers after
-# 2 s) and `dead` (fails after 3 s, as a host past ConnectTimeout), the first
-# rows come without waiting for them, with `late` and `dead` listed with no sessions
-# and not marked down; each then shows its sessions, or unreachable, once its
-# poll ends; `live` stopping answering is marked unreachable within a poll and
-# listed again once it answers; a kick shows a local change in well under a
-# second, and has `live` and `dead` poll again at once rather than a second
-# after their poll ended.
+# 2 s) and `dead` (fails after 3 s, as a host past ConnectTimeout). The first
+# rows come without waiting for them, with `late` and `dead` listed with no
+# sessions and not marked down. Each then shows its sessions, or unreachable,
+# once its poll ends. `live` stopping answering is marked unreachable, and
+# listed again once it answers. A kick shows a local change in well under a
+# second, and has `live` and `dead` poll again at once, without waiting out
+# the interval after their poll ended.
 #   unanswered-host.sh        (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # A throwaway tmux server, -L chkpoll, runs the loop; ssh is a stub on PATH
 # that logs the time each poll starts. Takes about 30 s. Changes nothing
@@ -73,7 +73,7 @@ f new-session -d -s loop -x 100 -y 40 "env PATH='$run/bin:$PATH' TMPDIR='$run/' 
 wait_for "the first rows" 10 test -e "$cache/rows.0"
 first=$(ms_since "$t0")
 echo "      loop started to first rows: $first ms"
-# the loop takes about 0.8 s to start with no host listed; waiting on late would add 2 s, dead 3 s
+# waiting on late would add 2 s, and on dead 3 s
 check "the first rows do not wait on the hosts not answering (under 1500 ms)" test "$first" -lt 1500
 check "a host not yet answered is listed with no sessions, and not marked down" listed_bare late
 check "and so is a host that will not answer" listed_bare dead
@@ -85,7 +85,7 @@ check "a host answering late has them listed once it has" listed_up late
 wait_for "dead marked down" 5 down dead
 check "a host that does not answer is marked down within its timeout" down dead
 
-# live stops answering: marked down within a poll (a second between, and the poll)
+# live stops answering: marked down within one interval (1 s) and one poll
 : >"$run/live.down"
 t0=$(now)
 wait_for "live marked down" 4 down live
@@ -107,8 +107,8 @@ took=$(ms_since "$t0")
 echo "      kick to a local change shown, dead polling: $took ms"
 check "a kick's gather shows a change well under a second with a host down (under 500 ms)" test "$took" -lt 500
 
-# a kick has a poll start again at once: live's poll takes no time, so the next
-# starts a second (the wait) after it, or on the kick
+# a kick has live's poll start again at once. live answers without delay, so
+# without a kick its next poll would start a second after the last ended
 n=$(polls_of live)
 wait_for "a poll of live to begin" 3 polled_past live "$n"
 n=$(polls_of live)
@@ -120,8 +120,8 @@ took=$(ms_since "$t0")
 echo "      kick to live's next poll starting: $took ms"
 check "a kick has a host poll again at once, not a second after its poll ended (under 400 ms)" test "$took" -lt 400
 
-# and has the poll of dead, under way, start again as soon as it ends, 3 s
-# after it began, rather than a second after that
+# and has dead's poll, under way, start again as soon as it ends: 3 s after
+# it began, with a kick during it
 n=$(polls_of dead)
 wait_for "a poll of dead to begin" 5 polled_past dead "$n"
 n=$(polls_of dead)

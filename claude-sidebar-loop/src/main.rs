@@ -48,8 +48,7 @@ session's files, as claude-sessions does. Each host the hosts file lists,
 CLAUDE_SIDEBAR_HOSTS or claude-sidebar/hosts.toml in
 ${XDG_CONFIG_HOME:-~/.config}, is polled on its own with claude-sessions over
 ssh, and a gather reads its latest answer and never waits on ssh; `rows`
-polls each once and waits for all. The list is
-drawn the width of the terminal, a context line red at CLAUDE_CTX_WARN
+polls each once and waits for all. The list is drawn the width of the terminal, a context line red at CLAUDE_CTX_WARN
 percent (default 50), the repos holding a hotkey listed first and numbered
 by it, from ${XDG_STATE_HOME:-~/.local/state}/claude-sidebar/pins, which
 `claude-sidebar pin-shown` writes.";
@@ -313,8 +312,9 @@ fn gathering(polls: &Polls, warn: f64, wakes: &Receiver<Wake>, send: &Sender<Eve
 
 /// what `drained` found waiting
 struct Woken {
-    /// a kick, or an answer
+    /// a wake of either kind
     any: bool,
+    /// one of the wakes is a kick
     kicked: bool,
 }
 

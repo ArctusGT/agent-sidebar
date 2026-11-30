@@ -176,8 +176,9 @@ pub struct Polls {
     polled: Mutex<Vec<Polled>>,
     command: Arc<String>,
     every: Duration,
-    /// the polls' kicks, and what ends a poll wakes the loop through
+    /// rung by a kick; each poll waits on it between polls
     kicks: Arc<Kicks>,
+    /// where each poll's end is reported to the loop
     wake: Sender<Wake>,
     /// the value of the cache's `jumped`, read as `claude-sidebar-loop` reads it
     jumped: Arc<dyn Fn() -> String + Send + Sync>,
@@ -317,8 +318,8 @@ impl Polls {
         Gathered { hosts, since: since.jumped }
     }
 
-    /// `polled` made the hosts file's hosts: a poll started for each new
-    /// one, and told to end for each gone
+    /// makes `polled` match the hosts file: starts a poll for each newly
+    /// listed host, and tells the poll of each unlisted host to stop
     fn sync(&self, polled: &mut Vec<Polled>) {
         let listed = remotes();
         for p in polled.iter().filter(|p| !listed.contains(&p.remote)) {
@@ -336,8 +337,8 @@ impl Polls {
         *polled = ordered;
     }
 
-    /// `remote`'s poll, running: each poll ends `every` before the next
-    /// begins, or when a kick comes, and sends `Wake::Answer` when it ends.
+    /// `remote`'s poll, running: after each poll ends it waits `every` before
+    /// the next, or less if a kick comes, and sends `Wake::Answer` each time.
     /// Ends once the host is no longer listed, or the loop has gone
     fn start(&self, remote: Remote) -> Polled {
         let polled = Polled {
@@ -497,8 +498,8 @@ fn assignment<'a>(line: &'a str, key: &str) -> Option<&'a str> {
 }
 
 impl Remote {
-    /// the host as `answer` has it: down if it failed, with its sessions if
-    /// it answered, and neither if it has not; its pane on show
+    /// the host as `answer` has it: down if ssh failed, with its sessions if
+    /// it answered, and neither if it has not. Its pane on show is set only
     /// where the frame's right pane shows its relay window
     fn host(&self, answer: &Answer, on_show: &OnShow) -> Host {
         let mut host = Host {
