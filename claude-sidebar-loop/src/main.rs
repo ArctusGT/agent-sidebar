@@ -291,11 +291,10 @@ fn gathering(polls: &Polls, warn: f64, wakes: &Receiver<Wake>, send: &Sender<Eve
         let gathered = polls.gather();
         let frames = render(&gathered.hosts, FRAME_COUNT, warn);
         let woken = drained(wakes, polls);
-        let moved = woken.kicked;
         if send
             .send(Event::Gather(Gather {
                 since: gathered.since,
-                moved,
+                moved: woken.kicked,
                 frames,
             }))
             .is_err()

@@ -132,6 +132,13 @@ enum OnShow {
     Relay(String),
 }
 
+impl OnShow {
+    /// whether the frame's right pane shows the relay window of ssh host `ssh_host`
+    fn relays(&self, ssh_host: &str) -> bool {
+        matches!(self, OnShow::Relay(h) if h == ssh_host)
+    }
+}
+
 /// every host, this one first, once every remote has answered or failed to
 pub fn gather() -> Vec<Host> {
     let on_show = on_show();
@@ -297,11 +304,11 @@ impl Polls {
             &on_show,
             sessions::read(&Sources::from_env()),
         )];
-        let mut polled = lock(&self.polled);
-        self.sync(&mut polled);
-        for polled in polled.iter() {
+        let mut started = lock(&self.polled);
+        self.sync(&mut started);
+        for polled in started.iter() {
             let kept = lock(&polled.kept);
-            let shows_this = matches!(&on_show, OnShow::Relay(h) if *h == polled.remote.ssh_host);
+            let shows_this = on_show.relays(&polled.remote.ssh_host);
             if shows_this && !matches!(kept.answer, Answer::Unanswered) {
                 since = since.older(&kept.since);
             }
@@ -314,13 +321,10 @@ impl Polls {
     /// one, and told to end for each gone
     fn sync(&self, polled: &mut Vec<Polled>) {
         let listed = remotes();
-        polled.retain(|p| {
-            let listed = listed.contains(&p.remote);
-            if !listed {
-                p.stopped.store(true, Ordering::Relaxed);
-            }
-            listed
-        });
+        for p in polled.iter().filter(|p| !listed.contains(&p.remote)) {
+            p.stopped.store(true, Ordering::Relaxed);
+        }
+        polled.retain(|p| listed.contains(&p.remote));
         // the file's order, each host keeping the poll it has
         let mut ordered = Vec::new();
         for remote in listed {
@@ -506,7 +510,7 @@ impl Remote {
             sessions: Vec::new(),
         };
         if let Answer::Up { sessions, client_pane } = answer {
-            if matches!(on_show, OnShow::Relay(h) if *h == self.ssh_host) {
+            if on_show.relays(&self.ssh_host) {
                 host.on_show = client_pane.clone();
             }
             host.sessions = listed(sessions.clone(), host.on_show.as_deref());
@@ -518,26 +522,39 @@ impl Remote {
     /// by this workstation's relay; down if ssh failed. One master
     /// connection per host, so a poll is not a login
     fn poll(&self, command: &str) -> Answer {
-        let answer = Command::new("ssh")
+        match self.ssh_stdout(command) {
+            Some(out) => Answer::from_output(&out),
+            None => Answer::Down,
+        }
+    }
+
+    /// what `command` prints on the host, if ssh succeeded
+    fn ssh_stdout(&self, command: &str) -> Option<String> {
+        let output = Command::new("ssh")
             .args(SSH_OPTS)
             .args(["-o", "ControlMaster=auto", "-o", "ControlPersist=60"])
             .args([&self.ssh_host, command])
             .stdin(Stdio::null())
             .stderr(Stdio::null())
-            .output();
-        let out = match answer {
-            Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout).into_owned(),
-            _ => return Answer::Down,
-        };
-        // with no \036 the whole answer is sessions, and there is no client
-        let (sessions, client_pane) = match out.split_once('\u{1e}') {
-            Some((sessions, pane)) => (sessions, pane.replace('\n', "")),
-            None => (out.as_str(), String::new()),
-        };
+            .output()
+            .ok()?;
+        output
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+    }
+}
+
+impl Answer {
+    /// what `remote_command` printed: the sessions, then \036 and the client's
+    /// pane. With no \036 the whole of it is sessions, and there is no client
+    fn from_output(out: &str) -> Answer {
+        let (sessions, pane) = out.split_once('\u{1e}').unwrap_or((out, ""));
+        let pane = pane.replace('\n', "");
         Answer::Up {
             // an answer that is not all JSON shows as a host with no sessions
             sessions: json::parse_stream(sessions).unwrap_or_default(),
-            client_pane: Some(client_pane).filter(|p| !p.is_empty()),
+            client_pane: (!pane.is_empty()).then_some(pane),
         }
     }
 }
