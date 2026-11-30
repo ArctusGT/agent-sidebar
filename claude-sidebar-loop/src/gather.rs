@@ -148,7 +148,7 @@ pub fn gather() -> Vec<Host> {
         )];
         for (remote, poll) in polls {
             let answer = poll.join().unwrap_or(Answer::Down);
-            hosts.push(remote.host(Some(&answer), &on_show));
+            hosts.push(remote.host(&answer, &on_show));
         }
         hosts
     })
@@ -179,22 +179,22 @@ pub struct Polls {
 /// A remote's poll, running.
 struct Polled {
     remote: Remote,
-    kept: Arc<Mutex<Option<Kept>>>,
+    kept: Arc<Mutex<Kept>>,
     /// set once the hosts file stops listing the remote
     stopped: Arc<AtomicBool>,
 }
 
-/// The latest answer of a remote's poll.
+/// The latest answer of a remote's poll, and when its poll began.
 struct Kept {
     answer: Answer,
-    /// when the poll began, and the value `jumped` held then
-    began: Instant,
-    jumped: String,
+    since: Since,
 }
 
 /// What one poll of a remote found.
 #[derive(Clone)]
 enum Answer {
+    /// no poll has ended yet
+    Unanswered,
     /// ssh failed
     Down,
     /// the sessions it printed, and the pane of the client this workstation's
@@ -206,6 +206,7 @@ enum Answer {
 }
 
 /// When a part of a gather began, and the value `jumped` held then.
+#[derive(Clone)]
 struct Since {
     began: Instant,
     jumped: String,
@@ -213,12 +214,8 @@ struct Since {
 
 impl Since {
     /// whichever began first, this or a part that began at `began`
-    fn older(self, began: Instant, jumped: &str) -> Since {
-        if began < self.began {
-            Since { began, jumped: jumped.to_string() }
-        } else {
-            self
-        }
+    fn older(self, other: &Since) -> Since {
+        if other.began < self.began { other.clone() } else { self }
     }
 }
 
@@ -280,10 +277,12 @@ impl Polls {
         }
     }
 
-    /// has each poll start again as soon as its current one ends, without
-    /// waiting out its interval
-    pub fn kick(&self) {
-        self.kicks.ring();
+    /// takes in a wake the loop heard: a kick has each poll start again as
+    /// soon as its current one ends, without waiting out its interval
+    pub fn hear(&self, wake: Wake) {
+        if matches!(wake, Wake::Kick) {
+            self.kicks.ring();
+        }
     }
 
     /// every host, this one first, from this host's sessions now and each
@@ -303,10 +302,10 @@ impl Polls {
         for polled in polled.iter() {
             let kept = lock(&polled.kept);
             let shows_this = matches!(&on_show, OnShow::Relay(h) if *h == polled.remote.ssh_host);
-            if let Some(kept) = kept.as_ref().filter(|_| shows_this) {
-                since = since.older(kept.began, &kept.jumped);
+            if shows_this && !matches!(kept.answer, Answer::Unanswered) {
+                since = since.older(&kept.since);
             }
-            hosts.push(polled.remote.host(kept.as_ref().map(|k| &k.answer), &on_show));
+            hosts.push(polled.remote.host(&kept.answer, &on_show));
         }
         Gathered { hosts, since: since.jumped }
     }
@@ -339,7 +338,10 @@ impl Polls {
     fn start(&self, remote: Remote) -> Polled {
         let polled = Polled {
             remote: remote.clone(),
-            kept: Arc::default(),
+            kept: Arc::new(Mutex::new(Kept {
+                answer: Answer::Unanswered,
+                since: Since { began: Instant::now(), jumped: String::new() },
+            })),
             stopped: Arc::default(),
         };
         let kept = polled.kept.clone();
@@ -352,7 +354,7 @@ impl Polls {
                 let seen = kicks.count();
                 let (began, jumped) = (Instant::now(), jumped());
                 let answer = remote.poll(&command);
-                *lock(&kept) = Some(Kept { answer, began, jumped });
+                *lock(&kept) = Kept { answer, since: Since { began, jumped } };
                 if wake.send(Wake::Answer).is_err() {
                     return;
                 }
@@ -492,18 +494,18 @@ fn assignment<'a>(line: &'a str, key: &str) -> Option<&'a str> {
 
 impl Remote {
     /// the host as `answer` has it: down if it failed, with its sessions if
-    /// it answered, and neither if it has not (`None`); its pane on show
+    /// it answered, and neither if it has not; its pane on show
     /// where the frame's right pane shows its relay window
-    fn host(&self, answer: Option<&Answer>, on_show: &OnShow) -> Host {
+    fn host(&self, answer: &Answer, on_show: &OnShow) -> Host {
         let mut host = Host {
             label: self.name.clone(),
             ssh_host: self.ssh_host.clone(),
             relay: self.name.clone(),
-            down: matches!(answer, Some(Answer::Down)),
+            down: matches!(answer, Answer::Down),
             on_show: None,
             sessions: Vec::new(),
         };
-        if let Some(Answer::Up { sessions, client_pane }) = answer {
+        if let Answer::Up { sessions, client_pane } = answer {
             if matches!(on_show, OnShow::Relay(h) if *h == self.ssh_host) {
                 host.on_show = client_pane.clone();
             }
@@ -527,13 +529,15 @@ impl Remote {
             Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout).into_owned(),
             _ => return Answer::Down,
         };
-        // with no \036, both halves are the whole answer, as bash's
-        // ${out%%$'\036'*} and ${out#*$'\036'} take it
-        let (sessions, client_pane) = out.split_once('\u{1e}').unwrap_or((&out, &out));
+        // with no \036 the whole answer is sessions, and there is no client
+        let (sessions, client_pane) = match out.split_once('\u{1e}') {
+            Some((sessions, pane)) => (sessions, pane.replace('\n', "")),
+            None => (out.as_str(), String::new()),
+        };
         Answer::Up {
             // an answer that is not all JSON shows as a host with no sessions
             sessions: json::parse_stream(sessions).unwrap_or_default(),
-            client_pane: Some(client_pane.replace('\n', "")).filter(|p| !p.is_empty()),
+            client_pane: Some(client_pane).filter(|p| !p.is_empty()),
         }
     }
 }
@@ -583,9 +587,10 @@ mod tests {
     fn a_gather_is_no_newer_than_the_oldest_part_the_frame_shows() {
         let now = Instant::now();
         let earlier = now - Duration::from_secs(2);
-        let gather = || Since { began: now, jumped: "j2".into() };
-        assert_eq!(gather().older(earlier, "j1").jumped, "j1");
-        assert_eq!(gather().older(now + Duration::from_secs(1), "j3").jumped, "j2");
+        let part = |began, jumped: &str| Since { began, jumped: jumped.into() };
+        let gather = || part(now, "j2");
+        assert_eq!(gather().older(&part(earlier, "j1")).jumped, "j1");
+        assert_eq!(gather().older(&part(now + Duration::from_secs(1), "j3")).jumped, "j2");
     }
 
     #[test]

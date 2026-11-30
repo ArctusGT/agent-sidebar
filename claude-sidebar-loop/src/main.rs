@@ -281,15 +281,17 @@ fn kicks(dir: &Path, events: Sender<Event>, wake: Sender<Wake>) -> io::Result<()
 /// ends, and hands each gather to `send`, rendered, with the value `jumped`
 /// had before the oldest part of what it shows began, and whether a kick
 /// came during it, so what it saw on show may already be gone. A kick has
-/// every remote poll again at once. A kick during a gather gathers again at
-/// once; otherwise the next gather waits for a wake or for `GATHER_EVERY`.
-/// Returns once `send`'s receiver is gone or the wakes stop
+/// every remote poll again at once. A wake during a gather, a kick or an
+/// answer, gathers again at once; otherwise the next gather waits for a wake
+/// or for `GATHER_EVERY`. Returns once `send`'s receiver is gone or the wakes
+/// stop
 fn gathering(polls: &Polls, warn: f64, wakes: &Receiver<Wake>, send: &Sender<Event>) {
     loop {
-        drained(wakes, polls); // the kicks this gather answers
+        drained(wakes, polls); // the wakes this gather answers
         let gathered = polls.gather();
         let frames = render(&gathered.hosts, FRAME_COUNT, warn);
-        let moved = drained(wakes, polls);
+        let woken = drained(wakes, polls);
+        let moved = woken.kicked;
         if send
             .send(Event::Gather(Gather {
                 since: gathered.since,
@@ -300,24 +302,32 @@ fn gathering(polls: &Polls, warn: f64, wakes: &Receiver<Wake>, send: &Sender<Eve
         {
             return;
         }
-        if !moved {
+        if !woken.any {
             match wakes.recv_timeout(GATHER_EVERY) {
-                Ok(Wake::Kick) => polls.kick(),
-                Ok(Wake::Answer) | Err(RecvTimeoutError::Timeout) => {}
+                Ok(wake) => polls.hear(wake),
+                Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
         }
     }
 }
 
-/// empties `wakes` of the wakes waiting, and has `polls` poll again for the
-/// kicks among them; true if there were any
-fn drained(wakes: &Receiver<Wake>, polls: &Polls) -> bool {
-    let kicked = wakes.try_iter().fold(false, |kicked, wake| kicked | matches!(wake, Wake::Kick));
-    if kicked {
-        polls.kick();
+/// what `drained` found waiting
+struct Woken {
+    /// a kick, or an answer
+    any: bool,
+    kicked: bool,
+}
+
+/// empties `wakes` of the wakes waiting, each heard by `polls`
+fn drained(wakes: &Receiver<Wake>, polls: &Polls) -> Woken {
+    let mut woken = Woken { any: false, kicked: false };
+    for wake in wakes.try_iter() {
+        woken.any = true;
+        woken.kicked |= matches!(wake, Wake::Kick);
+        polls.hear(wake);
     }
-    kicked
+    woken
 }
 
 /// each of `frames` to its `rows.N` in `dir`, replaced whole, as
@@ -600,15 +610,18 @@ mod tests {
     }
 
     #[test]
-    fn a_kick_during_a_gather_is_drained_and_reported_and_an_answer_is_not_a_kick() {
+    fn wakes_during_a_gather_are_drained_and_only_a_kick_is_reported_as_one() {
         let (wake, wakes) = mpsc::channel();
         let polls = Polls::new(GATHER_EVERY, wake.clone(), String::new);
-        assert!(!drained(&wakes, &polls));
+        let woken = drained(&wakes, &polls);
+        assert!(!woken.any && !woken.kicked);
         wake.send(Wake::Answer).unwrap();
-        assert!(!drained(&wakes, &polls));
+        let woken = drained(&wakes, &polls);
+        assert!(woken.any && !woken.kicked);
         wake.send(Wake::Answer).unwrap();
         wake.send(Wake::Kick).unwrap();
-        assert!(drained(&wakes, &polls));
-        assert!(!drained(&wakes, &polls));
+        let woken = drained(&wakes, &polls);
+        assert!(woken.any && woken.kicked);
+        assert!(!drained(&wakes, &polls).any);
     }
 }
