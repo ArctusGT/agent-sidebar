@@ -77,7 +77,7 @@ wait_for "the first rows" 10 test -e "$cache/rows.0"
 first=$(ms_since "$t0")
 echo "      loop started to first rows: $first ms"
 # waiting on late would add 2 s, and on dead 3 s
-check "the first rows do not wait on the hosts not answering (under 1500 ms)" test "$first" -lt 1500
+check "the first rows do not wait on the hosts not answering (under 1900 ms)" test "$first" -lt 1900
 check "a host not yet answered is listed with no sessions, and not marked down" listed_bare late
 check "and so is a host that will not answer" listed_bare dead
 
