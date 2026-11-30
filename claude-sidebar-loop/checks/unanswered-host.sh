@@ -102,7 +102,8 @@ check "and is no longer once it answers" listed_up live
 printf '{"session_id":"%s","pid":%d,"cwd":"/r/local","tmux_pane":"%%1","entrypoint":"cli","state":"working","since":%d}\n' \
   aaaaaaaa-0000-4000-8000-000000000001 "$live" "$(date +%s)" >"$run/state/claude-sessions/a.json.new"
 mv "$run/state/claude-sessions/a.json.new" "$run/state/claude-sessions/a.json"
-# Only dead is listed, so no answer wakes a gather, and the gathers on their own
+# Only dead is listed. Its answer lands about 3 s after its poll starts, so it
+# cannot land within 300 ms of all five kicks, and the gathers on their own
 # come a second apart. Five kicks at different offsets into that second each
 # show the change at once; a gather coming by itself would pass one of them
 # by luck, not all.
@@ -112,7 +113,6 @@ slowest=0
 for offset in 0.13 0.31 0.47 0.67 0.83; do
   sleep "$offset"
   if has_working; then state=idle; mark=has_idle; else state=working; mark=has_working; fi
-  : >"$run/state/claude-sessions/a.json.new"
   printf '{"session_id":"%s","pid":%d,"cwd":"/r/local","tmux_pane":"%%1","entrypoint":"cli","state":"%s","since":%d}\n' \
     aaaaaaaa-0000-4000-8000-000000000001 "$live" "$state" "$(date +%s)" >"$run/state/claude-sessions/a.json.new"
   mv "$run/state/claude-sessions/a.json.new" "$run/state/claude-sessions/a.json"

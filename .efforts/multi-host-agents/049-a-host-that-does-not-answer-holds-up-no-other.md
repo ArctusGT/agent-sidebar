@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** Each remote host is polled on its own and its last answer kept, so a gather reads this host's sessions and each remote's latest answer without waiting on ssh, and a hotkey given or a session started shows at once rather than after the slowest host's timeout
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
@@ -94,4 +94,10 @@ to 6 s later.
 - The existing checks criterion is left unticked: on the Mac, with and
   without this slice, `close-pane.sh` fails 8, `keys.sh` 1, `push.sh` 50,
   `respawn.sh` 11, `wait-daemon.sh` 2, `workstations.sh` 11 and `picker.sh`
-  22 to 31 (varying run to run); the rest, `e2e.sh` included, pass
+  22 to 31 (varying run to run); the rest, `e2e.sh` included, pass. Method:
+  each of `attach`, `clipboard`, `close-entry`, `close-pane`,
+  `compare-sessions`, `e2e`, `install`, `interrupted-turn`, `keys`, `picker`,
+  `push`, `respawn`, `stopped-subagents`, `wait-daemon` and `workstations`
+  run as `./<name>.sh` from `claude-sidebar-loop/checks/` of this branch's
+  worktree and of the main checkout before this slice, once each, counting
+  the lines that begin `FAIL`; `picker.sh` was run more than once on each tree
