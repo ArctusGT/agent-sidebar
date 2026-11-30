@@ -8,7 +8,9 @@
 # listed again once it answers. A kick shows a local change in well under a
 # second, and has `live` and `dead` poll again at once, without waiting out
 # the interval after their poll ended.
-#   unanswered-host.sh        (SIDEBAR and BINARY choose what runs, as in lib.sh)
+#   unanswered-host.sh
+# Environment: BINARY, the claude-sidebar-loop to run (default: this crate's
+# release build, built if absent); SIDEBAR, as in lib.sh, is not used.
 # A throwaway tmux server, -L chkpoll, runs the loop; ssh is a stub on PATH
 # that logs the time each poll starts. Takes about 30 s. Changes nothing
 # outside its temporary directory; kills only its own server and its own sleep.
@@ -67,6 +69,7 @@ polls_of() { grep -c " $1\$" "$run/ssh.log"; }
 polled_past() { [[ $(polls_of "$1") -gt $2 ]]; } # host $1 has begun more than $2 polls
 start_of() { grep " $1\$" "$run/ssh.log" | sed -n "${2}p" | cut -d' ' -f1; } # host $1's poll $2, from 1
 has_working() { grep -aq working "$cache/rows.0"; }
+has_idle() { ! has_working; }
 
 t0=$(now)
 f new-session -d -s loop -x 100 -y 40 "env PATH='$run/bin:$PATH' TMPDIR='$run/' HOME='$run/home' XDG_STATE_HOME='$run/state' CLAUDE_SIDEBAR_HOSTS='$run/hosts.toml' '$BINARY' '$cache'"
@@ -99,13 +102,30 @@ check "and is no longer once it answers" listed_up live
 printf '{"session_id":"%s","pid":%d,"cwd":"/r/local","tmux_pane":"%%1","entrypoint":"cli","state":"working","since":%d}\n' \
   aaaaaaaa-0000-4000-8000-000000000001 "$live" "$(date +%s)" >"$run/state/claude-sessions/a.json.new"
 mv "$run/state/claude-sessions/a.json.new" "$run/state/claude-sessions/a.json"
-sleep 0.15
-t0=$(now)
-echo >"$cache/kick"
-wait_for "the local change" 3 has_working
-took=$(ms_since "$t0")
-echo "      kick to a local change shown, dead polling: $took ms"
-check "a kick's gather shows a change well under a second with a host down (under 500 ms)" test "$took" -lt 500
+# Only dead is listed, so no answer wakes a gather, and the gathers on their own
+# come a second apart. Five kicks at different offsets into that second each
+# show the change at once; a gather coming by itself would pass one of them
+# by luck, not all.
+printf '[[host]]\nname = "dead"\nssh = "dead"\n' >"$run/hosts.toml"
+sleep 1.2
+slowest=0
+for offset in 0.13 0.31 0.47 0.67 0.83; do
+  sleep "$offset"
+  if has_working; then state=idle; mark=has_idle; else state=working; mark=has_working; fi
+  : >"$run/state/claude-sessions/a.json.new"
+  printf '{"session_id":"%s","pid":%d,"cwd":"/r/local","tmux_pane":"%%1","entrypoint":"cli","state":"%s","since":%d}\n' \
+    aaaaaaaa-0000-4000-8000-000000000001 "$live" "$state" "$(date +%s)" >"$run/state/claude-sessions/a.json.new"
+  mv "$run/state/claude-sessions/a.json.new" "$run/state/claude-sessions/a.json"
+  t0=$(now)
+  echo >"$cache/kick"
+  wait_for "the local change" 3 $mark
+  took=$(ms_since "$t0")
+  (( took > slowest )) && slowest=$took
+done
+echo "      slowest of five kicks to a local change shown, dead polling: $slowest ms"
+check "a kick's gather shows a change well under a second with a host down (each under 300 ms)" test "$slowest" -lt 300
+for h in live late dead; do printf '[[host]]\nname = "%s"\nssh = "%s"\n\n' "$h" "$h" >>"$run/hosts.toml.new"; done
+mv "$run/hosts.toml.new" "$run/hosts.toml"
 
 # a kick has live's poll start again at once. live answers without delay, so
 # without a kick its next poll would start a second after the last ended

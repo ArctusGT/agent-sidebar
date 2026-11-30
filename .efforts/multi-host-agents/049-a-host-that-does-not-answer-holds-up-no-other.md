@@ -83,3 +83,15 @@ to 6 s later.
 - A host not yet answered is listed with no sessions rather than marked
   down, so the sidebar does not flash every host down for a second on
   start; say if it should show as down until it answers instead
+- The cursor's `since` is the `jumped` read before the oldest of this host's
+  read and the kept answer of the host whose relay the frame shows, not of
+  every host's answer, so a host that does not answer cannot hold the cursor
+  back after a jump; say if every part should count instead
+- A host that hangs, rather than refusing, is marked down up to
+  `GATHER_EVERY` plus `ConnectTimeout` (about 4 s) after it stops answering,
+  where the criterion says within one poll timeout (3 s); say if it should be
+  tightened
+- The existing checks criterion is left unticked: on the Mac, with and
+  without this slice, `close-pane.sh` fails 8, `keys.sh` 1, `push.sh` 50,
+  `respawn.sh` 11, `wait-daemon.sh` 2, `workstations.sh` 11 and `picker.sh`
+  22 to 31 (varying run to run); the rest, `e2e.sh` included, pass

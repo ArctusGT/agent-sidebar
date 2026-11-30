@@ -48,8 +48,8 @@ session's files, as claude-sessions does. Each host the hosts file lists,
 CLAUDE_SIDEBAR_HOSTS or claude-sidebar/hosts.toml in
 ${XDG_CONFIG_HOME:-~/.config}, is polled on its own with claude-sessions over
 ssh, and a gather reads its latest answer and never waits on ssh; `rows`
-polls each once and waits for all. The list is drawn the width of the terminal, a context line red at CLAUDE_CTX_WARN
-percent (default 50), the repos holding a hotkey listed first and numbered
+polls each once and waits for all. The list is drawn the width of the
+terminal, a context line red at CLAUDE_CTX_WARN percent (default 50), the repos holding a hotkey listed first and numbered
 by it, from ${XDG_STATE_HOME:-~/.local/state}/claude-sidebar/pins, which
 `claude-sidebar pin-shown` writes.";
 
@@ -282,8 +282,7 @@ fn kicks(dir: &Path, events: Sender<Event>, wake: Sender<Wake>) -> io::Result<()
 /// came during it, so what it saw on show may already be gone. A kick has
 /// every remote poll again at once. A wake during a gather, a kick or an
 /// answer, gathers again at once; otherwise the next gather waits for a wake
-/// or for `GATHER_EVERY`. Returns once `send`'s receiver is gone or the wakes
-/// stop
+/// or for `GATHER_EVERY`. Returns once `send`'s receiver is gone
 fn gathering(polls: &Polls, warn: f64, wakes: &Receiver<Wake>, send: &Sender<Event>) {
     loop {
         drained(wakes, polls); // the wakes this gather answers
@@ -301,10 +300,9 @@ fn gathering(polls: &Polls, warn: f64, wakes: &Receiver<Wake>, send: &Sender<Eve
             return;
         }
         if !woken.any {
-            match wakes.recv_timeout(GATHER_EVERY) {
-                Ok(wake) => polls.hear(wake),
-                Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => return,
+            // `polls` holds a sender of `wakes`, so it cannot disconnect
+            if let Ok(wake) = wakes.recv_timeout(GATHER_EVERY) {
+                polls.hear(wake);
             }
         }
     }
