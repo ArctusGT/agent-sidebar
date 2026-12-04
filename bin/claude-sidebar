@@ -310,7 +310,7 @@ attach() { # $1 session id
 start() { # $1 directory
   local dir
   dir=$(expand_home "${1:-\~}")
-  if [[ $dir == "${HOME%/*}"/* && $dir != "$HOME"/* ]]; then
+  if [[ $dir == "${HOME%/*}"/* && $dir != "$HOME" && $dir != "$HOME"/* ]]; then
     command -v claude-agent >/dev/null 2>&1 || return 3
     open_in "$(tmux_session_for "$dir")" -P -F '#{pane_id}' claude-agent "$dir"
     return

@@ -173,8 +173,8 @@ fn agent_run(args: &str) -> Option<(&str, Option<&str>)> {
         return None;
     }
     let (options, command) = rest.split_once(" -- ")?;
-    let (run, dir) = match command.split_once(" bash /") {
-        Some((run, _)) => (run, Some(&command[run.len() + " bash ".len()..])),
+    let (run, dir) = match command.find(" bash /") {
+        Some(at) => (&command[..at], Some(&command[at + " bash ".len()..])),
         None => (command, None),
     };
     if !run.split(' ').any(|word| word == "claude" || word.ends_with("/claude")) {

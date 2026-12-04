@@ -86,4 +86,10 @@ check "start in another account's home runs claude-agent" test "$(t display -p -
 rm "$run/bin/claude-agent"
 in_scratch env PATH="$(path_without claude-agent)" "$SIDEBAR" start "$run/other/platform-infra" >/dev/null 2>&1
 check "with no claude-agent on the PATH start fails with status 3" test $? -eq 3
+# the account's own home, and a directory under it, start claude
+for own in "$run/home" "$run/home/work"; do
+  mkdir -p "$own"
+  started=$(in_scratch env PATH="$run/bin:$(path_without claude-agent)" "$SIDEBAR" start "$own")
+  check "start in ${own#"$run"/} runs claude" test "$(t display -p -t "$started" '#{pane_start_command}')" = claude
+done
 exit $fail
