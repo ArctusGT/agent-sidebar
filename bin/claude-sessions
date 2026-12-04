@@ -43,7 +43,8 @@
 # ◑; a pane with no glyph is left out); `name` the title less the glyph;
 # `repo` the DIR in sudo's argument list (HOME as `~`), null where it names
 # none; and `since`, `subagents`, `shells`, `context` and `cwd` null, which
-# nothing outside the session knows. Such a pane follows the others.
+# nothing outside the session knows. Jumps and the frame's up and down treat
+# it as any other pane.
 # claude-sidebar-loop (the repo's crate) reads this host's sessions by these
 # same rules, in its `sessions`; change both. The loop's gather reads the host
 # it runs on through the binary; this is read on the hosts it reaches over ssh,

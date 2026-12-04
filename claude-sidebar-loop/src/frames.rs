@@ -1012,6 +1012,7 @@ impl Clawd {
             State::Idle if session.shells_running() => (&self.checking_shells, phase()),
             State::Waiting if subagents_running => (&self.waiting_on_subagents, phase()),
             State::Waiting => (&self.waiting, phase()),
+            // a session of another account has no age, so it never sleeps
             State::Idle if session.since.is_some_and(|since| now as f64 - since > SLEEP_AFTER) => {
                 // whole poses, so sleepers change pose on the same frames
                 (&self.sleeping, phase() / POSE_FRAMES * POSE_FRAMES)

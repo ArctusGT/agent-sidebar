@@ -32,9 +32,9 @@ the state word after each (`replay-state.txt` holds the sequences it checks),
 `claude-sessions` and with an earlier revision, `stopped-subagents.sh` checks
 that both gathers leave out a subagent whose transcript ends in an interrupt,
 `interrupted-turn.sh` that both close the turn of a session whose own transcript
-ends in one, `agent-session.sh` that both list a session another account runs
-(see below) and that a directory under another account's home starts through
-`claude-agent`, `profile.sh` measures
+ends in one, `agent-session.sh` checks that both gathers list a session another
+account runs (see below), and that a directory under another account's home
+starts through `claude-agent`, `profile.sh` measures
 processor (CPU) use, and `install.sh` runs the repo's installer for each role
 under a scratch HOME. Each runs in a directory of its own, and in tmux servers
 of its own where it needs one, so none touches the usual tmux or a running
@@ -218,12 +218,12 @@ kept for each, so a host that does not answer holds up no other.
 the sidebar parses nothing it writes, so its session is found from outside, as
 a pane whose foreground process is `sudo`: tmux gives the pane's tty, and `ps`
 on it gives sudo's argument list, which any account can read. A pane whose
-`sudo` runs claude is an entry, under its host, whose
-state is its title's glyph (`✳` idle, `◐` or `◑` working), name the title
-without the glyph, repo the `DIR` in the argument list, and whose status line
-shows `@agent`, the account (sudo's `--user`), where another entry shows its
-session id. A pane whose title has no glyph, or whose `sudo` runs anything but
-claude, is left out. The title is shown as text and used as nothing else.
+`sudo` runs claude is an entry under its host. Its state is its title's glyph
+(`✳` idle, `◐` or `◑` working); its name is the title without the glyph; its
+repo is the `DIR` in the argument list; and its status line shows `@agent`, the
+account (sudo's `--user`), where another entry shows its session id. A pane
+whose title has no glyph, or whose `sudo` runs anything but claude, is left
+out. The title is shown as text and used as nothing else.
 
 The entry cannot show what only the session knows: its age in the state, context
 use, cost, subagents, shells and session id are absent, not guessed, and

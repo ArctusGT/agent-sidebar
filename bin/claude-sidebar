@@ -310,6 +310,7 @@ attach() { # $1 session id
 start() { # $1 directory
   local dir
   dir=$(expand_home "${1:-\~}")
+  # beside $HOME rather than in it: under the parent of $HOME, another account's home
   if [[ $dir == "${HOME%/*}"/* && $dir != "$HOME" && $dir != "$HOME"/* ]]; then
     command -v claude-agent >/dev/null 2>&1 || return 3
     open_in "$(tmux_session_for "$dir")" -P -F '#{pane_id}' claude-agent "$dir"
@@ -546,6 +547,7 @@ new() { # $1 ssh host, $2 relay session, $3 directory
     if pane=$(start_on "$host" "$dir"); then
       jump "$host" "$pane" "$relay"
     elif (($? == 3)); then
+      # start's status 3: no claude-agent on this host's PATH for another account's directory
       tmux display-message "no new session: $dir is under another account's home, and ${host:-this host} has no claude-agent on its PATH"
     else
       tmux display-message "no new session: ${host:-this host} did not start one"

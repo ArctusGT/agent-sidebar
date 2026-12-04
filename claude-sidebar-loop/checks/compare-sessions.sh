@@ -28,7 +28,7 @@
 # argument list): one running claude as another account with its directory,
 # one with `-u` and no directory, one with no glyph in its title, one running
 # `sleep`, and one in a directory with a space. Both gathers list the first,
-# second and last, as `claude-agent` sessions, and not the others.
+# second and fifth, as `claude-agent` sessions, and not the others.
 # Every state file is one claude-session-state wrote, with a main-agent and a
 # subagent wait standing. Runs every case twice: with the records, and with no
 # records (pids from the state files: live, dead, none). The panes are a file

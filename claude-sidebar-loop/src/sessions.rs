@@ -87,7 +87,7 @@ struct Pane {
     glyph: Option<char>,
     /// its foreground process is `sudo`
     runs_sudo: bool,
-    /// its tty, which a `sudo` in the foreground is looked for on
+    /// its tty, on which the `sudo` in its foreground is looked for
     tty: String,
     /// sudo's argument list, where the pane's foreground process is `sudo`;
     /// filled by `panes`, as it asks `ps`
@@ -97,14 +97,15 @@ struct Pane {
 /// every live session, in the order of their state files, each its state
 /// file plus `name`, `subagents`, `context`, `repo`, `shells`, `tmux_pane`,
 /// `unseen` and `active`, as `claude-sessions` prints them; removes a dead
-/// session's files
+/// session's files. Then each session another account runs, read from its
+/// pane (see `other_account_sessions`)
 pub fn read(sources: &Sources) -> Vec<Value> {
     let records = records(&sources.records);
     let shells_by_parent = shells_by_parent();
     let sessions = live_sessions(&sources.state, &records, &shells_by_parent, &sources.home);
     let panes = panes();
     let shows = shows(&panes, &sessions, &records);
-    let agents = other_account_sessions(&panes, &sources.home);
+    let other_accounts = other_account_sessions(&panes, &sources.home);
     sessions
         .into_iter()
         .filter(|session| !client_of_another(session, &shows, &records))
@@ -120,7 +121,7 @@ pub fn read(sources: &Sources) -> Vec<Value> {
             session.set("active", Value::Bool(pane.is_some_and(|p| p.active)));
             session
         })
-        .chain(agents)
+        .chain(other_accounts)
         .collect()
 }
 

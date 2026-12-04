@@ -5,8 +5,7 @@
 # and the account's name; idle under a ✳ title and working under ◐ or ◑; with
 # no glyph, or with `sudo` running anything but claude, not listed. Then that
 # a directory under another account's home starts through `claude-agent`, and
-# is refused with a status of 3 and a message in tmux's line where none is on
-# the PATH.
+# is refused with a status of 3 where none is on the PATH.
 #   agent-session.sh        (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # A throwaway tmux server, -L chkagent, holds panes whose process is a copy of
 # bash named `sudo` (a copy of a system `sleep` is killed on a Mac), waiting on
@@ -45,7 +44,7 @@ for _ in {1..50}; do
 done
 check "tmux takes the fake process for sudo" test "$(t display -p -t "$idle" '#{pane_current_command}')" = sudo
 
-# `account repo state name` of each session on a sudo pane, by its gather
+# `pane account repo state name` of each session on a sudo pane, by its gather
 listed() { # $1.. a gather command
   in_scratch "$@" </dev/null 2>/dev/null |
     jq -r 'select(.account) | "\(.tmux_pane) \(.account) \(.repo) \(.state) \(.name)"' | sort
