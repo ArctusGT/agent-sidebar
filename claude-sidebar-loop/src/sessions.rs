@@ -85,7 +85,12 @@ struct Pane {
     /// the glyph Claude Code puts first in the title, if it does: idle ✳,
     /// working ◐ ◑
     glyph: Option<char>,
-    /// sudo's argument list, where the pane's foreground process is `sudo`
+    /// its foreground process is `sudo`
+    runs_sudo: bool,
+    /// its tty, which a `sudo` in the foreground is looked for on
+    tty: String,
+    /// sudo's argument list, where the pane's foreground process is `sudo`;
+    /// filled by `panes`, as it asks `ps`
     sudo_args: Option<String>,
 }
 
@@ -258,7 +263,15 @@ fn panes() -> Vec<Pane> {
             .env_remove("TMUX")
             .env_remove("TMUX_PANE"),
     );
-    input_lines(&listed).map(Pane::parse).collect()
+    input_lines(&listed)
+        .map(|line| {
+            let mut pane = Pane::parse(line);
+            if pane.runs_sudo {
+                pane.sudo_args = sudo_args(&pane.tty);
+            }
+            pane
+        })
+        .collect()
 }
 
 /// sudo's argument list among the processes on `tty`, as `ps` prints it
@@ -291,10 +304,6 @@ impl Pane {
             .and_then(|rest| rest.strip_prefix(' '))
             .unwrap_or(&title)
             .to_string();
-        let command = fields.get(2).copied().unwrap_or_default();
-        let sudo_args = (command == "sudo")
-            .then(|| sudo_args(fields.get(5).copied().unwrap_or_default()))
-            .flatten();
         Pane {
             id: fields[0].to_string(),
             tag: fields
@@ -305,7 +314,9 @@ impl Pane {
             active: fields.get(4) == Some(&"1"),
             title: Value::String(title),
             glyph,
-            sudo_args,
+            runs_sudo: fields.get(2) == Some(&"sudo"),
+            tty: fields.get(5).copied().unwrap_or_default().to_string(),
+            sudo_args: None,
         }
     }
 }

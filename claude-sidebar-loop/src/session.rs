@@ -128,6 +128,13 @@ impl Session {
             _ => text(key).map(Some),
         };
         let state = State::from_word(&text("state")?)?;
+        let account = optional_text("account")?;
+        // what the hooks record, which a session of another account has none
+        // of: required of every other
+        let recorded = |key: &str| match &account {
+            Some(_) => Number::optional(field(key)),
+            None => Number::required(field(key)).map(Some),
+        };
         Ok(Session {
             id: text("session_id")?,
             pane: optional_text("tmux_pane")?,
@@ -135,9 +142,9 @@ impl Session {
             repo: optional_text("repo")?,
             name: optional_text("name")?,
             state,
-            since: Number::optional(field("since"))?.map(|n| n.value),
-            subagents: Number::optional(field("subagents"))?,
-            account: optional_text("account")?,
+            since: recorded("since")?.map(|n| n.value),
+            subagents: recorded("subagents")?,
+            account,
             shells: Number::optional(field("shells"))?.map_or(0, |n| n.value as u64),
             used_pct: Number::optional(field("context").get("used_pct"))?,
             desktop: field("entrypoint").as_str() == Some("claude-desktop"),
@@ -223,6 +230,8 @@ mod tests {
         for (field, bad) in [
             ("state", r#""asleep""#),
             ("since", r#""soon""#),
+            ("subagents", "null"),
+            ("since", "null"),
             ("session_id", "7"),
             ("tmux_pane", "7"),
         ] {
