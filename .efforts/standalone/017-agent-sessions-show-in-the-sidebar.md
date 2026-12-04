@@ -59,12 +59,12 @@ and it is shown as text, never used as a path, a pane or a command.
 - The picker's and `start`'s choice of launcher for a directory
 
 **Acceptance criteria:**
-- [ ] A pane running `claude-agent <dir>` is listed under this host, with the
+- [x] A pane running `claude-agent <dir>` is listed under this host, with the
       title's name, `<dir>`'s repo and the account's name, in both
       `claude-sidebar rows` and `claude-sessions`
-- [ ] The entry is idle under `✳` and working under `◐` or `◑`, in a check
+- [x] The entry is idle under `✳` and working under `◐` or `◑`, in a check
       that sets a pane's title
-- [ ] A pane whose `sudo` runs anything but `claude` is not listed
+- [x] A pane whose `sudo` runs anything but `claude` is not listed
 - [ ] Starting in a directory under `/home/agent/` runs `claude-agent`, and
       with no `claude-agent` on the PATH it is refused with a message
 - [ ] The README says how an other-account session is found, and what its
