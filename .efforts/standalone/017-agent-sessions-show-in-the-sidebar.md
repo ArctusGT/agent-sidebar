@@ -65,11 +65,11 @@ and it is shown as text, never used as a path, a pane or a command.
 - [x] The entry is idle under `✳` and working under `◐` or `◑`, in a check
       that sets a pane's title
 - [x] A pane whose `sudo` runs anything but `claude` is not listed
-- [ ] Starting in a directory under `/home/agent/` runs `claude-agent`, and
+- [x] Starting in a directory under `/home/agent/` runs `claude-agent`, and
       with no `claude-agent` on the PATH it is refused with a message
-- [ ] The README says how an other-account session is found, and what its
+- [x] The README says how an other-account session is found, and what its
       entry cannot show
-- [ ] Whether Claude Code's title marks a session waiting on a permission
+- [x] Whether Claude Code's title marks a session waiting on a permission
       prompt or a question is reported to the Maintainer, with how it was
       observed
 - [ ] **Maintainer:** on remote-1, a session started with `claude-agent

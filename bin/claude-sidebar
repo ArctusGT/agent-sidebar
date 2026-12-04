@@ -61,7 +61,10 @@
 #                     `~` (the default), a path from `~` as `repos` prints it,
 #                     or an absolute one, made first if missing. In the tmux
 #                     session named for DIR as `attach` names a repo's,
-#                     created if absent
+#                     created if absent. A DIR under another account's home
+#                     (beside $HOME) runs `claude-agent DIR`, as an account
+#                     whose session the sidebar lists from outside, and is
+#                     refused, status 3, where claude-agent is not on the PATH
 #   repos             print the git repos under the home directory, one path
 #                     from `~` per line, `~` itself first: to four directories
 #                     down, hidden directories skipped
@@ -300,10 +303,18 @@ attach() { # $1 session id
 # the pane of a new window running `claude` in directory $1 on this host: `~`
 # (the default), a path under it written from `~` as `repos` prints it, or an
 # absolute path. In the tmux session named for the directory as `attach` names
-# a repo's, created if absent; fails where `mkdir -p` does
+# a repo's, created if absent; fails where `mkdir -p` does. A directory under
+# another account's home, which this one cannot see into, is started with
+# `claude-agent DIR` instead, where that is on the PATH, else it fails with
+# status 3
 start() { # $1 directory
   local dir
   dir=$(expand_home "${1:-\~}")
+  if [[ $dir == "${HOME%/*}"/* && $dir != "$HOME"/* ]]; then
+    command -v claude-agent >/dev/null 2>&1 || return 3
+    open_in "$(tmux_session_for "$dir")" -P -F '#{pane_id}' claude-agent "$dir"
+    return
+  fi
   [[ -d $dir ]] || mkdir -p "$dir" || return 1
   open_in "$(tmux_session_for "$dir")" -P -F '#{pane_id}' -c "$dir" claude
 }
@@ -534,6 +545,8 @@ new() { # $1 ssh host, $2 relay session, $3 directory
     local pane
     if pane=$(start_on "$host" "$dir"); then
       jump "$host" "$pane" "$relay"
+    elif (($? == 3)); then
+      tmux display-message "no new session: $dir is under another account's home, and ${host:-this host} has no claude-agent on its PATH"
     else
       tmux display-message "no new session: ${host:-this host} did not start one"
     fi

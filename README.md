@@ -32,7 +32,9 @@ the state word after each (`replay-state.txt` holds the sequences it checks),
 `claude-sessions` and with an earlier revision, `stopped-subagents.sh` checks
 that both gathers leave out a subagent whose transcript ends in an interrupt,
 `interrupted-turn.sh` that both close the turn of a session whose own transcript
-ends in one, `profile.sh` measures
+ends in one, `agent-session.sh` that both list a session another account runs
+(see below) and that a directory under another account's home starts through
+`claude-agent`, `profile.sh` measures
 processor (CPU) use, and `install.sh` runs the repo's installer for each role
 under a scratch HOME. Each runs in a directory of its own, and in tmux servers
 of its own where it needs one, so none touches the usual tmux or a running
@@ -207,6 +209,31 @@ every second and at once when a tmux client changes session or window, and from
 one poll at a time over one shared ssh connection, each starting a second after
 the last ended, or at once on a kick, and a rebuild reads the latest answer
 kept for each, so a host that does not answer holds up no other.
+
+### A session another account runs
+
+`claude-agent DIR` runs Claude Code as the local account `agent`:
+`sudo --set-home --user=agent -- bash -c 'cd "$1" && shift && exec
+/usr/local/bin/claude "$@"' bash DIR`. The account runs none of the hooks and
+the sidebar parses nothing it writes, so its session is found from outside, as
+a pane whose foreground process is `sudo`: tmux gives the pane's tty, and `ps`
+on it gives sudo's argument list, which any account can read. A pane whose
+`sudo` runs claude is an entry, under its host, whose
+state is its title's glyph (`✳` idle, `◐` or `◑` working), name the title
+without the glyph, repo the `DIR` in the argument list, and whose status line
+shows `@agent`, the account (sudo's `--user`), where another entry shows its
+session id. A pane whose title has no glyph, or whose `sudo` runs anything but
+claude, is left out. The title is shown as text and used as nothing else.
+
+The entry cannot show what only the session knows: its age in the state, context
+use, cost, subagents, shells and session id are absent, not guessed, and
+nothing in it goes waiting or carries the unseen `●`. A jump, `M-w` and the
+frame's up and down treat it as any pane.
+
+Starting a session in a directory under another account's home (a sibling of
+`$HOME`) runs `claude-agent DIR` where that is on the PATH, and else is refused
+with a message in tmux's line. The picker and a hotkey start through `start`,
+so both do.
 
 These are the default keys, and the file below rebinds the ones it names.
 
