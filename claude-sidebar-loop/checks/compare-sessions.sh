@@ -24,6 +24,14 @@
 # state's cwd where there are none (checked against the fixture, not only
 # against each other); `cwd` stays the state's. With no records a session is
 # live by its state file's pid, and with them by its record's.
+# Panes whose foreground process is `sudo` (a stub `ps -t` gives each one's
+# argument list): one running claude as another account with its directory,
+# one with `-u` and no directory, one with no glyph in its title, one running
+# `sleep`, one in a directory with a space, and two running `tail -f` and
+# `cat` on a path ending in claude, one `tail -f exec claude`, and one with no
+# command at all. Both gathers list the one with a directory,
+# the `-u` one and the one with a space, as `claude-agent` sessions, and not
+# the others.
 # Every state file is one claude-session-state wrote, with a main-agent and a
 # subagent wait standing. Runs every case twice: with the records, and with no
 # records (pids from the state files: live, dead, none). The panes are a file
@@ -62,6 +70,24 @@ shells_started || { echo "the fixture's two shells did not start" >&2; exit 1; }
 mkdir -p "$work/bin" "$work/started/.git" "$work/moved/.git"
 { echo '#!/bin/sh'; echo "cat '$work/panes'"; } >"$work/bin/tmux"; chmod +x "$work/bin/tmux"
 { echo '#!/bin/sh'; echo "exec '$binary' sessions"; } >"$work/new"; chmod +x "$work/new"
+# `ps -t TTY` gives the argument list of the sudo on that tty, from the file
+# $work/sudo-args; any other ps is the real one
+cat >"$work/bin/ps" <<'STUB'
+#!/bin/sh
+[ "$1" = -t ] || exec /bin/ps "$@"
+sed -n "s|^${2}	||p" "$(dirname "$0")/../sudo-args"
+STUB
+chmod +x "$work/bin/ps"
+launch='sudo --set-home --user=agent -- bash -c cd "$1" && shift && exec /usr/local/bin/claude "$@" bash'
+{ printf 'ttyfx8\t%s /home/agent/platform-infra\n' "$launch"
+  printf 'ttyfx9\t/usr/bin/sudo -u agent -- claude\n'
+  printf 'ttyfxa\t%s /home/agent/x\n' "$launch"
+  printf 'ttyfxb\tsudo --user=agent -- sleep 600\n'
+  printf 'ttyfxc\t%s %s/x y\n' "$launch" "$work"
+  printf 'ttyfxd\tsudo -u agent -- tail -f /var/log/claude\n'
+  printf 'ttyfxe\tsudo -u agent -- cat /home/agent/claude\n'
+  printf 'ttyfxf\tsudo -u agent -- tail -f exec claude\n'
+  printf 'ttyfxg\tsudo -u agent -- \n'; } >"$work/sudo-args"
 
 fixture_state() { # $1 dir, $2 sid, $3 pid ("" for none), $4 pane ("" for none), $5 used_pct literal, $6 entrypoint
   # the state file is the one claude-session-state writes (a main-agent and a
@@ -128,13 +154,22 @@ build() { # $1 fixture root, $2 with|without records
 status=0
 for mode in with without; do
   cp "$panes_file" "$work/panes"
-  printf '%%fx1\tfx-job\tclaude\t1\t1\tjobfx\n' >>"$work/panes"
-  printf '%%fx2\tgone-session\tclaude\t\t0\t✳ nothing\n' >>"$work/panes"
-  printf '%%fx3\t\tclaude\t\t1\t◐ ctx-fx-titled\n' >>"$work/panes"
-  printf '%%fx4\tfx-cleared-old\tclaude\t\t0\t✳ ctx-fx-cleared\n' >>"$work/panes"
-  printf '%%fx5\tfx-cleared\tclaude\t\t1\t✳ ctx-fx-cleared\n' >>"$work/panes"
-  printf '%%fx6\tfx-recorded\tclaude\t\t1\t✳ ctx-fx-recorded\n' >>"$work/panes"
-  printf '%%fx7\t\tclaude\t\t1\t✳ ctx-fx-recorded\n' >>"$work/panes"
+  printf '%%fx1\tfx-job\tclaude\t1\t1\t\tjobfx\n' >>"$work/panes"
+  printf '%%fx2\tgone-session\tclaude\t\t0\t\t✳ nothing\n' >>"$work/panes"
+  printf '%%fx3\t\tclaude\t\t1\t\t◐ ctx-fx-titled\n' >>"$work/panes"
+  printf '%%fx4\tfx-cleared-old\tclaude\t\t0\t\t✳ ctx-fx-cleared\n' >>"$work/panes"
+  printf '%%fx5\tfx-cleared\tclaude\t\t1\t\t✳ ctx-fx-cleared\n' >>"$work/panes"
+  printf '%%fx6\tfx-recorded\tclaude\t\t1\t\t✳ ctx-fx-recorded\n' >>"$work/panes"
+  printf '%%fx7\t\tclaude\t\t1\t\t✳ ctx-fx-recorded\n' >>"$work/panes"
+  printf '%%fx8\t\tsudo\t\t0\t/dev/ttyfx8\t✳ agent one\n' >>"$work/panes"
+  printf '%%fx9a\t\tsudo\t\t1\t/dev/ttyfx9\t◐ agent two\n' >>"$work/panes"
+  printf '%%fxa\t\tsudo\t\t1\t/dev/ttyfxa\tno glyph\n' >>"$work/panes"
+  printf '%%fxb\t\tsudo\t\t1\t/dev/ttyfxb\t✳ not claude\n' >>"$work/panes"
+  printf '%%fxc\t\tsudo\t\t1\t/dev/ttyfxc\t◑ in my home\n' >>"$work/panes"
+  printf '%%fxd\t\tsudo\t\t1\t/dev/ttyfxd\t✳ tailing\n' >>"$work/panes"
+  printf '%%fxe\t\tsudo\t\t1\t/dev/ttyfxe\t✳ catting\n' >>"$work/panes"
+  printf '%%fxf\t\tsudo\t\t1\t/dev/ttyfxf\t✳ exec claude\n' >>"$work/panes"
+  printf '%%fxg\t\tsudo\t\t1\t/dev/ttyfxg\t✳ nothing run\n' >>"$work/panes"
   for which in old new; do
     build "$work/$mode-$which" "$mode"
     script=$reference; [[ $which == new ]] && script=$work/new

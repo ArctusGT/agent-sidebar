@@ -78,10 +78,13 @@ pub struct Session {
     /// the name Claude Code or the status line gave it
     pub name: Option<String>,
     pub state: State,
-    /// when it entered `state`, in seconds since the epoch
-    pub since: f64,
-    /// the subagents running
-    pub subagents: Number,
+    /// when it entered `state`, in seconds since the epoch; none for a
+    /// session of another account, whose hooks do not run
+    pub since: Option<f64>,
+    /// the subagents running; none for a session of another account
+    pub subagents: Option<Number>,
+    /// the account a session of another account runs as
+    pub account: Option<String>,
     /// the Bash tool commands running under its process, a background one
     /// outliving the turn that started it. 0 where the host's output has no
     /// such field
@@ -103,7 +106,7 @@ pub struct Session {
 impl Session {
     /// whether it has subagents running
     pub fn subagents_running(&self) -> bool {
-        self.subagents.value > 0.0
+        self.subagents.as_ref().is_some_and(|n| n.value > 0.0)
     }
 
     /// whether it has Bash commands running under it
@@ -125,6 +128,13 @@ impl Session {
             _ => text(key).map(Some),
         };
         let state = State::from_word(&text("state")?)?;
+        let account = optional_text("account")?;
+        // what the hooks record, which a session of another account has none
+        // of: required of every other
+        let recorded = |key: &str| match &account {
+            Some(_) => Number::optional(field(key)),
+            None => Number::required(field(key)).map(Some),
+        };
         Ok(Session {
             id: text("session_id")?,
             pane: optional_text("tmux_pane")?,
@@ -132,8 +142,9 @@ impl Session {
             repo: optional_text("repo")?,
             name: optional_text("name")?,
             state,
-            since: Number::required(field("since"))?.value,
-            subagents: Number::required(field("subagents"))?,
+            since: recorded("since")?.map(|n| n.value),
+            subagents: recorded("subagents")?,
+            account,
             shells: Number::optional(field("shells"))?.map_or(0, |n| n.value as u64),
             used_pct: Number::optional(field("context").get("used_pct"))?,
             desktop: field("entrypoint").as_str() == Some("claude-desktop"),
@@ -161,7 +172,7 @@ mod tests {
         let session = parse(WHOLE).unwrap();
         assert_eq!(session.pane.as_deref(), Some("%3"));
         assert_eq!(session.state, State::Waiting);
-        assert_eq!(session.subagents.text, "2.0");
+        assert_eq!(session.subagents.unwrap().text, "2.0");
         assert_eq!(session.used_pct.unwrap().text, "42.50");
         assert!(!session.desktop);
     }
@@ -203,11 +214,24 @@ mod tests {
     }
 
     #[test]
+    fn a_session_of_another_account_has_no_age_or_subagents() {
+        let session = parse(
+            r#"{"session_id":"sudo:%3","state":"idle","since":null,"subagents":null,
+                "shells":null,"context":null,"account":"agent"}"#,
+        )
+        .unwrap();
+        assert_eq!(session.account.as_deref(), Some("agent"));
+        assert_eq!((session.since, session.subagents), (None, None));
+        assert_eq!(parse(WHOLE).unwrap().account, None);
+    }
+
+    #[test]
     fn a_session_with_a_field_of_the_wrong_kind_is_an_error() {
         for (field, bad) in [
             ("state", r#""asleep""#),
             ("since", r#""soon""#),
             ("subagents", "null"),
+            ("since", "null"),
             ("session_id", "7"),
             ("tmux_pane", "7"),
         ] {

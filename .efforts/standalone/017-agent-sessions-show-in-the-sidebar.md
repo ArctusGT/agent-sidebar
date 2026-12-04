@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** a Claude session the Maintainer starts as an unprivileged account through `claude-agent` is listed, jumped to and started from the sidebar like their own, read from outside the session, so nothing that account writes is parsed by the sidebar
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** []
 
 **Current behavior:**
@@ -59,17 +59,17 @@ and it is shown as text, never used as a path, a pane or a command.
 - The picker's and `start`'s choice of launcher for a directory
 
 **Acceptance criteria:**
-- [ ] A pane running `claude-agent <dir>` is listed under this host, with the
+- [x] A pane running `claude-agent <dir>` is listed under this host, with the
       title's name, `<dir>`'s repo and the account's name, in both
       `claude-sidebar rows` and `claude-sessions`
-- [ ] The entry is idle under `✳` and working under `◐` or `◑`, in a check
+- [x] The entry is idle under `✳` and working under `◐` or `◑`, in a check
       that sets a pane's title
-- [ ] A pane whose `sudo` runs anything but `claude` is not listed
-- [ ] Starting in a directory under `/home/agent/` runs `claude-agent`, and
+- [x] A pane whose `sudo` runs anything but `claude` is not listed
+- [x] Starting in a directory under `/home/agent/` runs `claude-agent`, and
       with no `claude-agent` on the PATH it is refused with a message
-- [ ] The README says how an other-account session is found, and what its
+- [x] The README says how an other-account session is found, and what its
       entry cannot show
-- [ ] Whether Claude Code's title marks a session waiting on a permission
+- [x] Whether Claude Code's title marks a session waiting on a permission
       prompt or a question is reported to the Maintainer, with how it was
       observed
 - [ ] **Maintainer:** on remote-1, a session started with `claude-agent
@@ -87,3 +87,20 @@ and it is shown as text, never used as a path, a pane or a command.
 - Listing the other account's repos in the picker: its home lists nothing to
   the Maintainer
 - Sessions run as another account on remote hosts
+
+**Open for the Maintainer:**
+- Whether Claude Code's title carries `◐`/`◑` while working: on 2.1.335 on the
+  Mac it stayed `✳` mid-turn, and also while a permission prompt waited, so the
+  title marks no waiting. A sample of an agent pane on remote-1 decides the
+  working half of the first **Maintainer:** criterion.
+- The entry carries a made-up id, `sudo:<pane>`, where the slice says the
+  session id is shown as absent, not guessed.
+- Inside a `bash -c` script, `exec claude` counts anywhere, not only in the
+  launcher's exact shape: `bash -c 'tail -f /x; exec claude'` as `agent` is
+  listed.
+- "Another account's home" is any sibling of `$HOME`, so `/Users/Shared/x` on
+  the Mac also goes through `claude-agent`.
+- Round-3 nits not taken: README line length near the id sentence, the
+  README's wording looser than the code, the compare-sessions.sh header
+  enumerating the fixtures, the null guard for an empty sudo command, and the
+  removed missing-state-directory comment.

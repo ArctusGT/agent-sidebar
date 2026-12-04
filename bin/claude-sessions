@@ -35,27 +35,49 @@
 # that pane is the other session's entry. A pre-warmed spare, which a `claude
 # daemon` keeps idle for its next background job and which has nothing to
 # attach to, is left out.
+# A pane whose foreground process is `sudo` running `claude` as another
+# account, as `claude-agent DIR` starts it, is a session too, read from outside
+# it: nothing that account writes is read, bar the pane's title, taken as text.
+# Its object has `account` (sudo's --user, `root` for none) and a `session_id`
+# of `sudo:` and its pane; `state` from the title's glyph (idle ✳, working ◐
+# ◑; a pane with no glyph is left out); `name` the title less the glyph;
+# `repo` the DIR in sudo's argument list (HOME as `~`), null where it names
+# none; and `since`, `subagents`, `shells`, `context` and `cwd` null, which
+# nothing outside the session knows. Jumps and the frame's up and down treat
+# it as any other pane.
 # claude-sidebar-loop (the repo's crate) reads this host's sessions by these
 # same rules, in its `sessions`; change both. The loop's gather reads the host
 # it runs on through the binary; this is read on the hosts it reaches over ssh,
 # and by `claude-sidebar attach` on every host.
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 dir=${XDG_STATE_HOME:-$HOME/.local/state}/claude-sessions
-[[ -d $dir ]] || exit 0
 shopt -s nullglob extglob
 
 # every pane on the default server, even when run from inside the sidebar's
 # frame: its id, its @claude_attach tag, whether it runs Claude Code, whether
 # its window carries @claude_wait (unseen news), whether its window is the
-# active one of its session, and its title with Claude
-# Code's status glyph (idle ✳, working ◐ ◑) taken off
-panes=$(env -u TMUX -u TMUX_PANE tmux -u list-panes -a \
-  -F '#{pane_id}	#{@claude_attach}	#{pane_current_command}	#{@claude_wait}	#{window_active}	#{pane_title}' 2>/dev/null |
-  jq -Rn '[inputs | split("\t") | {id: .[0], tag: .[1], runs_claude: (.[2] == "claude"),
+# active one of its session, its tty and its title with Claude
+# Code's status glyph (idle ✳, working ◐ ◑) taken off, the glyph kept
+listing=$(env -u TMUX -u TMUX_PANE tmux -u list-panes -a \
+  -F '#{pane_id}	#{@claude_attach}	#{pane_current_command}	#{@claude_wait}	#{window_active}	#{pane_tty}	#{pane_title}' 2>/dev/null)
+panes=$(printf %s "$listing" | jq -Rn '[inputs | split("\t") | {id: .[0], tag: .[1], runs_claude: (.[2] == "claude"),
            waiting: ((.[3] // "") != ""),
            active: (.[4] == "1"),
-           title: (.[5:] | join("\t") | sub("^[✳◐◑] "; ""))}]')
+           glyph: (.[6:] | join("\t") | capture("^(?<g>[✳◐◑]) ")?.g // ""),
+           title: (.[6:] | join("\t") | sub("^[✳◐◑] "; ""))}]')
 [[ -n $panes ]] || panes='[]'
+
+# {pane: sudo's argument list} of each pane whose foreground process is
+# `sudo`, from the processes on its tty
+sudo_args=$(
+  while IFS=$'\t' read -r pane command tty; do
+    [[ $command == sudo ]] || continue
+    ps -t "${tty#/dev/}" -o args= 2>/dev/null |
+      awk '$1 == "sudo" || $1 ~ /\/sudo$/ {print; exit}' |
+      jq -Rn --arg pane "$pane" '[inputs] | select(length > 0) | {($pane): .[0]}'
+  done < <(printf %s "$listing" | awk -F'\t' '{print $1 "\t" $3 "\t" $6}') |
+    jq -sc 'add // {}')
+[[ -n $sudo_args ]] || sudo_args='{}'
 
 # {session id: {name, spare, kind, jobId, parkedJobId, pid, cwd}} from Claude
 # Code's own records (~/.claude/sessions/<pid>.json); keyed by id, since
@@ -66,10 +88,7 @@ records=$(cat ~/.claude/sessions/*.json </dev/null 2>/dev/null |
   jq -sc 'map({(.sessionId): {name, spare, kind, jobId, parkedJobId, pid, cwd}}) | add // {}' 2>/dev/null)
 [[ -n $records ]] || records='{}'
 
-# this and the exit after the loop are not only shortcuts: jq given no files
-# reads the caller's stdin
 state_files=("$dir"/!(*.context).json)
-((${#state_files[@]})) || exit 0
 
 # the parent pid of every Bash tool command on this host, one per line: each
 # runs as a direct child of its session's Claude Code process, as
@@ -87,6 +106,8 @@ shell_parent_pids=$(ps -A -o ppid= -o args= 2>/dev/null |
 # from the records has ended. The directory is the record's cwd, where the
 # session started, else the state file's, where it is now
 session_pids() {
+  # jq given no files reads the caller's stdin
+  ((${#state_files[@]})) || return 0
   jq -r --argjson records "$records" '(input_filename | sub(".*/"; "") | rtrimstr(".json")) as $sid
     | [$sid, (if $records == {} then .pid else $records[$sid].pid end // ""),
        $records[$sid].cwd // .cwd // "", (.turn // false)]
@@ -196,7 +217,8 @@ while IFS=$'\x1f' read -r sid pid repo_dir turn; do
   done
   shell_lines+=$sid$'\x1f'$shell_count$'\n'
 done < <(session_pids)
-((${#live_files[@]})) || exit 0
+# jq given no files reads the caller's stdin
+((${#live_files[@]})) || live_files=(/dev/null)
 # {session id: repo}, {session id: shells} and {session id: true} for each
 # whose turn was interrupted
 repos=$(printf %s "$repo_lines" |
@@ -207,7 +229,7 @@ shell_counts=$(printf %s "$shell_lines" |
 interrupted=$(printf %s "$interrupted_lines" |
   jq -Rn '[inputs | {key: ., value: true}] | from_entries')
 
-jq -nc --argjson panes "$panes" --argjson records "$records" --argjson repos "$repos" \
+jq -nc --arg home "$HOME" --argjson sudo "$sudo_args" --argjson panes "$panes" --argjson records "$records" --argjson repos "$repos" \
   --argjson shells "$shell_counts" --argjson interrupted "$interrupted" "${subagent_counts[@]}" '
   # the state files in order, each with its session id from its name, and
   # {session id: context} from the context files among them. The counts are
@@ -274,6 +296,20 @@ jq -nc --argjson panes "$panes" --argjson records "$records" --argjson repos "$r
   # Null when none does
   | def showing($s; $pane): [$pane, ($panes[] | select(.tag == $s) | .id), $panes[].id]
       | map(select(. != null and $shows[.] == $s)) | .[0];
+  # the account and directory of a `sudo` argument list that runs claude, as
+  # `claude-agent DIR` starts it: `sudo OPTIONS -- bash -c SCRIPT bash DIR`
+  # with SCRIPT running claude by exec, or `sudo OPTIONS -- claude`; empty for any
+  # other, `claude` being the command word, or run by exec in a `bash -c` one
+  def claude_word: type == "string" and (. == "claude" or endswith("/claude"));
+  def launcher: .[0] == "bash" and .[1] == "-c";
+  def agent_run: capture("^(?:\\S*/)?sudo (?<opts>.*?) -- (?<cmd>.*)$")
+    | (.cmd | capture("^(?<run>.*?)(?: bash (?<dir>/.*))?$")) as $c
+    | ($c.run | split(" ")) as $w
+    | select(($w[0] | claude_word)
+              or ($w | launcher and any(range(0; length - 1); $w[.] == "exec" and ($w[. + 1] | claude_word))))
+    | {account: (.opts | capture("(?:^| )(?:--user[= ]|-u ?)(?<a>[^ ]+)")?.a // "root"),
+       dir: $c.dir};
+  (
   $sessions[]
   | .session_id as $s
   # an interactive client whose pane shows another session is left out: the
@@ -283,5 +319,20 @@ jq -nc --argjson panes "$panes" --argjson records "$records" --argjson repos "$r
   # whether the window of its pane carries @claude_wait: news not yet looked at
   | .unseen = (.tmux_pane as $pane | any($panes[]; .id == $pane and .waiting))
   # whether that window is the active one of its tmux session
-  | .active = (.tmux_pane as $pane | any($panes[]; .id == $pane and .active))' \
+  | .active = (.tmux_pane as $pane | any($panes[]; .id == $pane and .active))
+  ),
+  # then each pane whose `sudo` runs claude as another account, its state from
+  # the glyph of its title: a pane with none is left out
+  ($panes[] | select($sudo[.id]) | . as $pane
+   | ($sudo[.id] | agent_run) as $run
+   | ({"✳": "idle", "◐": "working", "◑": "working"}[$pane.glyph]) as $state
+   | select($state)
+   | {session_id: "sudo:\($pane.id)", tmux_pane: $pane.id, cwd: null,
+      repo: ($run.dir | if . == null then null
+                        elif . == $home then "~"
+                        elif startswith($home + "/") then "~/" + .[($home | length) + 1:]
+                        else . end),
+      name: ($pane.title | select(. != "")),
+      state: $state, since: null, subagents: null, shells: null, context: null,
+      account: $run.account, unseen: false, active: $pane.active})' \
   "${live_files[@]}"

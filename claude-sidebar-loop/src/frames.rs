@@ -333,16 +333,25 @@ impl Entry {
         // the id's first `STATUS_ID_LEN` characters, dimmed, then back to the
         // entry's own brightness (22 clears dim, which a background entry
         // then resumes)
-        let id_label = format!(" {DIM}{}\x1b[22m{dim}", short_id(&session.id, STATUS_ID_LEN));
+        // a session of another account shows the account in its place, the
+        // id being one the sidebar made up
+        let who = match &session.account {
+            Some(account) => format!("@{account}"),
+            None => short_id(&session.id, STATUS_ID_LEN).to_string(),
+        };
+        let id_label = format!(" {DIM}{who}\x1b[22m{dim}");
         let state = session.state.word();
-        let age = ago(view.now as f64 - session.since);
+        // none for a session of another account, whose last change is unknown
+        let age = session
+            .since
+            .map_or(String::new(), |since| format!(" {}", ago(view.now as f64 - since)));
         // running subagents in the working colour, so an idle session whose
         // subagents are still at work stands out
-        let subagents = &session.subagents;
-        let subagents_label = if session.subagents_running() {
-            format!("  {}", paint(&format!("+{}", subagents.text), ORANGE))
-        } else {
-            String::new()
+        let subagents_label = match &session.subagents {
+            Some(subagents) if session.subagents_running() => {
+                format!("  {}", paint(&format!("+{}", subagents.text), ORANGE))
+            }
+            _ => String::new(),
         };
         // shells still running once its turn is over, as a dev server it
         // started, in the working colour too; while it works its foreground
@@ -362,7 +371,7 @@ impl Entry {
         // reset at the end, or the dim of a background entry leaks into the
         // entries drawn after it
         let status_text = format!(
-            "   {state} {age}{unseen_label}{id_label}{subagents_label}{shells_label}{background_label}\n{indent}{dim}{context}{RESET}"
+            "   {state}{age}{unseen_label}{id_label}{subagents_label}{shells_label}{background_label}\n{indent}{dim}{context}{RESET}"
         );
         Entry {
             fields,
@@ -1003,7 +1012,8 @@ impl Clawd {
             State::Idle if session.shells_running() => (&self.checking_shells, phase()),
             State::Waiting if subagents_running => (&self.waiting_on_subagents, phase()),
             State::Waiting => (&self.waiting, phase()),
-            State::Idle if now as f64 - session.since > SLEEP_AFTER => {
+            // a session of another account has no age, so it never sleeps
+            State::Idle if session.since.is_some_and(|since| now as f64 - since > SLEEP_AFTER) => {
                 // whole poses, so sleepers change pose on the same frames
                 (&self.sleeping, phase() / POSE_FRAMES * POSE_FRAMES)
             }

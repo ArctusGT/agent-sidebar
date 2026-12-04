@@ -82,24 +82,30 @@ struct Pane {
     active: bool,
     /// with Claude Code's status glyph taken off
     title: Value,
+    /// the glyph Claude Code puts first in the title, if it does: idle ✳,
+    /// working ◐ ◑
+    glyph: Option<char>,
+    /// its foreground process is `sudo`
+    runs_sudo: bool,
+    /// its tty, on which the `sudo` in its foreground is looked for
+    tty: String,
+    /// sudo's argument list, where the pane's foreground process is `sudo`;
+    /// filled by `panes`, as it asks `ps`
+    sudo_args: Option<String>,
 }
 
 /// every live session, in the order of their state files, each its state
 /// file plus `name`, `subagents`, `context`, `repo`, `shells`, `tmux_pane`,
 /// `unseen` and `active`, as `claude-sessions` prints them; removes a dead
-/// session's files
+/// session's files. Then each session another account runs, read from its
+/// pane (see `other_account_sessions`)
 pub fn read(sources: &Sources) -> Vec<Value> {
-    if !sources.state.is_dir() {
-        return Vec::new();
-    }
     let records = records(&sources.records);
     let shells_by_parent = shells_by_parent();
     let sessions = live_sessions(&sources.state, &records, &shells_by_parent, &sources.home);
-    if sessions.is_empty() {
-        return sessions;
-    }
     let panes = panes();
     let shows = shows(&panes, &sessions, &records);
+    let other_accounts = other_account_sessions(&panes, &sources.home);
     sessions
         .into_iter()
         .filter(|session| !client_of_another(session, &shows, &records))
@@ -115,7 +121,91 @@ pub fn read(sources: &Sources) -> Vec<Value> {
             session.set("active", Value::Bool(pane.is_some_and(|p| p.active)));
             session
         })
+        .chain(other_accounts)
         .collect()
+}
+
+/// a session run as another account, as `claude-agent DIR` starts it: its
+/// pane's foreground process is `sudo OPTIONS -- bash -c SCRIPT bash DIR`
+/// with claude in SCRIPT. Read from outside, so only what the pane shows is
+/// known: `state` from its title's glyph (a pane with none is left out),
+/// `name` its title, `repo` the DIR (null for none), `account` sudo's --user
+/// (`root` for none); what only the session knows is null
+fn other_account_sessions(panes: &[Pane], home: &Path) -> Vec<Value> {
+    panes
+        .iter()
+        .filter_map(|pane| {
+            let (account, dir) = agent_run(pane.sudo_args.as_deref()?)?;
+            let state = match pane.glyph? {
+                '✳' => "idle",
+                _ => "working",
+            };
+            let text = |s: &str| Value::String(s.to_string());
+            let title = pane.title.as_str().unwrap_or_default();
+            let repo = dir.map_or(Value::Null, |dir| text(&under_home(dir, home)));
+            Some(Value::Object(vec![
+                ("session_id".into(), text(&format!("sudo:{}", pane.id))),
+                ("tmux_pane".into(), text(&pane.id)),
+                ("cwd".into(), Value::Null),
+                ("repo".into(), repo),
+                (
+                    "name".into(),
+                    if title.is_empty() { Value::Null } else { text(title) },
+                ),
+                ("state".into(), text(state)),
+                ("since".into(), Value::Null),
+                ("subagents".into(), Value::Null),
+                ("shells".into(), Value::Null),
+                ("context".into(), Value::Null),
+                ("account".into(), text(account)),
+                ("unseen".into(), Value::Bool(false)),
+                ("active".into(), Value::Bool(pane.active)),
+            ]))
+        })
+        .collect()
+}
+
+/// the account and the directory named in sudo's argument list `args`, if
+/// it runs claude: `sudo OPTIONS -- bash -c SCRIPT bash DIR`, where DIR is an
+/// absolute path; `claude-sessions` reads the same shape
+fn agent_run(args: &str) -> Option<(&str, Option<&str>)> {
+    let (sudo, rest) = args.split_once(' ')?;
+    if sudo != "sudo" && !sudo.ends_with("/sudo") {
+        return None;
+    }
+    let (options, command) = rest.split_once(" -- ")?;
+    let (run, dir) = match command.find(" bash /") {
+        Some(at) => (&command[..at], Some(&command[at + " bash ".len()..])),
+        None => (command, None),
+    };
+    // claude is the command word, or what the script of a `bash -c` execs
+    let is_claude = |word: &str| word == "claude" || word.ends_with("/claude");
+    let words: Vec<&str> = run.split(' ').collect();
+    let execs_claude = words.starts_with(&["bash", "-c"])
+        && words.windows(2).any(|pair| pair[0] == "exec" && is_claude(pair[1]));
+    if !words.first().is_some_and(|word| is_claude(word)) && !execs_claude {
+        return None;
+    }
+    let words: Vec<&str> = options.split(' ').collect();
+    let account = words
+        .iter()
+        .enumerate()
+        .find_map(|(i, word)| match word.strip_prefix("--user=") {
+            Some(user) => Some(user),
+            None if *word == "--user" || *word == "-u" => words.get(i + 1).copied(),
+            None => word.strip_prefix("-u").filter(|user| !user.is_empty()),
+        })
+        .unwrap_or("root");
+    Some((account, dir))
+}
+
+/// `dir` with `home` written as `~`
+fn under_home(dir: &str, home: &Path) -> String {
+    match Path::new(dir).strip_prefix(home) {
+        Ok(rest) if rest.as_os_str().is_empty() => "~".into(),
+        Ok(rest) => format!("~/{}", rest.display()),
+        Err(_) => dir.to_string(),
+    }
 }
 
 /// whether `session` is an interactive client whose pane shows another
@@ -174,26 +264,50 @@ fn panes() -> Vec<Pane> {
                 "list-panes",
                 "-a",
                 "-F",
-                "#{pane_id}\t#{@claude_attach}\t#{pane_current_command}\t#{@claude_wait}\t#{window_active}\t#{pane_title}",
+                "#{pane_id}\t#{@claude_attach}\t#{pane_current_command}\t#{@claude_wait}\t#{window_active}\t#{pane_tty}\t#{pane_title}",
             ])
             .env_remove("TMUX")
             .env_remove("TMUX_PANE"),
     );
-    input_lines(&listed).map(Pane::parse).collect()
+    input_lines(&listed)
+        .map(|line| {
+            let mut pane = Pane::parse(line);
+            if pane.runs_sudo {
+                pane.sudo_args = sudo_args(&pane.tty);
+            }
+            pane
+        })
+        .collect()
+}
+
+/// sudo's argument list among the processes on `tty`, as `ps` prints it
+fn sudo_args(tty: &str) -> Option<String> {
+    let tty = tty.strip_prefix("/dev/").unwrap_or(tty);
+    let listed = gather::output(Command::new("ps").args(["-t", tty, "-o", "args="]));
+    listed
+        .lines()
+        .find(|line| {
+            let command = line.split(' ').next().unwrap_or_default();
+            command == "sudo" || command.ends_with("/sudo")
+        })
+        .map(String::from)
 }
 
 impl Pane {
     /// a line of the list above, its title with Claude Code's status glyph
-    /// (idle ✳, working ◐ ◑) taken off
+    /// (idle ✳, working ◐ ◑) taken off and kept
     fn parse(line: &str) -> Pane {
         let fields: Vec<&str> = line.split('\t').collect();
         let title = fields
-            .get(5..)
+            .get(6..)
             .map(|rest| rest.join("\t"))
             .unwrap_or_default();
-        let title = ["✳ ", "◐ ", "◑ "]
-            .iter()
-            .find_map(|glyph| title.strip_prefix(glyph))
+        let glyph = ['✳', '◐', '◑']
+            .into_iter()
+            .find(|glyph| title.starts_with(&format!("{glyph} ")));
+        let title = glyph
+            .and_then(|glyph| title.strip_prefix(glyph))
+            .and_then(|rest| rest.strip_prefix(' '))
             .unwrap_or(&title)
             .to_string();
         Pane {
@@ -205,6 +319,10 @@ impl Pane {
             waiting: fields.get(3).is_some_and(|wait| !wait.is_empty()),
             active: fields.get(4) == Some(&"1"),
             title: Value::String(title),
+            glyph,
+            runs_sudo: fields.get(2) == Some(&"sudo"),
+            tty: fields.get(5).copied().unwrap_or_default().to_string(),
+            sudo_args: None,
         }
     }
 }
@@ -681,14 +799,14 @@ mod tests {
         // /clear in an attached job left %1 tagged with the old id, showing
         // the session by its title, and the sidebar then attached it in %2
         let sessions = r#"{"session_id": "new", "name": "push", "tmux_pane": null}"#;
-        let panes = ["%1\told\tclaude\t\t0\t✳ push", "%2\tnew\tclaude\t\t1\t✳ push"];
+        let panes = ["%1\told\tclaude\t\t0\t\t✳ push", "%2\tnew\tclaude\t\t1\t\t✳ push"];
         assert_eq!(pane_of("new", sessions, &panes).as_deref(), Some("%2"));
     }
 
     #[test]
     fn a_session_keeps_its_recorded_pane_before_one_tagged_with_it() {
         let sessions = r#"{"session_id": "s", "name": "push", "tmux_pane": "%2"}"#;
-        let panes = ["%1\ts\tclaude\t\t0\t✳ push", "%2\t\tclaude\t\t1\t✳ push"];
+        let panes = ["%1\ts\tclaude\t\t0\t\t✳ push", "%2\t\tclaude\t\t1\t\t✳ push"];
         assert_eq!(pane_of("s", sessions, &panes).as_deref(), Some("%2"));
     }
 
@@ -756,5 +874,42 @@ mod tests {
         let mut waiting = entry(r#"{"state":"waiting","turn":true,"waits":["main"]}"#);
         close_turn(&mut waiting);
         assert_eq!(waiting.to_string(), r#"{"state":"waiting","turn":false,"waits":["main"]}"#);
+    }
+
+    const LAUNCH: &str = "sudo --set-home --user=agent -- bash -c cd \"$1\" && shift && exec /usr/local/bin/claude \"$@\" bash";
+
+    #[test]
+    fn sudo_running_claude_names_its_account_and_directory() {
+        let args = format!("{LAUNCH} /home/agent/platform infra");
+        assert_eq!(agent_run(&args), Some(("agent", Some("/home/agent/platform infra"))));
+        assert_eq!(agent_run("/usr/bin/sudo -u bob -- claude"), Some(("bob", None)));
+    }
+
+    #[test]
+    fn sudo_running_anything_but_claude_is_not_an_agent_session() {
+        assert_eq!(agent_run("sudo --user=agent -- sleep 600"), None);
+        assert_eq!(agent_run("sudo -u agent -- tail -f /var/log/claude"), None);
+        assert_eq!(agent_run("sudo -u agent -- cat /home/agent/claude"), None);
+        assert_eq!(agent_run("sudo -u agent -- tail -f exec claude"), None);
+        assert_eq!(agent_run("sudo -u agent -- "), None);
+        assert_eq!(agent_run("sudo -u agent -- bash -c ls bash /home/agent/claude"), None);
+        assert_eq!(agent_run("ssh host -- claude"), None);
+    }
+
+    #[test]
+    fn a_pane_with_no_glyph_or_no_sudo_is_not_listed() {
+        let pane = |title: &str, sudo: Option<&str>| Pane {
+            sudo_args: sudo.map(String::from),
+            ..Pane::parse(&format!("%1\t\tsudo\t\t0\t\t{title}"))
+        };
+        let home = Path::new("/home/glen");
+        let args = format!("{LAUNCH} /home/glen/x");
+        let listed = other_account_sessions(
+            &[pane("✳ a", Some(&args)), pane("a", Some(&args)), pane("✳ a", None)],
+            home,
+        );
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].get("repo").as_str(), Some("~/x"));
+        assert_eq!(listed[0].get("state").as_str(), Some("idle"));
     }
 }
