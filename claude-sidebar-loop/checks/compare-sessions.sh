@@ -27,8 +27,10 @@
 # Panes whose foreground process is `sudo` (a stub `ps -t` gives each one's
 # argument list): one running claude as another account with its directory,
 # one with `-u` and no directory, one with no glyph in its title, one running
-# `sleep`, and one in a directory with a space. Both gathers list the first,
-# second and fifth, as `claude-agent` sessions, and not the others.
+# `sleep`, one in a directory with a space, and two running `tail -f` and
+# `cat` on a path ending in claude. Both gathers list the one with a directory,
+# the `-u` one and the one with a space, as `claude-agent` sessions, and not
+# the others.
 # Every state file is one claude-session-state wrote, with a main-agent and a
 # subagent wait standing. Runs every case twice: with the records, and with no
 # records (pids from the state files: live, dead, none). The panes are a file
@@ -80,7 +82,9 @@ launch='sudo --set-home --user=agent -- bash -c cd "$1" && shift && exec /usr/lo
   printf 'ttyfx9\t/usr/bin/sudo -u agent -- claude\n'
   printf 'ttyfxa\t%s /home/agent/x\n' "$launch"
   printf 'ttyfxb\tsudo --user=agent -- sleep 600\n'
-  printf 'ttyfxc\t%s %s/x y\n' "$launch" "$work"; } >"$work/sudo-args"
+  printf 'ttyfxc\t%s %s/x y\n' "$launch" "$work"
+  printf 'ttyfxd\tsudo -u agent -- tail -f /var/log/claude\n'
+  printf 'ttyfxe\tsudo -u agent -- cat /home/agent/claude\n'; } >"$work/sudo-args"
 
 fixture_state() { # $1 dir, $2 sid, $3 pid ("" for none), $4 pane ("" for none), $5 used_pct literal, $6 entrypoint
   # the state file is the one claude-session-state writes (a main-agent and a
@@ -159,6 +163,8 @@ for mode in with without; do
   printf '%%fxa\t\tsudo\t\t1\t/dev/ttyfxa\tno glyph\n' >>"$work/panes"
   printf '%%fxb\t\tsudo\t\t1\t/dev/ttyfxb\t✳ not claude\n' >>"$work/panes"
   printf '%%fxc\t\tsudo\t\t1\t/dev/ttyfxc\t◑ in my home\n' >>"$work/panes"
+  printf '%%fxd\t\tsudo\t\t1\t/dev/ttyfxd\t✳ tailing\n' >>"$work/panes"
+  printf '%%fxe\t\tsudo\t\t1\t/dev/ttyfxe\t✳ catting\n' >>"$work/panes"
   for which in old new; do
     build "$work/$mode-$which" "$mode"
     script=$reference; [[ $which == new ]] && script=$work/new

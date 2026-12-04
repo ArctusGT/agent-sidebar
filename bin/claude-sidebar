@@ -52,14 +52,17 @@
 #                     tmux session SESSION if none is. With no PANE, opens
 #                     background Claude session ID first
 #   new HOST SESSION [DIR]
-#                     start `claude` in directory DIR (as `start` takes it,
+#                     start `claude` (or `claude-agent`, as `start` says) in
+#                     directory DIR (as `start` takes it,
 #                     default `~`) of HOST (empty = this one), through `start`
 #                     there, then show it as `jump` does. A host that does not
 #                     answer is reported in tmux's message line, and nothing is
 #                     opened
 #   start [DIR]       print the pane of a new window running `claude` in DIR:
 #                     `~` (the default), a path from `~` as `repos` prints it,
-#                     or an absolute one, made first if missing. In the tmux
+#                     or an absolute one, made first if missing (not under
+#                     another account's home, which this one cannot make
+#                     anything in). In the tmux
 #                     session named for DIR as `attach` names a repo's,
 #                     created if absent. A DIR under another account's home
 #                     (beside $HOME) runs `claude-agent DIR`, as an account

@@ -212,28 +212,26 @@ kept for each, so a host that does not answer holds up no other.
 
 ### A session another account runs
 
-`claude-agent DIR` runs Claude Code as the local account `agent`:
-`sudo --set-home --user=agent -- bash -c 'cd "$1" && shift && exec
-/usr/local/bin/claude "$@"' bash DIR`. The account runs none of the hooks and
-the sidebar parses nothing it writes, so its session is found from outside, as
-a pane whose foreground process is `sudo`: tmux gives the pane's tty, and `ps`
-on it gives sudo's argument list, which any account can read. A pane whose
-`sudo` runs claude is an entry under its host. Its state is its title's glyph
-(`✳` idle, `◐` or `◑` working); its name is the title without the glyph; its
-repo is the `DIR` in the argument list; and its status line shows `@agent`, the
-account (sudo's `--user`), where another entry shows its session id. A pane
-whose title has no glyph, or whose `sudo` runs anything but claude, is left
-out. The title is shown as text and used as nothing else.
+`claude-agent DIR` runs Claude Code as the local account `agent`, through
+`sudo`. That account runs none of the hooks, and the sidebar reads nothing it
+writes, so its session is found from outside: a pane whose foreground process is
+`sudo` running claude is an entry, with its state from the glyph in the pane's
+title (`✳` idle, `◐` or `◑` working), its name the title, its repo the `DIR`
+`claude-agent` was given, and `@agent`, the account, in its status line where
+another entry shows its session id (`root` where `sudo` names no `--user`). A
+pane with no glyph in its title is left out. The title is shown as text and
+used as nothing else.
 
-The entry cannot show what only the session knows: its age in the state, context
-use, cost, subagents, shells and session id are absent, not guessed, and
-nothing in it goes waiting or carries the unseen `●`. A jump, `M-w` and the
-frame's up and down treat it as any pane.
+The entry cannot show what only the session knows: its age in the state,
+context use, subagents and shells are absent, not guessed, its id is one the
+sidebar made up from the pane, and nothing in it goes waiting or carries the
+unseen `●`. A jump, `M-w` and the frame's up and down treat it as any pane.
 
 Starting a session in a directory under another account's home (a sibling of
 `$HOME`) runs `claude-agent DIR` where that is on the PATH, and else is refused
-with a message in tmux's line. The picker and a hotkey start through `start`,
-so both do.
+with a message in tmux's line. The directory is not made if missing, since this
+account cannot make anything there. The picker and a hotkey start through
+`start`, so both do.
 
 These are the default keys, and the file below rebinds the ones it names.
 
