@@ -63,7 +63,7 @@ listing=$(env -u TMUX -u TMUX_PANE tmux -u list-panes -a \
 panes=$(printf %s "$listing" | jq -Rn '[inputs | split("\t") | {id: .[0], tag: .[1], runs_claude: (.[2] == "claude"),
            waiting: ((.[3] // "") != ""),
            active: (.[4] == "1"),
-           glyph: (.[6:] | join("\t") | capture("^(?<g>[✳◐◑]) ")?.g // ""),
+           glyph: (.[6:] | join("\t") | (capture("^(?<g>[✳◐◑]) ") | .g)? // ""),
            title: (.[6:] | join("\t") | sub("^[✳◐◑] "; ""))}]')
 [[ -n $panes ]] || panes='[]'
 
@@ -307,7 +307,7 @@ jq -nc --arg home "$HOME" --argjson sudo "$sudo_args" --argjson panes "$panes" -
     | ($c.run | split(" ")) as $w
     | select(($w[0] | claude_word)
               or ($w | launcher and any(range(0; length - 1); $w[.] == "exec" and ($w[. + 1] | claude_word))))
-    | {account: (.opts | capture("(?:^| )(?:--user[= ]|-u ?)(?<a>[^ ]+)")?.a // "root"),
+    | {account: (.opts | (capture("(?:^| )(?:--user[= ]|-u ?)(?<a>[^ ]+)") | .a)? // "root"),
        dir: $c.dir};
   (
   $sessions[]
