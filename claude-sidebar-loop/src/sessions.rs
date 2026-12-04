@@ -178,10 +178,11 @@ fn agent_run(args: &str) -> Option<(&str, Option<&str>)> {
         Some(at) => (&command[..at], Some(&command[at + " bash ".len()..])),
         None => (command, None),
     };
-    // claude is the command word, or what the launcher's script execs
+    // claude is the command word, or what the script of a `bash -c` execs
     let is_claude = |word: &str| word == "claude" || word.ends_with("/claude");
     let words: Vec<&str> = run.split(' ').collect();
-    let execs_claude = words.windows(2).any(|pair| pair[0] == "exec" && is_claude(pair[1]));
+    let execs_claude = words.starts_with(&["bash", "-c"])
+        && words.windows(2).any(|pair| pair[0] == "exec" && is_claude(pair[1]));
     if !words.first().is_some_and(|word| is_claude(word)) && !execs_claude {
         return None;
     }
@@ -889,6 +890,8 @@ mod tests {
         assert_eq!(agent_run("sudo --user=agent -- sleep 600"), None);
         assert_eq!(agent_run("sudo -u agent -- tail -f /var/log/claude"), None);
         assert_eq!(agent_run("sudo -u agent -- cat /home/agent/claude"), None);
+        assert_eq!(agent_run("sudo -u agent -- tail -f exec claude"), None);
+        assert_eq!(agent_run("sudo -u agent -- "), None);
         assert_eq!(agent_run("sudo -u agent -- bash -c ls bash /home/agent/claude"), None);
         assert_eq!(agent_run("ssh host -- claude"), None);
     }

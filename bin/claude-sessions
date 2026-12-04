@@ -51,7 +51,6 @@
 # and by `claude-sidebar attach` on every host.
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 dir=${XDG_STATE_HOME:-$HOME/.local/state}/claude-sessions
-# no exit for a missing state directory: a pane of another account needs none
 shopt -s nullglob extglob
 
 # every pane on the default server, even when run from inside the sidebar's
@@ -300,12 +299,14 @@ jq -nc --arg home "$HOME" --argjson sudo "$sudo_args" --argjson panes "$panes" -
   # the account and directory of a `sudo` argument list that runs claude, as
   # `claude-agent DIR` starts it: `sudo OPTIONS -- bash -c SCRIPT bash DIR`
   # with SCRIPT running claude by exec, or `sudo OPTIONS -- claude`; empty for any
-  # other, `claude` being the command word and not just a word of it
-  def claude_word: . == "claude" or endswith("/claude");
+  # other, `claude` being the command word, or run by exec in a `bash -c` one
+  def claude_word: type == "string" and (. == "claude" or endswith("/claude"));
+  def launcher: .[0] == "bash" and .[1] == "-c";
   def agent_run: capture("^(?:\\S*/)?sudo (?<opts>.*?) -- (?<cmd>.*)$")
     | (.cmd | capture("^(?<run>.*?)(?: bash (?<dir>/.*))?$")) as $c
     | ($c.run | split(" ")) as $w
-    | select(($w[0] | claude_word) or any(range(0; $w | length - 1); $w[.] == "exec" and ($w[. + 1] | claude_word)))
+    | select(($w[0] | claude_word)
+              or ($w | launcher and any(range(0; length - 1); $w[.] == "exec" and ($w[. + 1] | claude_word))))
     | {account: (.opts | capture("(?:^| )(?:--user[= ]|-u ?)(?<a>[^ ]+)")?.a // "root"),
        dir: $c.dir};
   (
