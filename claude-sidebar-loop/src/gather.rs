@@ -31,6 +31,14 @@ const SSH_OPTS: [&str; 10] = [
     "ControlPath=/tmp/claude-sidebar-%C",
 ];
 
+/// the longest a poll's ssh runs before it is killed and the host shown down.
+/// Neither timeout above reaches an ssh stuck in authentication, waiting on
+/// an agent that does not sign or on a host that holds the connection open
+/// while refusing it; this leaves time for a Touch ID approval
+const POLL_LIMIT: Duration = Duration::from_secs(20);
+/// how often a running poll's ssh is checked for having exited
+const POLL_CHECK: Duration = Duration::from_millis(50);
+
 /// run on each remote host: its sessions, then \036 and the pane of the client
 /// this workstation's `ssh-tmux` relay holds there (the pid held by the host's
 /// `@relay_client_<workstation>`, as `claude-sidebar`'s `relay_client` finds
@@ -529,20 +537,38 @@ impl Remote {
         }
     }
 
-    /// what `command` prints on the host, if ssh succeeded
+    /// what `command` prints on the host, if ssh succeeded within
+    /// `POLL_LIMIT`; past it ssh is killed and the host counts as down
     fn ssh_stdout(&self, command: &str) -> Option<String> {
-        let output = Command::new("ssh")
+        let mut child = Command::new("ssh")
             .args(SSH_OPTS)
             .args(["-o", "ControlMaster=auto", "-o", "ControlPersist=60"])
             .args([&self.ssh_host, command])
             .stdin(Stdio::null())
+            .stdout(Stdio::piped())
             .stderr(Stdio::null())
-            .output()
+            .spawn()
             .ok()?;
-        output
-            .status
-            .success()
-            .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+        // read on its own thread, so a full pipe cannot stall ssh's exit
+        let mut stdout = child.stdout.take()?;
+        let reader = thread::spawn(move || {
+            let mut out = Vec::new();
+            std::io::Read::read_to_end(&mut stdout, &mut out).map(|_| out)
+        });
+        let deadline = Instant::now() + POLL_LIMIT;
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) if Instant::now() < deadline => thread::sleep(POLL_CHECK),
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return None;
+                }
+            }
+        };
+        let out = reader.join().ok()?.ok()?;
+        status.success().then(|| String::from_utf8_lossy(&out).into_owned())
     }
 }
 

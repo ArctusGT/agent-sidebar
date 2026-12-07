@@ -16,6 +16,10 @@
 # host's `xclip` stand-in reads, so that Ctrl+V in Claude Code there pastes an
 # image from this workstation's clipboard. The socket is removed on the host
 # first, as sshd leaves a dead connection's in place and then refuses to bind.
+# That first connection runs in BatchMode, and when the host refuses its key
+# (an ssh agent that would not sign, as when the screen is locked) the loop
+# waits 30s rather than 3s, so its retries do not get this workstation
+# blocked by sshd's PerSourcePenalties.
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 host=$1
 workstation=${CLAUDE_SIDEBAR_WORKSTATION:-$(uname -n)}
@@ -60,8 +64,12 @@ trap 'exit 1' HUP INT TERM
 while :; do
   forward=()
   # </dev/null keeps ssh from reading the loop's terminal
-  host_sock=$(ssh "${ssh_opts[@]}" "$host" "$prepare" </dev/null)
+  # BatchMode: no passphrase prompt to fall back to when the agent fails
+  host_sock=$(ssh "${ssh_opts[@]}" -o BatchMode=yes "$host" "$prepare" </dev/null 2>"$clip_dir/err")
   status=$?
+  cat "$clip_dir/err" >&2
+  wait=3
+  grep -q 'Permission denied' "$clip_dir/err" && wait=30
   if (( status != 255 )); then
     # a listener that died or a host that gave no path leaves the connection
     # without a forward, and Ctrl+V as it was
@@ -75,6 +83,6 @@ while :; do
   # undo mouse reporting, alt screen and hidden cursor left by the remote tmux
   # and stop if that fails: the window was closed, and its terminal is gone
   printf '\e[?1000l\e[?1002l\e[?1003l\e[?1006l\e[?1049l\e[?25h' 2>/dev/null || break
-  echo "lost connection to $host, reconnecting in 3s (ctrl-c to stop)"
-  sleep 3
+  echo "lost connection to $host, reconnecting in ${wait}s (ctrl-c to stop)"
+  sleep "$wait"
 done

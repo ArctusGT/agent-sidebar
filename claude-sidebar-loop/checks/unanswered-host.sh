@@ -7,12 +7,14 @@
 # once its poll ends. `live` stopping answering is marked unreachable, and
 # listed again once it answers. A kick shows a local change in well under a
 # second, and has `live` and `dead` poll again at once, without waiting out
-# the interval after their poll ended.
+# the interval after their poll ended. `hung` (an ssh that never exits, as
+# one stuck in authentication) is marked unreachable once the poll's limit
+# kills it, and its ssh is gone.
 #   unanswered-host.sh
 # Environment: BINARY, the claude-sidebar-loop to run (default: this crate's
 # release build, built if absent); SIDEBAR, as in lib.sh, is not used.
 # A throwaway tmux server, -L chkpoll, runs the loop; ssh is a stub on PATH
-# that logs the time each poll starts. Takes about 30 s. Changes nothing
+# that logs the time each poll starts. Takes about 55 s. Changes nothing
 # outside its temporary directory; kills only its own server and its own sleep.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
@@ -35,6 +37,7 @@ case "\$host" in
   live) [ -e "$run/live.down" ] && exit 255; cat "$run/live.out" ;;
   late) sleep 2; cat "$run/live.out" ;;
   dead) sleep 3; exit 255 ;;
+  hung) echo \$\$ >"$run/hung.pid"; exec sleep 600 ;;
 esac
 STUB
 chmod +x "$run/bin/ssh"
@@ -152,4 +155,14 @@ wait_for "dead to poll again" 6 polled_past dead "$n"
 gap=$(perl -e 'printf "%d", (shift() - shift()) * 1000' "$(start_of dead $((n + 1)))" "$began")
 echo "      dead's poll started to the next, with a kick during it: $gap ms"
 check "a kick during a poll has the next begin as it ends (under 3400 ms)" test "$gap" -lt 3400
+
+# hung's ssh never exits: the poll's 20 s limit kills it and marks it down
+printf '[[host]]\nname = "hung"\nssh = "hung"\n' >>"$run/hosts.toml"
+wait_for "a poll of hung to begin" 5 test -s "$run/hung.pid"
+t0=$(now)
+wait_for "hung marked down" 25 down hung
+echo "      hung's poll started to unreachable: $(ms_since "$t0") ms"
+check "a host whose ssh never exits is marked down once the poll's limit passes" down hung
+gone() { ! kill -0 "$(cat "$run/hung.pid")" 2>/dev/null; }
+check "and its ssh is killed" gone
 exit $fail
