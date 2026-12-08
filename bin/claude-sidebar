@@ -50,7 +50,9 @@
 #                     focus PANE on HOST (empty HOST = this one); a remote pane
 #                     is shown through an ssh-tmux relay window, opened in
 #                     tmux session SESSION if none is. With no PANE, opens
-#                     background Claude session ID first
+#                     background Claude session ID first; with neither (a
+#                     host's heading, or its slot with no session), shows
+#                     HOST's relay alone
 #   new HOST SESSION [DIR]
 #                     start `claude` (or `claude-agent`, as `start` says) in
 #                     directory DIR (as `start` takes it,
@@ -793,7 +795,10 @@ moved() {
 
 jump() { # $1 ssh host, $2 pane, $3 relay session, $4 session id
   local host=$1 pane=$2 relay=$3 id=$4
-  [[ -n $pane || -n $id ]] || return 0 # nothing to show: a header, or a hotkey's slot with no session
+  # nothing to show: the workstation's heading, or a slot of its with no session.
+  # A host's heading or empty slot shows its relay, the way in to a host that
+  # is polled only through the master its relay opens (`login = false`)
+  [[ -n $pane || -n $id || -n $host ]] || return 0
   # inside the frame, move the client in its right pane and focus that pane
   local main client=()
   main=$(frame_main)
@@ -810,25 +815,31 @@ jump() { # $1 ssh host, $2 pane, $3 relay session, $4 session id
     [[ -n $window ]] || window=$(open_in "$relay" -P -F '#{window_id}' ssh-tmux "$host") || return
     moving
     work switch-client "${client[@]}" -t "$window" \; select-window -t "$window"
-    # the host's client from the workstation moves, in the background, so a slow link
-    # does not hold up the caller, which for a click is the sidebar itself.
-    # The kick waits for it, or the gather it brings could see the host's old
-    # session on show and take the cursor back. A relay just opened has no
-    # client there until its ssh logs in, so it is waited for, up to 10s
-    {
-      host_ssh "$host" "
-      for _ in \$(seq 20); do
-        client=\$($relay_client -F '#{client_name}' | head -1)
-        [ -n \"\$client\" ] && break
-        sleep 0.5
-      done
-      [ -n \"\$client\" ] || exit
-      pane='$pane'
-      [ -n \"\$pane\" ] || pane=\$(claude-sidebar attach '$id') || exit
-      tmux switch-client -c \"\$client\" -t \"\$pane\" \\; select-window -t \"\$pane\" \\; select-pane -t \"\$pane\""
+    # a heading or empty slot: the relay is all there is to show
+    if [[ -z $pane && -z $id ]]; then
       moved
       kick
-    } </dev/null >/dev/null 2>&1 &
+    else
+      # the host's client from the workstation moves, in the background, so a slow link
+      # does not hold up the caller, which for a click is the sidebar itself.
+      # The kick waits for it, or the gather it brings could see the host's old
+      # session on show and take the cursor back. A relay just opened has no
+      # client there until its ssh logs in, so it is waited for, up to 10s
+      {
+        host_ssh "$host" "
+        for _ in \$(seq 20); do
+          client=\$($relay_client -F '#{client_name}' | head -1)
+          [ -n \"\$client\" ] && break
+          sleep 0.5
+        done
+        [ -n \"\$client\" ] || exit
+        pane='$pane'
+        [ -n \"\$pane\" ] || pane=\$(claude-sidebar attach '$id') || exit
+        tmux switch-client -c \"\$client\" -t \"\$pane\" \\; select-window -t \"\$pane\" \\; select-pane -t \"\$pane\""
+        moved
+        kick
+      } </dev/null >/dev/null 2>&1 &
+    fi
   fi
   [[ -n $main ]] && tmux select-pane -t "${main%% *}"
   # rebuild now, so the list shows the move; a host's jump kicks above, once

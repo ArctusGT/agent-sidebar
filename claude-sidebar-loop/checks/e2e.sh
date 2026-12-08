@@ -9,7 +9,8 @@
 # `pick N` on a hotkey with no session starts one. The sidebar's own keys: it
 # shows no query line and no terminal cursor; j, k, the arrows and the wheel
 # move its cursor, Enter and a click show the entry, Esc focuses the right
-# pane, and other letters, and M-n, M-o and M-p, do nothing.
+# pane, and other letters, and M-n, M-o and M-p, do nothing. A jump to a
+# host's heading shows its relay window and asks the host for nothing.
 #   e2e.sh        (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Two throwaway tmux servers: -L chke2e is the frame (a right pane attached
 # to the usual tmux, and the sidebar), -L chke2eu the usual tmux, reached
@@ -195,6 +196,19 @@ sleep 0.5
 check "pick 2 moves the right pane's client to pane b" test "$(client | cut -d' ' -f1)" = "$pane_b"
 wait_for "the cursor on item 2" 3 cursor_is 2
 check "and the cursor to its item, 2" test "$(cursor)" = 2
+
+# jump to fake's heading (no pane, no id): its relay window, and no ssh.
+# No remote jump has made the log yet
+touch "$run/ssh-jumps"
+jumps=$(wc -l <"$run/ssh-jumps")
+cmd jump fake '' fake ''
+sleep 1
+check "a jump to a host's heading moves the client to its relay window" test "$(client | cut -d' ' -f2)" = "$relay_window"
+check "and asks the host for nothing" test "$(wc -l <"$run/ssh-jumps")" -eq "$jumps"
+# back to pane b, so pick 3 below has the client to move
+cmd pick 2
+wait_for "the client back on pane b" 3 eval '[[ $(client | cut -d" " -f1) == "$pane_b" ]]'
+
 cmd pick 3
 sleep 1
 check "pick 3 moves the client to fake's relay window" test "$(client | cut -d' ' -f2)" = "$relay_window"
