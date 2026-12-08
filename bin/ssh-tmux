@@ -20,6 +20,10 @@
 # (an ssh agent that would not sign, as when the screen is locked) the loop
 # waits 30s rather than 3s, so its retries do not get this workstation
 # blocked by sshd's PerSourcePenalties.
+# It opens the master connection `claude-sidebar` and its loop share, unless
+# one is open already, and the attach rides it: one login per connection, and
+# the one that a host listed with `login = false` in the hosts file is polled
+# through.
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 host=$1
 workstation=${CLAUDE_SIDEBAR_WORKSTATION:-$(uname -n)}
@@ -41,7 +45,8 @@ tmux -u new -A -s "${last:-main}" \; set -gF @relay_client_'$workstation' "#{cli
 # the path the forward binds to. xclip-from-workstation reads the same path.
 prepare='dir=$HOME/.cache/ssh-tmux
 mkdir -p -m 700 "$dir" && rm -f "$dir/clipboard.sock" && echo "$dir/clipboard.sock"'
-ssh_opts=(-o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=10)
+ssh_opts=(-o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=10
+  -o ControlPath=/tmp/claude-sidebar-%C)
 
 # the clipboard listener: its socket sits in a directory of its own, as
 # unix socket paths are short and a directory made by mktemp is private.
@@ -65,7 +70,8 @@ while :; do
   forward=()
   # </dev/null keeps ssh from reading the loop's terminal
   # BatchMode: no passphrase prompt to fall back to when the agent fails
-  host_sock=$(ssh "${ssh_opts[@]}" -o BatchMode=yes "$host" "$prepare" </dev/null 2>"$clip_dir/err")
+  host_sock=$(ssh "${ssh_opts[@]}" -o BatchMode=yes -o ControlMaster=auto -o ControlPersist=60 \
+    "$host" "$prepare" </dev/null 2>"$clip_dir/err")
   status=$?
   cat "$clip_dir/err" >&2
   wait=3

@@ -129,6 +129,13 @@ neither. With no file the sidebar lists the workstation alone.
     [[host]]
     name = "remote-1"
     ssh = "remote-1"
+    login = false
+
+`login = false` keeps the sidebar's polls from logging in to a host: they ride
+only the master connection its `ssh-tmux` relay opens, and the host shows
+unreachable while no relay is connected. It is for a host whose key asks for
+approval at each signature (Secretive with Touch ID), where a poll would raise
+a prompt nobody sees and wait on it.
 
 `:connect` in the `M-Space` picker adds one: as soon as it is typed the picker
 lists the `Host` aliases of `~/.ssh/config` (and the files it `Include`s,

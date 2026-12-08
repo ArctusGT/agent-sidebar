@@ -200,7 +200,9 @@
 #                     hosts file the remote hosts come from (default
 #                     claude-sidebar/hosts.toml in ${XDG_CONFIG_HOME:-~/.config}):
 #                     a [[host]] table per host, in the order listed, its
-#                     heading as `name` and its ssh destination as `ssh`
+#                     heading as `name` and its ssh destination as `ssh`,
+#                     and `login = false` where the loop's polls are to ride
+#                     only the master its ssh-tmux relay opens
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 # ServerAlive drops a master connection to a host gone quiet within 4s, where

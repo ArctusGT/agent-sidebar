@@ -31,14 +31,6 @@ const SSH_OPTS: [&str; 10] = [
     "ControlPath=/tmp/claude-sidebar-%C",
 ];
 
-/// the longest a poll's ssh runs before it is killed and the host shown down.
-/// Neither timeout above reaches an ssh stuck in authentication, waiting on
-/// an agent that does not sign or on a host that holds the connection open
-/// while refusing it; this leaves time for a Touch ID approval
-const POLL_LIMIT: Duration = Duration::from_secs(20);
-/// how often a running poll's ssh is checked for having exited
-const POLL_CHECK: Duration = Duration::from_millis(50);
-
 /// run on each remote host: its sessions, then \036 and the pane of the client
 /// this workstation's `ssh-tmux` relay holds there (the pid held by the host's
 /// `@relay_client_<workstation>`, as `claude-sidebar`'s `relay_client` finds
@@ -125,6 +117,11 @@ struct Remote {
     /// the host's heading and the name of its relay session
     name: String,
     ssh_host: String,
+    /// whether its polls may log in. Where not (`login = false`), they ride
+    /// only the master its `ssh-tmux` relay opens, and it shows unreachable
+    /// while there is none: for a host whose key asks for approval at each
+    /// signature, which a poll nobody sees would only leave waiting
+    login: bool,
 }
 
 /// What the frame's right pane shows.
@@ -478,7 +475,7 @@ fn parse_remotes(hosts: &str) -> Vec<Remote> {
     let mut remotes = Vec::new();
     for line in hosts.lines().map(str::trim_start) {
         if line.starts_with("[[host]]") {
-            remotes.push(Remote::default());
+            remotes.push(Remote { login: true, ..Remote::default() });
         }
         let Some(remote) = remotes.last_mut() else {
             continue;
@@ -488,6 +485,9 @@ fn parse_remotes(hosts: &str) -> Vec<Remote> {
         }
         if let Some(value) = assignment(line, "ssh") {
             remote.ssh_host = quoted(value);
+        }
+        if let Some(value) = assignment(line, "login") {
+            remote.login = !value.starts_with("false");
         }
     }
     remotes
@@ -537,38 +537,28 @@ impl Remote {
         }
     }
 
-    /// what `command` prints on the host, if ssh succeeded within
-    /// `POLL_LIMIT`; past it ssh is killed and the host counts as down
+    /// what `command` prints on the host, if ssh succeeded. A host that may
+    /// be logged in to gets a master if it has none; one that may not is
+    /// reached only through its master, as `ProxyCommand=false` fails any
+    /// connection of ssh's own before it is made
     fn ssh_stdout(&self, command: &str) -> Option<String> {
-        let mut child = Command::new("ssh")
+        let master: [&str; 4] = if self.login {
+            ["-o", "ControlMaster=auto", "-o", "ControlPersist=60"]
+        } else {
+            ["-o", "ControlMaster=no", "-o", "ProxyCommand=false"]
+        };
+        let output = Command::new("ssh")
             .args(SSH_OPTS)
-            .args(["-o", "ControlMaster=auto", "-o", "ControlPersist=60"])
+            .args(master)
             .args([&self.ssh_host, command])
             .stdin(Stdio::null())
-            .stdout(Stdio::piped())
             .stderr(Stdio::null())
-            .spawn()
+            .output()
             .ok()?;
-        // read on its own thread, so a full pipe cannot stall ssh's exit
-        let mut stdout = child.stdout.take()?;
-        let reader = thread::spawn(move || {
-            let mut out = Vec::new();
-            std::io::Read::read_to_end(&mut stdout, &mut out).map(|_| out)
-        });
-        let deadline = Instant::now() + POLL_LIMIT;
-        let status = loop {
-            match child.try_wait() {
-                Ok(Some(status)) => break status,
-                Ok(None) if Instant::now() < deadline => thread::sleep(POLL_CHECK),
-                _ => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return None;
-                }
-            }
-        };
-        let out = reader.join().ok()?.ok()?;
-        status.success().then(|| String::from_utf8_lossy(&out).into_owned())
+        output
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
     }
 }
 
@@ -658,13 +648,13 @@ mod tests {
     fn reads_each_host_table_of_the_hosts_file_in_order() {
         let remotes = parse_remotes(
             "# the hosts\n[[host]]\nname = \"remote-1\"\nssh = \"remote-1\"\n\n\
-             [[host]]\n  ssh=\"lab-2\"  # the lab\n  name=\"lab\"\n",
+             [[host]]\n  ssh=\"lab-2\"  # the lab\n  name=\"lab\"\n  login = false\n",
         );
-        let found: Vec<(&str, &str)> = remotes
+        let found: Vec<(&str, &str, bool)> = remotes
             .iter()
-            .map(|r| (r.name.as_str(), r.ssh_host.as_str()))
+            .map(|r| (r.name.as_str(), r.ssh_host.as_str(), r.login))
             .collect();
-        assert_eq!(found, [("remote-1", "remote-1"), ("lab", "lab-2")]);
+        assert_eq!(found, [("remote-1", "remote-1", true), ("lab", "lab-2", false)]);
     }
 
     /// a session object of id `id`, pane `pane` (JSON) and entrypoint `entry`

@@ -7,14 +7,15 @@
 # once its poll ends. `live` stopping answering is marked unreachable, and
 # listed again once it answers. A kick shows a local change in well under a
 # second, and has `live` and `dead` poll again at once, without waiting out
-# the interval after their poll ended. `hung` (an ssh that never exits, as
-# one stuck in authentication) is marked unreachable once the poll's limit
-# kills it, and its ssh is gone.
+# the interval after their poll ended. `ridden` (`login = false`, with no
+# master) is polled with ssh's own connections ruled out, and the others
+# with a master made if there is none.
 #   unanswered-host.sh
 # Environment: BINARY, the claude-sidebar-loop to run (default: this crate's
 # release build, built if absent); SIDEBAR, as in lib.sh, is not used.
 # A throwaway tmux server, -L chkpoll, runs the loop; ssh is a stub on PATH
-# that logs the time each poll starts. Takes about 55 s. Changes nothing
+# that logs the time each poll starts, and the options of each `ridden` poll
+# and `live` poll. Takes about 30 s. Changes nothing
 # outside its temporary directory; kills only its own server and its own sleep.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
@@ -32,12 +33,13 @@ mkdir "$cache"; mkfifo "$cache/kick"
 cat >"$run/bin/ssh" <<STUB
 #!/bin/sh
 for a; do host=\$prev; prev=\$a; done
+case "\$host" in live|ridden) echo "\$*" >"$run/\$host.args" ;; esac
 perl -MTime::HiRes=time -e 'printf "%.3f %s\n", time, shift' "\$host" >>"$run/ssh.log"
 case "\$host" in
   live) [ -e "$run/live.down" ] && exit 255; cat "$run/live.out" ;;
   late) sleep 2; cat "$run/live.out" ;;
   dead) sleep 3; exit 255 ;;
-  hung) echo \$\$ >"$run/hung.pid"; exec sleep 600 ;;
+  ridden) exit 255 ;; # as ssh with no master, ProxyCommand=false
 esac
 STUB
 chmod +x "$run/bin/ssh"
@@ -90,6 +92,13 @@ wait_for "late's session listed" 4 listed_up late
 check "a host answering late has them listed once it has" listed_up late
 wait_for "dead marked down" 5 down dead
 check "a host that does not answer is marked down within its timeout" down dead
+
+# ridden, which may not be logged in to: reached only through a master
+printf '[[host]]\nname = "ridden"\nssh = "ridden"\nlogin = false\n' >>"$run/hosts.toml"
+wait_for "ridden marked down" 4 down ridden
+check "a host with no login and no master is marked down" down ridden
+check "its poll rules out a connection of ssh's own" grep -q 'ControlMaster=no -o ProxyCommand=false' "$run/ridden.args"
+check "a host that may be logged in to has a master made" grep -q 'ControlMaster=auto' "$run/live.args"
 
 # live stops answering: marked down within one interval (1 s) and one poll
 : >"$run/live.down"
@@ -155,14 +164,4 @@ wait_for "dead to poll again" 6 polled_past dead "$n"
 gap=$(perl -e 'printf "%d", (shift() - shift()) * 1000' "$(start_of dead $((n + 1)))" "$began")
 echo "      dead's poll started to the next, with a kick during it: $gap ms"
 check "a kick during a poll has the next begin as it ends (under 3400 ms)" test "$gap" -lt 3400
-
-# hung's ssh never exits: the poll's 20 s limit kills it and marks it down
-printf '[[host]]\nname = "hung"\nssh = "hung"\n' >>"$run/hosts.toml"
-wait_for "a poll of hung to begin" 5 test -s "$run/hung.pid"
-t0=$(now)
-wait_for "hung marked down" 25 down hung
-echo "      hung's poll started to unreachable: $(ms_since "$t0") ms"
-check "a host whose ssh never exits is marked down once the poll's limit passes" down hung
-gone() { ! kill -0 "$(cat "$run/hung.pid")" 2>/dev/null; }
-check "and its ssh is killed" gone
 exit $fail
