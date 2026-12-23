@@ -3,3 +3,5 @@ target/
 
 # agent worktrees, one per slice being worked locally
 .claude/worktrees/
+.scratch/
+.research/
