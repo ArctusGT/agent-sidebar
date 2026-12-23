@@ -6,10 +6,13 @@
 **blocked-by:** []
 
 **Current behavior:**
-Strata serves a local model on linux-ws (moving to model-host) behind an
-OpenAI-compatible endpoint, and pi is configured there with Strata as its
-default provider. A Claude session has no way to use it: anything Claude is
-to reason about, Claude reads itself, and so sends to Anthropic. Research
+Strata serves a local model behind an OpenAI-compatible endpoint. It ran on
+linux-ws, where pi is still configured with it as its default provider, but
+the GPU it ran on (a 5060 Ti) has moved to model-host, so it is to be served
+from there. Setting it up on model-host is the model-host repo's work, not this
+one's; model-host does not yet resolve from the Mac. A Claude session has no
+way to use Strata: anything Claude is to reason about, Claude reads itself,
+and so sends to Anthropic. Research
 data under IP protection, which Claude must not see, cannot be worked on by
 any agent at all.
 
@@ -31,15 +34,15 @@ any agent at all.
 - A pi run that fails, or a host that does not answer, ends the command
   with a nonzero exit and the reason in the result file, not a partial
   answer taken as whole
-- `HOST` is linux-ws now; the host is a parameter, so model-host, and later a
-  Slurm node, are a matter of what is named
+- `HOST` is model-host; the host is a parameter, so a Slurm node later is a
+  matter of what is named
 - The skill and command are agent-sidebar's, installed with `install.sh`
   and carried by `push`, as the sidebar's other scripts are
 
 **Key interfaces:**
 - pi's one-shot run, `pi -p` (or `--mode json`), which is documented by
   search results only: whether it exits nonzero on failure, and how it is
-  given a file, is the first thing to measure on linux-ws
+  given a file, is the first thing to measure on model-host
 - The subagent markers `claude-session-state` keeps per session, through
   its `agent-on` and `agent-off` events keyed by `session_id` and
   `agent_id`, which the command raises and clears for its run
@@ -50,7 +53,8 @@ any agent at all.
   through
 
 **Acceptance criteria:**
-- [ ] **Maintainer:** On linux-ws, `pi -p` against Strata answers a
+- [ ] **Maintainer:** On model-host, once the model-host repo serves Strata
+      there, `pi -p` against Strata answers a
       question about a file given to it, and its exit status on a stopped
       Strata is measured and recorded in the command's `--help`
 - [ ] `strata --help` names its arguments, the result file and its exit
@@ -66,7 +70,7 @@ any agent at all.
 - [ ] The file's contents appear nowhere on the calling host after a run,
       bar what pi's answer quotes
 - [ ] **Maintainer:** From a Claude session in slurm-infra on the Mac,
-      Claude hands a question about a file on linux-ws to Strata, the
+      Claude hands a question about a file on model-host to Strata, the
       session shows a subagent while it runs, and Claude reports the answer
       when the background command ends
 

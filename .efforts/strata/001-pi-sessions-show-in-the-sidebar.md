@@ -9,8 +9,10 @@
 The sidebar lists only Claude Code sessions: their state comes from the
 Claude Code hooks running `claude-session-state`, and `claude-sessions`
 counts a session live only while Claude Code's own records name it. pi,
-which runs on linux-ws against the local Strata model, keeps its state to
-itself; a pi session in a tmux pane is not listed. herdr installs a pi
+installed on linux-ws with the local Strata model as its default provider,
+keeps its state to itself; a pi session in a tmux pane is not listed.
+Strata itself is to be served from model-host, where its GPU has moved, as
+the model-host repo's work. herdr installs a pi
 extension of its own on linux-ws (`herdr-agent-state.ts`) that reports
 pi's state to herdr, which shows pi's events are enough to tell working,
 waiting and idle apart.
@@ -59,7 +61,8 @@ waiting and idle apart.
       pi's extensions directory, and to one without `pi` does not
 - [ ] An extension already in that directory is left unchanged by `push`
       and `install.sh`
-- [ ] **Maintainer:** A pi session on linux-ws, working against Strata, shows
+- [ ] **Maintainer:** A pi session on model-host, once the model-host repo
+      serves Strata there, working against Strata, shows
       in the Mac's sidebar as `[pi-strata]` with a clawd that runs while it
       works and stands when it settles, and jumping to it shows its pane
 
