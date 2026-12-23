@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A pi session is listed, jumped to and given a clawd like a Claude session, labelled by its agent and provider, so work on a local model is seen beside Claude's and a session open in the wrong project is noticed
-**Status:** needs-triage
+**Status:** ready-for-agent
 **blocked-by:** []
 
 **Current behavior:**

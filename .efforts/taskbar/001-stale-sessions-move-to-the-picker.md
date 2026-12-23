@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A session idle for a day or more leaves the sidebar and is listed in a top section of the M-Space picker, so the sidebar reads as a taskbar of the agents in recent use
-**Status:** needs-triage
+**Status:** ready-for-agent
 **blocked-by:** []
 
 **Current behavior:**

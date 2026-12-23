@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A picker command opens the chosen session and asks its agent, through a cleanup skill, what is left before it can be closed, so a stale session is closed knowing nothing is lost
-**Status:** needs-triage
+**Status:** ready-for-agent
 **blocked-by:** []
 
 **Current behavior:**

@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A Claude session hands a question about a file on a host to the local Strata model, through a skill and a script that run pi there in the background, so data Claude may not see is read on our hardware and only the answer reaches Claude
-**Status:** needs-triage
+**Status:** ready-for-agent
 **blocked-by:** []
 
 **Current behavior:**
