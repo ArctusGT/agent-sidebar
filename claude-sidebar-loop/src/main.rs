@@ -300,8 +300,8 @@ fn kicks(dir: &Path, events: Sender<Event>, wake: Sender<Wake>) -> io::Result<()
 /// came during it, so what it saw on show may already be gone. The change
 /// since the last gather is heard by a `Chime` kept across gathers, and played
 /// on `player` when there is one. A kick has every remote poll again at
-/// once. A wake during a gather, a kick or an answer, gathers again at once; otherwise the next gather waits for a wake
-/// or for `GATHER_EVERY`. Returns once `send`'s receiver is gone
+/// once. A wake during a gather, a kick or an answer, gathers again at once;
+/// otherwise the next gather waits for a wake or for `GATHER_EVERY`. Returns once `send`'s receiver is gone
 fn gathering(
     polls: &Polls,
     warn: f64,
