@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** A numbered slot keeps its session however long it has idled, so a stale session in a pinned repo still shows in its slot, and choosing it in the picker lands on that slot
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** []
 
 **Current behavior:**
@@ -34,14 +34,14 @@ session is stale reads `no session`. Seen on the Mac with slot 2,
   lists as stale
 
 **Acceptance criteria:**
-- [ ] A check with a slot whose repo's only session is a stub idle 25
+- [x] A check with a slot whose repo's only session is a stub idle 25
       hours shows that session in the slot, numbered, not a `no session`
       placeholder (validated by: test)
-- [ ] The same check's picker still lists that session first, in the
+- [x] The same check's picker still lists that session first, in the
       stale section (validated by: test)
-- [ ] `pick N` for that slot shows the stale session and starts no new
+- [x] `pick N` for that slot shows the stale session and starts no new
       one (validated by: test)
-- [ ] A stub session idle 25 hours in a repo with no slot is still left
+- [x] A stub session idle 25 hours in a repo with no slot is still left
       out of the sidebar (validated by: test)
 - [ ] **Maintainer:** On the Mac, choosing a stale session that sits in a
       slot, on remote-1 and on linux-ws, from `M-Space` shows it and puts

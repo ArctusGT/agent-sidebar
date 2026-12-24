@@ -18,7 +18,8 @@
 //! session is a placeholder item in its slot: the same fields, no pane or
 //! session id, so `pick N` starts a session in its repo.
 //! A session idle for `STALE_AFTER` leaves the rows, its host's heading staying,
-//! and is listed by `stale_list` instead.
+//! and is listed by `stale_list` instead, unless its repo holds a hotkey: that
+//! slot keeps it, and `stale_list` lists it too.
 //! Times are in whole minutes, so the rows change only when a session does,
 //! or with the frame while a Clawd moves.
 
@@ -108,8 +109,9 @@ const DIM: &str = "\x1b[2m";
 const RESET: &str = "\x1b[0m";
 
 /// whether `session` has idled for `STALE_AFTER`, counted to `now`, with no
-/// subagents or shells running: the sidebar leaves it out and the picker lists
-/// it. A session of another account has no age, so is never stale
+/// subagents or shells running: the sidebar leaves it out, unless a slot keeps
+/// it, and the picker lists it. A session of another account has no age, so is
+/// never stale
 fn is_stale(session: &Session, now: i64) -> bool {
     session.state == State::Idle
         && !session.subagents_running()
@@ -119,17 +121,30 @@ fn is_stale(session: &Session, now: i64) -> bool {
             .is_some_and(|since| now as f64 - since >= STALE_AFTER)
 }
 
-/// the sessions of `host` the sidebar lists, those that are not stale
+/// whether `session`'s repo on `host` holds a hotkey
+fn slotted(session: &Session, host: &Host, view: &View) -> bool {
+    session
+        .repo
+        .as_deref()
+        .is_some_and(|repo| view.pins.holds(&host.ssh_host, repo))
+}
+
+/// the sessions of `host` the sidebar lists
 fn in_sidebar<'a>(host: &'a Host, view: &'a View) -> impl Iterator<Item = &'a Session> {
-    host.sessions.iter().filter(|s| !is_stale(s, view.now))
+    // a slot keeps its stale session, so it shows in the slot and a pick or a
+    // jump has a row to land on
+    host.sessions
+        .iter()
+        .filter(|s| !is_stale(s, view.now) || slotted(s, host, view))
 }
 
 /// the picker's stale list, oldest first, one line each: ssh host, relay
 /// session, pane, session id, repo, name, host heading, the SGR parameters of
 /// the colour the sidebar draws it in, whole minutes or hours idle, and 1 if
 /// the session is unseen, fields joined by tabs, a name's tabs and newlines
-/// turned to spaces. Written beside the rows, which leave these out, for
-/// `claude-sidebar`'s picker to read
+/// turned to spaces. Written beside the rows, for `claude-sidebar`'s picker to
+/// read. The rows leave these out, except a session in a slot's repo, which is
+/// in both
 pub fn stale_list(hosts: &[Host], view: &View) -> String {
     let mut found: Vec<(f64, String)> = Vec::new();
     for (at, host) in hosts.iter().enumerate() {
@@ -179,9 +194,12 @@ pub fn render(hosts: &[Host], view: &View, frames: usize) -> Vec<String> {
             continue;
         };
         let tag = format!("{}:", paint(&host.label, host_colour(at)));
-        let group: Vec<&Session> = in_sidebar(host, view)
+        let mut group: Vec<&Session> = in_sidebar(host, view)
             .filter(|s| s.repo.as_deref() == Some(repo))
             .collect();
+        // a stale session, which only a slot keeps, follows the others, so
+        // the hotkey shows a session that is not stale where there is one
+        group.sort_by_key(|s| is_stale(s, view.now));
         if group.is_empty() {
             let note = if host.down {
                 "unreachable"
@@ -207,11 +225,7 @@ pub fn render(hosts: &[Host], view: &View, frames: usize) -> Vec<String> {
             frame.push_str(&item);
         }
         let unhotkeyed: Vec<&Session> = in_sidebar(host, view)
-            .filter(|s| {
-                !s.repo
-                    .as_deref()
-                    .is_some_and(|repo| view.pins.holds(&host.ssh_host, repo))
-            })
+            .filter(|s| !slotted(s, host, view))
             .collect();
         for group in unhotkeyed.chunk_by(|a, b| a.repo == b.repo) {
             render_group(group, host, None, "", view, &clawd, &mut out);
@@ -1489,7 +1503,12 @@ mod tests {
     /// the session ids of the items of `hosts` that are sessions, and the
     /// number of headings
     fn listed_ids(hosts: &[Host]) -> (Vec<String>, usize) {
-        let rows = render(hosts, &view_at_1_000_000(), 1).remove(0);
+        listed_ids_in(hosts, &view_at_1_000_000())
+    }
+
+    /// as `listed_ids`, under `view`
+    fn listed_ids_in(hosts: &[Host], view: &View) -> (Vec<String>, usize) {
+        let rows = render(hosts, view, 1).remove(0);
         let fields: Vec<Vec<&str>> = rows
             .split('\0')
             .filter(|i| !i.is_empty())
@@ -1517,6 +1536,33 @@ mod tests {
         assert_eq!(listed_ids(&hosts), (vec!["s0".into(), "s1".into()], 1));
         let all_stale = [host_idle_for(&[STALE + 1], 0, 0)];
         assert_eq!(listed_ids(&all_stale), (vec![], 1));
+    }
+
+    #[test]
+    fn a_stale_session_in_a_slot_stays_in_it_and_in_the_stale_list() {
+        let hosts = [host_idle_for(&[STALE + 1], 0, 0)];
+        let mut view = view_at_1_000_000();
+        view.pins = Pins::parse("1\t\t~/a\n");
+        let rows = render(&hosts, &view, 1).remove(0);
+        let first: Vec<&str> = rows.split('\0').next().unwrap().split('\t').collect();
+        assert_eq!((first[3], first[4]), ("s0", "1"));
+        assert_eq!(stale_list(&hosts, &view).lines().count(), 1);
+        // a slot on another repo does not keep this one
+        view.pins = Pins::parse("1\t\t~/b\n");
+        assert_eq!(listed_ids_in(&hosts, &view), (vec![], 2));
+    }
+
+    #[test]
+    fn a_slot_shows_a_fresh_session_ahead_of_a_stale_one() {
+        // gathered stale first, as a stale one in the active window is
+        let hosts = [host_idle_for(&[STALE + 1, 60], 0, 0)];
+        let mut view = view_at_1_000_000();
+        view.pins = Pins::parse("1\t\t~/a\n");
+        let rows = render(&hosts, &view, 1).remove(0);
+        let items: Vec<&str> = rows.split('\0').collect();
+        let first: Vec<&str> = items[0].split('\t').collect();
+        assert_eq!((first[3], first[4]), ("s1", "1"));
+        assert_eq!(items[1].split('\t').nth(3), Some("s0"));
     }
 
     #[test]
