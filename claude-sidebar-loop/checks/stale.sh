@@ -7,8 +7,9 @@
 # above the sessions and repos. A stale session with a subagent or a Bash
 # shell running stays in the rows. A stale session that starts working
 # returns to the rows at the next gather, and leaves the stale list. Choosing
-# a stale item in the picker runs `jump` with its host, pane, relay and id, as
-# choosing a session does, and leaves its state file's `since` as it was.
+# a stale item in the picker builds `jump` with its host, pane, relay and id,
+# as choosing a session does (the jump itself is not run), and writes nothing
+# to the session's state file.
 #   stale.sh      (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Sessions: on this host idle 1 minute, 23 hours and 25 hours, and idle 26
 # hours with a subagent, and 27 hours with a shell under its process; on
@@ -116,10 +117,10 @@ wait_for() { # $1 what, $2 seconds, then a command
 not() { ! "$@"; }
 kick() { echo >"$cache/kick"; }
 # the session ids of the rows, and of the stale list
-in_rows() { tr '\0' '\n' <"$cache/rows.0" 2>/dev/null | cut -f4 | grep -qx -- "$1"; }
+in_rows() { tr '\0' '\n' 2>/dev/null <"$cache/rows.0" | cut -f4 | grep -qx -- "$1"; }
 in_stale() { cut -f4 "$cache/stale" 2>/dev/null | grep -qx -- "$1"; }
 # the heading and rows of the sidebar hold the host's name
-heading_shown() { tr '\0' '\n' <"$cache/rows.0" 2>/dev/null | grep -qF -- "$1"; }
+heading_shown() { tr '\0' '\n' 2>/dev/null <"$cache/rows.0" | grep -qF -- "$1"; }
 settled() { in_rows s-fresh && in_stale s-mgmt; }
 kick
 wait_for "the first gathers, with remote-1's" 20 settled || { cat "$run/loop.log"; exit 1; }
@@ -153,8 +154,10 @@ stale_item=$(grep -F -- $'\x1fs-25h\x1f' "$run/items" | head -1)
 check "a stale item carries the session's id and its directory, as a session's does" \
   test "$(LC_ALL=C cut -d$'\x1f' -f4,5 <<<"$stale_item" | tr '\037' ' ')" = "s-25h /r/s-25h"
 
-# choosing a stale item shows it as choosing a session does: the picker runs
-# `jump` with its host, pane, relay session and id, and nothing writes its state
+# choosing a stale item is as choosing a session: the picker builds `jump` with
+# its host, pane, relay session and id. `run-shell` is left unrun, so the jump
+# itself is not seen here; the picker's own part is, and it writes nothing to
+# the session's state file
 since_before=$(cksum <"$here/s-25h.json")
 : >"$run/tmux.log"
 STALE_CHOOSE=s-25h in_scratch "$SIDEBAR" picker >"$run/picker.out" 2>&1
@@ -162,7 +165,7 @@ check "choosing the stale local session runs jump with its id" grep -qE "jump ''
 : >"$run/tmux.log"
 STALE_CHOOSE=s-mgmt in_scratch "$SIDEBAR" picker >"$run/picker.out" 2>&1
 check "choosing remote-1's stale session runs jump with its host, relay and id" grep -qE "jump remote-1 '' remote-1 s-mgmt" "$run/tmux.log"
-check "a session shown is not made fresh: its state file is as it was" test "$(cksum <"$here/s-25h.json")" = "$since_before"
+check "the picker writes nothing to the stale session's state file" test "$(cksum <"$here/s-25h.json")" = "$since_before"
 check "and it is still in the stale list" in_stale s-25h
 
 # a stale session that starts working returns to the sidebar at the next gather
