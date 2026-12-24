@@ -44,11 +44,11 @@ asks the session's agent, which knows what it left. The picker takes
   (this repo's CLAUDE.md)
 
 **Acceptance criteria:**
-- [ ] `claude-sidebar --help` names `:wrap` under the picker
-- [ ] A check with a stub idle session: `:wrap` sends the skill's slash
+- [x] `claude-sidebar --help` names `:wrap` under the picker
+- [x] A check with a stub idle session: `:wrap` sends the skill's slash
       command to that session's pane, followed by Enter, and shows the
       session
-- [ ] The same check: `:wrap` on a working session, on a repo item and on
+- [x] The same check: `:wrap` on a working session, on a repo item and on
       an unreachable host sends nothing and displays a message
 - [ ] `push` to a stub host puts the skill in that host's Claude skills
       directory, and the stamp changes when the skill does

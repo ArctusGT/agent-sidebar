@@ -111,8 +111,15 @@
 #                     Tab completes the query: `:con` to `:connect `, and a
 #                     partial alias to the one alias the list leaves, wherever
 #                     in it the text matched, or else to the prefix the aliases
-#                     left share. Any other command is reported in tmux's
-#                     message line
+#                     left share. `:wrap` with a session chosen (a stale one
+#                     too) shows it and types the `wrap` skill's slash command
+#                     and Enter into its prompt, so its agent reports what is
+#                     left before the session is closed with M-w; the skill is
+#                     `skills/wrap`, which `host-side` puts in ~/.claude/skills.
+#                     A session working or waiting is shown and sent nothing; a
+#                     repo or a host that did not answer is shown nothing and
+#                     sent nothing, and tmux's message line says why. Any other
+#                     command is reported in tmux's message line
 #   picker-fzf ACTION DIR
 #                     the picker's own fzf bindings call this, with ACTION one of
 #                     change, tab or list and DIR the picker's scratch
@@ -1290,8 +1297,8 @@ picker_items() { # $1 scratch directory, $2 picker_rows' output
     IFS=$'\x1f' read -r host relay pane id repo label colour age unseen sname <<<"${stale[k]}"
     dot=' '
     [[ -z $unseen ]] || dot=$'\e[35m●\e[0m'
-    printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s  \e[%sm%-*s\e[0m  stale    %4s %s  %-*s  %s\n' "$host" "$relay" "$pane" "$id" "${repo:-~}" \
-      "$label" "$(picker_session_mark idle)" "$colour" "$heads" "$label" "$age" "$dot" "$names" "$sname" "${repo:-no repo}"
+    printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s  \e[%sm%-*s\e[0m  stale    %4s %s  %-*s  %s\x1f%s\n' "$host" "$relay" "$pane" "$id" "${repo:-~}" \
+      "$label" "$(picker_session_mark idle)" "$colour" "$heads" "$label" "$age" "$dot" "$names" "$sname" "${repo:-no repo}" idle
   done
   # each scan files its host's repos, or a mark that it failed, and then its
   # number on the fifo, which the end of this function reads
@@ -1320,8 +1327,8 @@ picker_items() { # $1 scratch directory, $2 picker_rows' output
     elif ((up[i])); then
       mark=$(picker_session_mark "$state")
       [[ -z $repo ]] || echo "$repo" >>"$tmp/$i.live"
-      printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s  %s  session  %-*s  %s\n' "$host" "$relay" "$pane" "$id" "${repo:-~}" \
-        "${labels[i]}" "$mark" "${shown[i]}" "$names" "$name" "${repo:-no repo}"
+      printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s  %s  session  %-*s  %s\x1f%s\n' "$host" "$relay" "$pane" "$id" "${repo:-~}" \
+        "${labels[i]}" "$mark" "${shown[i]}" "$names" "$name" "${repo:-no repo}" "$state"
     fi
   done <<<"$parsed"
   while ((pending-- > 0)); do
@@ -1363,6 +1370,9 @@ picker_unreachable() { # $1 ssh host, $2 relay session, $3 heading, $4 heading a
   printf '%s\x1f%s\x1f\x1f\x1f\x1f%s\x1f\e[2m󰅖  %s\e[2m  unreachable\e[0m\n' "$1" "$2" "$3" "$4"
 }
 
+# the skill `:wrap` submits, as host-side names it
+wrap_skill=wrap
+
 # the picker: M-Space's float, as `picker` in --help says. fzf starts at once
 # and is fed as the hosts answer, which keeps its spinner turning until the last
 # has. Enter judges the text against what fzf has by then, but a HEADING in it
@@ -1387,7 +1397,7 @@ picker() {
   out=$(fzf --delimiter $'\x1f' --with-nth 7 --ansi --layout reverse --no-sort --print-query \
     ${close:+--bind "$close:abort"} \
     --prompt 'start or show> ' --with-shell 'bash -c' \
-    --header 'enter: show or start   HEADING:PATH: new directory   ! COMMAND: run in the item'"'"'s directory   :connect: add a host   tab: complete' \
+    --header 'enter: show or start   HEADING:PATH: new directory   ! COMMAND: run in the item'"'"'s directory   :connect: add a host   :wrap: ask a session what is left   tab: complete' \
     --bind "change:transform:$(printf '%q ' "$self" picker-fzf change "$tmp")" \
     --bind "tab:transform:$(printf '%q ' "$self" picker-fzf tab)" \
     < <({ picker_items "$tmp" "$rows" | tee "$tmp/items"; : >"$tmp/items.done"; }))
@@ -1427,7 +1437,8 @@ picker_command() { # $1 command text, $2 chosen item
   local name=${1#"${1%%[![:space:]]*}"}
   case $name in
     connect | "connect "*) picker_connect "${name#connect}" "$2" ;;
-    *) tmux display-message "unknown command :${name//#/##}: try :connect" ;;
+    wrap) picker_wrap "$2" ;;
+    *) tmux display-message "unknown command :${name//#/##}: try :connect or :wrap" ;;
   esac
 }
 
@@ -1616,6 +1627,47 @@ picker_connect() { # $1 text after :connect, $2 chosen item
     return 0
   fi
   picker_add_host "$file" "$host"
+}
+
+# `:wrap`: show the session of item $1, chosen in the picker, and submit the
+# cleanup skill's slash command into its prompt, as though typed there, so its
+# agent reports what is left before the session is closed. A session working or
+# waiting is shown and sent nothing, as its prompt is not taking a command. A
+# stale session may come with no pane, which `attach` finds on its host. Nothing
+# is shown or sent for an item that is no session: a repo, or a host that did not answer
+picker_wrap() { # $1 chosen item
+  local host relay pane id dir heading shown state
+  IFS=$'\x1f' read -r host relay pane id dir heading shown state <<<"$1"
+  if [[ -z $pane$id ]]; then
+    if [[ -z $heading ]]; then
+      tmux display-message "no session chosen: nothing sent"
+    elif [[ -z $dir ]]; then
+      tmux display-message "${heading//#/##} is unreachable: nothing sent"
+    else
+      tmux display-message "not a session: :wrap needs one chosen"
+    fi
+    return 0
+  fi
+  if [[ -z $pane ]]; then
+    if [[ -z $host ]]; then
+      pane=$(attach "$id")
+    else
+      pane=$(host_ssh "$host" claude-sidebar attach "$(printf %q "$id")" </dev/null)
+    fi
+    [[ -n $pane ]] || { tmux display-message "no pane found for ${heading//#/##}'s session: nothing sent"; return 0; }
+  fi
+  picker_open "$host" "$relay" "$pane" "$id" "$dir"
+  if [[ $state == working || $state == waiting ]]; then
+    tmux display-message "the session is $state: shown, and nothing sent"
+    return 0
+  fi
+  # two sends, so the prompt reads the command and then a keypress, not a paste
+  if [[ -z $host ]]; then
+    work send-keys -t "$pane" -l "/$wrap_skill" && work send-keys -t "$pane" Enter
+  else
+    host_ssh "$host" "tmux send-keys -t $(printf %q "$pane") -l '/$wrap_skill' && tmux send-keys -t $(printf %q "$pane") Enter" </dev/null
+  fi || { tmux display-message "could not send /$wrap_skill to ${heading//#/##}'s session"; return 0; }
+  tmux display-message "sent /$wrap_skill to ${heading//#/##}'s session"
 }
 
 # append a [[host]] table for ssh alias $2 to hosts file $1, after what is there,
