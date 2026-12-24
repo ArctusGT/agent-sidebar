@@ -116,7 +116,7 @@
 #                     and Enter into its prompt, so its agent reports what is
 #                     left before the session is closed with M-w; the skill is
 #                     `skills/wrap`, which `host-side` puts in ~/.claude/skills.
-#                     A session working or waiting is shown and sent nothing; a
+#                     A session not idle is shown and sent nothing; a
 #                     repo or a host that did not answer is shown nothing and
 #                     sent nothing, and tmux's message line says why. Any other
 #                     command is reported in tmux's message line
@@ -1656,8 +1656,8 @@ picker_connect() { # $1 text after :connect, $2 chosen item
 
 # `:wrap`: show the session of item $1, chosen in the picker, and submit the
 # cleanup skill's slash command into its prompt, as though typed there, so its
-# agent reports what is left before the session is closed. A session working or
-# waiting is shown and sent nothing, as its prompt is not taking a command. A
+# agent reports what is left before the session is closed. A session not idle (working,
+# waiting, or of a state not read) is shown and sent nothing, as its prompt may not be taking a command. A
 # stale session may come with no pane, which `attach` finds on its host. Nothing
 # is shown or sent for an item that is no session: a repo, or a host that did not answer
 picker_wrap() { # $1 chosen item
@@ -1682,8 +1682,8 @@ picker_wrap() { # $1 chosen item
     [[ -n $pane ]] || { tmux display-message "no pane found for ${heading//#/##}'s session: nothing sent"; return 0; }
   fi
   picker_open "$host" "$relay" "$pane" "$id" "$dir"
-  if [[ $state == working || $state == waiting ]]; then
-    tmux display-message "the session is $state: shown, and nothing sent"
+  if [[ $state != idle ]]; then
+    tmux display-message "the session is ${state:-in an unknown state}: shown, and nothing sent"
     return 0
   fi
   # two sends, so the prompt reads the command and then a keypress, not a paste

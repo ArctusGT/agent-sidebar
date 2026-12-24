@@ -35,6 +35,7 @@ reader='sh -c "read line; echo GOT:\$line; sleep 3600"'
 local_idle=$(w new-window -d -P -F '#{pane_id}' -t work: "$reader")
 local_work=$(w new-window -d -P -F '#{pane_id}' -t work: "$reader")
 local_wait=$(w new-window -d -P -F '#{pane_id}' -t work: "$reader")
+local_unk=$(w new-window -d -P -F '#{pane_id}' -t work: "$reader")
 host_idle=$(h new-window -d -P -F '#{pane_id}' -t host: "$reader")
 host_work=$(h new-window -d -P -F '#{pane_id}' -t host: "$reader")
 host_stale=$(h new-window -d -P -F '#{pane_id}' -t host: "$reader")
@@ -49,6 +50,7 @@ mkdir -p "$here"
 session "$here" s-local-idle "$local_idle" idle "$run/home/proj"
 session "$here" s-local-work "$local_work" working "$run/home/proj"
 session "$here" s-local-wait "$local_wait" waiting "$run/home/proj"
+session "$here" s-local-unk "$local_unk" idle "$run/home/proj"
 session "$there" s-host-idle "$host_idle" idle "$run/host/work/gamma"
 session "$there" s-host-work "$host_work" working "$run/host/work/gamma"
 session "$there" s-stale "$host_stale" idle "$run/host/work/gamma"
@@ -71,7 +73,10 @@ cat >"$run/bin/fzf" <<STUB
 #!/bin/sh
 cat >"$run/items"
 echo ':wrap'
-grep -F -- "\$WRAP_CHOOSE" "$run/items" | head -1
+item=\$(grep -F -- "\$WRAP_CHOOSE" "$run/items" | head -1)
+# WRAP_NOSTATE drops the state field, as a row would that had none
+if [ -n "\$WRAP_NOSTATE" ]; then item=\$(echo "\$item" | cut -d\$(printf '\037') -f1-7); fi
+echo "\$item"
 exit 0
 STUB
 mv "$run/bin/tmux" "$run/bin/tmux.real"
@@ -142,6 +147,13 @@ for each in "s-local-work:$local_work:w:working" "s-local-wait:$local_wait:w:wai
   check "and shown" logged "run-shell .*jump .*$id"
   check "and a message says it is $word" said "$word"
 done
+
+# an item whose state is not known is treated as not idle
+WRAP_NOSTATE=1 wrap_on $'\x1fs-local-unk\x1f'
+sleep 0.5
+check "a session whose state is unknown is sent nothing" sent_nothing
+check "and its pane shows nothing typed" untouched w "$local_unk"
+check "and a message says the state is unknown" said 'unknown'
 
 wrap_on 'repo     ~/work/gamma'
 check "a repo item is sent nothing" sent_nothing
