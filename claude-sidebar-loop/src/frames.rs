@@ -17,6 +17,8 @@
 //! of their numbers, each labelled with its host as `host:repo`. One with no
 //! session is a placeholder item in its slot: the same fields, no pane or
 //! session id, so `pick N` starts a session in its repo.
+//! A session idle for `STALE_AFTER` leaves the rows, its host's heading staying,
+//! and is listed by `stale` instead.
 //! Times are in whole minutes, so the rows change only when a session does,
 //! or with the frame while a Clawd moves.
 
@@ -36,6 +38,10 @@ pub const POSE_FRAMES: usize = 4;
 
 /// how long a session idles before its Clawd is asleep, in seconds
 const SLEEP_AFTER: f64 = 3600.0;
+
+/// how long a session idles, with nothing running, before it leaves the
+/// sidebar for the picker, in seconds
+const STALE_AFTER: f64 = 24.0 * 3600.0;
 
 /// what the frames are rendered for, besides the sessions
 pub struct View {
@@ -101,6 +107,55 @@ const STATUS_ID_LEN: usize = 6;
 const DIM: &str = "\x1b[2m";
 const RESET: &str = "\x1b[0m";
 
+/// whether `session` has idled for `STALE_AFTER`, counted to `now`, with no
+/// subagents or shells running: the sidebar leaves it out and the picker lists
+/// it. A session of another account has no age, so is never stale
+fn is_stale(session: &Session, now: i64) -> bool {
+    session.state == State::Idle
+        && !session.subagents_running()
+        && !session.shells_running()
+        && session
+            .since
+            .is_some_and(|since| now as f64 - since >= STALE_AFTER)
+}
+
+/// the sessions of `host` the sidebar lists, those that are not stale
+fn in_sidebar<'a>(host: &'a Host, view: &'a View) -> impl Iterator<Item = &'a Session> {
+    host.sessions.iter().filter(|s| !is_stale(s, view.now))
+}
+
+/// the picker's stale sessions, oldest first, one line each: ssh host, relay
+/// session, pane, session id, repo, name, host heading, the SGR parameters of
+/// the colour the sidebar draws it in, whole minutes or hours idle, and 1 if
+/// the session is unseen, fields joined by tabs, which a name has none of.
+/// Written beside the rows, which leave these out, for `claude-sidebar`'s
+/// picker to read
+pub fn stale(hosts: &[Host], view: &View) -> String {
+    let mut found: Vec<(f64, String)> = Vec::new();
+    for (at, host) in hosts.iter().enumerate() {
+        for session in host.sessions.iter().filter(|s| is_stale(s, view.now)) {
+            let since = session.since.unwrap_or_default();
+            let name = session.name.as_deref().unwrap_or_default().replace(['\t', '\n'], " ");
+            let line = [
+                &*host.ssh_host as &str,
+                &*host.relay,
+                session.pane.as_deref().unwrap_or_default(),
+                &*session.id,
+                session.repo.as_deref().unwrap_or_default(),
+                &*name,
+                &*host.label,
+                host_colour(at),
+                &ago(view.now as f64 - since),
+                if session.unseen { "1" } else { "" },
+            ]
+            .join("\t");
+            found.push((since, line + "\n"));
+        }
+    }
+    found.sort_by(|a, b| a.0.total_cmp(&b.0));
+    found.into_iter().map(|(_, line)| line).collect()
+}
+
 /// every frame of `hosts`' items, frame 0 to `frames - 1`, each frame's
 /// items one after another: the repos holding a hotkey in the order of their
 /// numbers, then each host's heading and the sessions of its other repos
@@ -120,9 +175,7 @@ pub fn render(hosts: &[Host], view: &View, frames: usize) -> Vec<String> {
             continue;
         };
         let tag = format!("{}:", paint(&host.label, host_colour(at)));
-        let group: Vec<&Session> = host
-            .sessions
-            .iter()
+        let group: Vec<&Session> = in_sidebar(host, view)
             .filter(|s| s.repo.as_deref() == Some(repo))
             .collect();
         if group.is_empty() {
@@ -132,8 +185,8 @@ pub fn render(hosts: &[Host], view: &View, frames: usize) -> Vec<String> {
                 "no session"
             };
             placeholder(
-                &host.ssh_host,
-                &host.relay,
+                &*host.ssh_host,
+                &*host.relay,
                 number,
                 repo,
                 &tag,
@@ -149,9 +202,7 @@ pub fn render(hosts: &[Host], view: &View, frames: usize) -> Vec<String> {
         for frame in &mut out {
             frame.push_str(&item);
         }
-        let unhotkeyed: Vec<&Session> = host
-            .sessions
-            .iter()
+        let unhotkeyed: Vec<&Session> = in_sidebar(host, view)
             .filter(|s| {
                 !s.repo
                     .as_deref()
@@ -1400,6 +1451,91 @@ mod tests {
         let clawd = Clawd::new();
         let (animation, phase) = clawd.animation(&session, 1 + idle_for);
         (animation.to_vec(), phase)
+    }
+
+    /// a host with a session idle for each of `idle_for` seconds, as `now` 1_000_000
+    /// counts it, session `s{n}` in pane `%{n}`, each with `subagents` and
+    /// `shells` running
+    fn host_idle_for(idle_for: &[i64], subagents: u64, shells: u64) -> Host {
+        let mut host = host_of("local", &[]);
+        host.sessions = idle_for
+            .iter()
+            .enumerate()
+            .map(|(n, idle)| {
+                let text = format!(
+                    "{{\"session_id\":\"s{n}\",\"tmux_pane\":\"%{n}\",\"repo\":\"~/a\",\
+                     \"state\":\"idle\",\"since\":{},\"subagents\":{subagents},\"shells\":{shells}}}",
+                    1_000_000 - idle
+                );
+                Session::parse(&crate::json::parse_stream(&text).unwrap()[0]).unwrap()
+            })
+            .collect();
+        host
+    }
+
+    fn view_at_1_000_000() -> View {
+        View { width: 20, warn: 50.0, now: 1_000_000, pins: Pins::parse("") }
+    }
+
+    /// the session ids of the items of `hosts` that are sessions, and the
+    /// number of headings
+    fn listed_ids(hosts: &[Host]) -> (Vec<String>, usize) {
+        let rows = render(hosts, &view_at_1_000_000(), 1).remove(0);
+        let fields: Vec<Vec<&str>> = rows
+            .split('\0')
+            .filter(|i| !i.is_empty())
+            .map(|i| i.split('\t').collect())
+            .collect();
+        let ids = fields.iter().filter(|f| !f[3].is_empty()).map(|f| f[3].to_string());
+        (ids.collect(), fields.iter().filter(|f| f[3].is_empty()).count())
+    }
+
+    const STALE: i64 = STALE_AFTER as i64;
+
+    #[test]
+    fn a_session_idle_for_the_cutoff_leaves_the_rows_and_its_hosts_heading_stays() {
+        let hosts = [host_idle_for(&[60, STALE - 3600, STALE, STALE + 3600], 0, 0)];
+        assert_eq!(listed_ids(&hosts), (vec!["s0".into(), "s1".into()], 1));
+        let all_stale = [host_idle_for(&[STALE + 1], 0, 0)];
+        assert_eq!(listed_ids(&all_stale), (vec![], 1));
+    }
+
+    #[test]
+    fn a_stale_session_with_subagents_or_shells_running_stays() {
+        for (subagents, shells) in [(0, 1), (2, 0)] {
+            let host = host_idle_for(&[STALE + 1], subagents, shells);
+            assert_eq!(listed_ids(&[host]).0, ["s0"], "{subagents} {shells}");
+        }
+    }
+
+    #[test]
+    fn a_session_not_idle_or_with_no_age_is_never_stale() {
+        let long_ago = r#""since":1,"subagents":0"#;
+        for (state, recorded) in [
+            ("working", long_ago),
+            ("waiting", long_ago),
+            ("idle", r#""since":null,"subagents":null,"account":"agent""#),
+        ] {
+            let text = format!(r#"{{"session_id":"s0","state":"{state}",{recorded}}}"#);
+            let session = Session::parse(&crate::json::parse_stream(&text).unwrap()[0]).unwrap();
+            assert!(!is_stale(&session, 1_000_000), "{state} {recorded}");
+        }
+    }
+
+    #[test]
+    fn the_stale_list_is_oldest_first_with_host_age_and_unseen() {
+        let mut here = host_idle_for(&[STALE + 3600, 60], 0, 0);
+        here.sessions[0].unseen = true;
+        let mut there = host_idle_for(&[STALE + 7200], 0, 0);
+        there.label = "remote-1".into();
+        there.ssh_host = "remote-1".into();
+        there.relay = "remote-1".into();
+        let list = stale(&[here, there], &view_at_1_000_000());
+        let lines: Vec<Vec<&str>> = list.lines().map(|l| l.split('\t').collect()).collect();
+        assert_eq!(lines.len(), 2);
+        // ssh host, relay, pane, id, repo, name, heading, colour, age, unseen
+        assert_eq!(lines[0], ["remote-1", "remote-1", "%0", "s0", "~/a", "", "remote-1", "36", "26h", ""]);
+        assert_eq!(lines[1], ["", "", "%0", "s0", "~/a", "", "local", BLUE, "25h", "1"]);
     }
 
     #[test]
