@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A session idle for a day or more leaves the sidebar and is listed in a top section of the M-Space picker, so the sidebar reads as a taskbar of the agents in recent use
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** []
 
 **Current behavior:**
@@ -48,7 +48,7 @@ sessions, read from the sidebar's rows, among the repos it can start in.
       sidebar at the next gather
 - [x] Changing the one cutoff value moves the line between sidebar and
       picker
-- [ ] **Maintainer:** On the Mac, sessions on the Mac, linux-ws and remote-1
+- [x] **Maintainer:** On the Mac, sessions on the Mac, linux-ws and remote-1
       idle past a day are gone from the sidebar and listed at the top of
       M-Space, and choosing one shows it
 
