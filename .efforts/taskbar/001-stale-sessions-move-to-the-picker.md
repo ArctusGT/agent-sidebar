@@ -58,3 +58,15 @@ sessions, read from the sidebar's rows, among the repos it can start in.
 - A count of hidden sessions in the sidebar
 - A session whose `since` stops moving while it is in use, which this
   slice files as stale: multi-host-agents/047
+
+## Comments
+
+Stale sessions are serialised a second time: a tab-separated list in
+`frames::stale`, parsed by perl in `picker_rows` and again by `read` in
+`picker_items`, with a side file `CACHE/stale`, because the picker's only
+session source is the rows' text. A framing that removes the duplicate is for
+the loop to write one set of session records carrying a stale flag, from which
+both the sidebar's rows and the picker's items are rendered. Left for the
+Maintainer to weigh; this slice keeps the side file.
+
+---

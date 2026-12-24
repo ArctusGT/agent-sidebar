@@ -79,7 +79,7 @@ fn main() {
             }
         }
         "rows" => {
-            let rows = render(&gather::gather(), 1, warn_level());
+            let rows = render(&gather::gather(), &view(warn_level()), 1);
             if let Err(err) = io::stdout().write_all(&rows[0].bytes) {
                 eprintln!("claude-sidebar-loop: {err}");
                 std::process::exit(1);
@@ -140,9 +140,9 @@ fn view(warn: f64) -> View {
     }
 }
 
-/// the first `count` frames of a gather's `hosts`
-fn render(hosts: &[Host], count: usize, warn: f64) -> Vec<Frame> {
-    frames::render(hosts, &view(warn), count)
+/// the first `count` frames of a gather's `hosts`, rendered for `view`
+fn render(hosts: &[Host], view: &View, count: usize) -> Vec<Frame> {
+    frames::render(hosts, view, count)
         .into_iter()
         .map(|rows| Frame::new(rows.into_bytes()))
         .collect()
@@ -295,12 +295,9 @@ fn gathering(polls: &Polls, warn: f64, wakes: &Receiver<Wake>, send: &Sender<Eve
     loop {
         drained(wakes, polls); // the wakes this gather answers
         let gathered = polls.gather();
-        let view = view(warn);
-        let frames = frames::render(&gathered.hosts, &view, FRAME_COUNT)
-            .into_iter()
-            .map(|rows| Frame::new(rows.into_bytes()))
-            .collect();
-        let stale = frames::stale(&gathered.hosts, &view);
+        let at = view(warn);
+        let frames = render(&gathered.hosts, &at, FRAME_COUNT);
+        let stale = frames::stale(&gathered.hosts, &at);
         let woken = drained(wakes, polls);
         if send
             .send(Event::Gather(Gather {
@@ -571,7 +568,7 @@ mod tests {
             on_show: None,
             sessions: Vec::new(),
         }];
-        let frames = render(&hosts, FRAME_COUNT, 50.0);
+        let frames = render(&hosts, &view(50.0), FRAME_COUNT);
         write_rows(dir.path(), &frames).unwrap();
         assert_eq!(frames.len(), FRAME_COUNT);
         for (k, rows) in frames.iter().enumerate() {
