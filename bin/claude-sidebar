@@ -216,6 +216,11 @@
 #                     sessions through claude-sessions, so a host needs no loop
 # CLAUDE_CTX_WARN     context percentage an entry's context line turns red at
 #                     (default 50)
+# CLAUDE_SIDEBAR_CHIME
+#                     `off` stops the sounds the loop plays for a session the
+#                     frame is not showing: one starting to wait, or ending
+#                     its turn. Unset, it plays them, through afplay, pw-play
+#                     or paplay, and none where the host has none
 # CLAUDE_SIDEBAR_HOSTS
 #                     hosts file the remote hosts come from (default
 #                     claude-sidebar/hosts.toml in ${XDG_CONFIG_HOME:-~/.config}):
