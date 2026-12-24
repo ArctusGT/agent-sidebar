@@ -50,16 +50,16 @@ waiting and idle apart.
 - `push`'s list of files and its stamp, which the extension joins
 
 **Acceptance criteria:**
-- [ ] A check with a stub pi state file lists the session with
+- [x] A check with a stub pi state file lists the session with
       `[pi-strata]`, and a stub Claude session with `[claude]`
-- [ ] A stub pi session moving through start, agent start, a prompt shown,
+- [x] A stub pi session moving through start, agent start, a prompt shown,
       the prompt answered and settled shows working, waiting, working and
       idle in turn
-- [ ] A stub pi session whose pid is gone leaves the listing and its files
+- [x] A stub pi session whose pid is gone leaves the listing and its files
       are removed
-- [ ] `push` to a stub host with `pi` on its PATH puts the extension in
+- [x] `push` to a stub host with `pi` on its PATH puts the extension in
       pi's extensions directory, and to one without `pi` does not
-- [ ] An extension already in that directory is left unchanged by `push`
+- [x] An extension already in that directory is left unchanged by `push`
       and `install.sh`
 - [ ] **Maintainer:** A pi session on the Mac, working against Strata on
       model-host through the tailnet proxy, shows in the Mac's sidebar as

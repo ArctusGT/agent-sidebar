@@ -15,6 +15,10 @@
 #                            Claude Code's image paste from the workstation,
 #                            and the wrap skill the picker's :wrap types, as
 #                            ~/.claude/skills/wrap/SKILL.md
+#                            and, where pi is on the PATH, the pi extension that
+#                            lists its sessions, as
+#                            ~/.pi/agent/extensions/agent-sidebar.ts, beside
+#                            any other extension there
 #   install.sh workstation   the host's part and the loop, plus ssh-tmux,
 #                            ssh-tmux-clipboard, tmux-frame, tmux-mirror and
 #                            tmux/tmux-frame.conf as ~/.tmux-frame.conf
@@ -47,8 +51,10 @@ case $1 in
   *) usage >&2; exit 2 ;;
 esac
 role=$1
-while read -r source name; do
+while read -r source name only_with; do
   case $source in '' | '#'*) continue ;; esac
+  # a third word is a command the file is of no use without
+  [[ -z $only_with ]] || command -v "$only_with" >/dev/null || continue
   # a name written `~/PATH` is PATH under HOME, the rest are in ~/.local/bin
   case $name in
     '~/'*) link "$HOME/${name#\~/}" "$repo/$source" ;;

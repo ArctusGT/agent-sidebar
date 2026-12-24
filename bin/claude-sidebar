@@ -171,7 +171,11 @@
 #                     has a real xclip. Also puts the `wrap` skill that the
 #                     picker's :wrap types, at ~/.claude/skills/wrap/SKILL.md
 #                     (a name in host-side under `~/`), which the stamp covers
-#                     as it does the scripts. Also puts in
+#                     as it does the scripts. Where `pi` is on the host's PATH (or in
+#                     ~/.local/bin) it also puts the pi extension that lists
+#                     pi's sessions, at ~/.pi/agent/extensions/agent-sidebar.ts,
+#                     beside any other extension there, which it never touches;
+#                     a host without pi gets none. Also puts in
 #                     ${XDG_STATE_HOME:-~/.local/state}/claude-sidebar the
 #                     stamp, a hash of those files and host-settings.json at
 #                     HEAD (the same for every host pushed from one commit),
@@ -439,6 +443,23 @@ if [ -d "$stage/home" ]; then
     put "$stage/home/$rel" "$HOME/$rel" "~/$rel"
   done <"$stage/homefiles"
 fi
+# files that need a command, put only where the host has it on its PATH (or
+# in ~/.local/bin); a link there belongs to a checkout, as above. Another file
+# in the same directory is never touched
+for dir in "$stage"/needs/*; do
+  [ -d "$dir" ] || continue
+  PATH=$bin:$PATH command -v "${dir##*/}" >/dev/null 2>&1 || continue
+  (cd "$dir" && find . -type f) >"$stage/needsfiles"
+  while IFS= read -r rel; do
+    rel=${rel#./}
+    if [ -L "$HOME/$rel" ]; then
+      echo "~/$rel is a link, left as it is"
+      continue
+    fi
+    mkdir -p "$(dirname "$HOME/$rel")" || exit 1
+    put "$dir/$rel" "$HOME/$rel" "~/$rel"
+  done <"$stage/needsfiles"
+done
 settings=$HOME/.claude/settings.json
 if [ -e "$settings" ] || [ -L "$settings" ]; then has_own=1; else has_own=0; fi
 if [ $has_own = 0 ]; then
@@ -494,7 +515,7 @@ push_host() { # $1 ssh host, $2 replace the host's settings.json: 1 or 0
     echo "$host: not pushed, $repo is no checkout of agent-sidebar with a commit: push runs from the workstation's"
     return 1
   }
-  manifest=$(awk '$1 !~ /^#/ && NF == 2' <<<"$manifest")
+  manifest=$(awk '$1 !~ /^#/ && NF >= 2' <<<"$manifest")
   sources=$(awk '{print $1}' <<<"$manifest")
   # shellcheck disable=SC2086
   dirty=$(git -C "$repo" diff --name-only HEAD -- host-side host-settings.json $sources)
@@ -508,9 +529,13 @@ push_host() { # $1 ssh host, $2 replace the host's settings.json: 1 or 0
   mkdir -p "$work/out/bin" "$work/out/state"
   cp "$work/host-settings.json" "$work/out/settings.json" ||
     { echo "$host: not pushed, cannot stage settings.json"; rm -rf "$work"; return 1; }
-  while read -r source name; do
-    # a name under `~/` goes under the host's HOME, the rest into ~/.local/bin
-    if [[ $name == '~/'* ]]; then
+  while read -r source name needs; do
+    # a name under `~/` goes under the host's HOME, the rest into ~/.local/bin;
+    # one with a command beside it goes under needs/COMMAND, for the host to
+    # keep only where it has that command
+    if [[ -n $needs ]]; then
+      target=$work/out/needs/$needs/${name#\~/}
+    elif [[ $name == '~/'* ]]; then
       target=$work/out/home/${name#\~/}
     else
       target=$work/out/bin/$name

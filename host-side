@@ -3,7 +3,8 @@
 # `claude-sidebar push`, which copies them from HEAD, so the two agree. One per
 # line, SOURCE then NAME; a NAME written `~/PATH` is PATH under the host's HOME
 # rather than a name in ~/.local/bin. xclip is the one `push` skips where the
-# host has a real xclip.
+# host has a real xclip. An optional third word is a command the file needs: it
+# goes only where that command is on the host's PATH.
 bin/claude-sessions claude-sessions
 bin/claude-session-state claude-session-state
 bin/claude-statusline claude-statusline
@@ -11,3 +12,4 @@ bin/claude-tmux-status claude-tmux-status
 bin/claude-sidebar claude-sidebar
 bin/xclip-from-workstation xclip
 skills/wrap/SKILL.md ~/.claude/skills/wrap/SKILL.md
+pi/agent-sidebar.ts ~/.pi/agent/extensions/agent-sidebar.ts pi
