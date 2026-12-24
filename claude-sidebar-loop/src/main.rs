@@ -297,8 +297,9 @@ fn kicks(dir: &Path, events: Sender<Event>, wake: Sender<Wake>) -> io::Result<()
 /// gathers every second, or as soon as a kick comes or a remote's poll
 /// ends, and hands each gather to `send`, rendered, with the value `jumped`
 /// had before the oldest part of what it shows began, and whether a kick
-/// came during it, so what it saw on show may already be gone. Each gather's
-/// change is heard by `chime` and played on `player`, if there is one. A kick has
+/// came during it, so what it saw on show may already be gone. The change
+/// since the last gather is heard by a `Chime` kept across gathers, and played
+/// on `player` when there is one. A kick has
 /// every remote poll again at once. A wake during a gather, a kick or an
 /// answer, gathers again at once; otherwise the next gather waits for a wake
 /// or for `GATHER_EVERY`. Returns once `send`'s receiver is gone
@@ -313,8 +314,7 @@ fn gathering(
     loop {
         drained(wakes, polls); // the wakes this gather answers
         let gathered = polls.gather();
-        let sound = chime.hear(&gathered.hosts);
-        if let (Some(player), Some(sound)) = (&player, sound) {
+        if let (Some(player), Some(sound)) = (&player, chime.hear(&gathered.hosts)) {
             player.play(sound);
         }
         let view = view_for(warn);

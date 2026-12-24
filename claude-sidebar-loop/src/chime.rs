@@ -4,10 +4,11 @@
 //! knows nothing of audio; `Player` runs the host's player, and is the only
 //! part that touches it.
 
-use crate::gather::Host;
+use crate::gather::{is_shown, Host};
 use crate::session::State;
 use std::collections::HashMap;
 use std::env;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
@@ -46,14 +47,8 @@ impl Chime {
         for host in hosts.iter().filter(|h| !h.down) {
             for session in &host.sessions {
                 let key = (host.label.clone(), session.id.clone());
-                                let sound = match (self.last.get(&key), session.state) {
-                    (Some(&before), State::Waiting) if before != State::Waiting => {
-                        Some(Sound::Request)
-                    }
-                    (Some(State::Working), State::Idle) => Some(Sound::Done),
-                    _ => None,
-                };
-                if !host.shows(session) {
+                let sound = sound_for(self.last.get(&key).copied(), session.state);
+                if !is_shown(session, host.on_show.as_deref()) {
                     heard = heard.max(sound);
                 }
                 now.insert(key, session.state);
@@ -62,6 +57,23 @@ impl Chime {
         self.last = now;
         heard
     }
+}
+
+/// the sound for a session going from state `before`, if it had one, to `now`:
+/// the request sound for starting to wait, done for a turn closing
+fn sound_for(before: Option<State>, now: State) -> Option<Sound> {
+    match (before?, now) {
+        (before, State::Waiting) if before != State::Waiting => Some(Sound::Request),
+        (State::Working, State::Idle) => Some(Sound::Done),
+        _ => None,
+    }
+}
+
+/// the file `name` in a directory of `path`, the first that has it
+fn in_path(path: &OsStr, name: &str) -> Option<PathBuf> {
+    env::split_paths(path)
+        .map(|dir| dir.join(name))
+        .find(|file| file.is_file())
 }
 
 /// the host's audio player, and the files it plays
@@ -80,7 +92,7 @@ impl Player {
             return None;
         }
         let path = env::var_os("PATH")?;
-        let on_path = |name: &str| env::split_paths(&path).map(|d| d.join(name)).find(|p| p.is_file());
+        let on_path = |name: &str| in_path(&path, name);
         if let Some(program) = on_path("afplay") {
             let dir = Path::new("/System/Library/Sounds");
             return Some(Player {
@@ -176,10 +188,16 @@ mod tests {
     fn a_session_starting_to_wait_requests_and_a_turn_closing_is_done() {
         let b = |s| [("a", "%1", s)];
         assert_eq!(
-            heard(None, &[&b(Working), &b(Waiting), &b(Working), &b(Idle), &b(Idle)]),
+            heard(
+                None,
+                &[&b(Working), &b(Waiting), &b(Working), &b(Idle), &b(Idle)]
+            ),
             [None, Some(Sound::Request), None, Some(Sound::Done), None]
         );
-        assert_eq!(heard(None, &[&b(Idle), &b(Waiting)]), [None, Some(Sound::Request)]);
+        assert_eq!(
+            heard(None, &[&b(Idle), &b(Waiting)]),
+            [None, Some(Sound::Request)]
+        );
         // a wait answered by a turn that ends is not a turn closing
         assert_eq!(heard(None, &[&b(Waiting), &b(Idle)]), [None, None]);
     }
@@ -187,7 +205,10 @@ mod tests {
     #[test]
     fn the_session_on_show_is_silent() {
         let a = |s| [("a", "%1", s), ("b", "%2", Working)];
-        assert_eq!(heard(Some("%1"), &[&a(Working), &a(Waiting), &a(Idle)]), [None; 3]);
+        assert_eq!(
+            heard(Some("%1"), &[&a(Working), &a(Waiting), &a(Idle)]),
+            [None; 3]
+        );
         // and the one beside it is not
         assert_eq!(
             heard(Some("%2"), &[&a(Working), &a(Waiting)]),
