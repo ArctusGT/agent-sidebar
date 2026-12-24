@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
-# Check that a session idle for a day leaves the sidebar and tops the picker.
-# A running loop's rows leave out a session idle 24 hours or more with no
+# Check that a session idle past the stale cutoff leaves the sidebar and tops
+# the picker. A running loop's rows leave out a session idle for `STALE_AFTER`
+# (in the loop's frames.rs) or more with no
 # subagents or shells running; the loop's `stale` file lists it, and the
 # picker lists it first, as `stale`, with its host and age, oldest first,
 # above the sessions and repos. A stale session with a subagent or a Bash
 # shell running stays in the rows. A stale session that starts working
-# returns to the rows at the next gather, and leaves the stale list.
+# returns to the rows at the next gather, and leaves the stale list. Choosing
+# a stale item in the picker runs `jump` with its host, pane, relay and id, as
+# choosing a session does, and leaves its state file's `since` as it was.
 #   stale.sh      (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Sessions: on this host idle 1 minute, 23 hours and 25 hours, and idle 26
 # hours with a subagent, and 27 hours with a shell under its process; on
 # remote-1 (a stub ssh reaching its own HOME) idle 30 hours. The loop runs in
 # a throwaway tmux server, -L chkstale, and the picker's fzf is a stub that
-# files what it is given, so nothing is typed. remote-1 has no claude-sidebar
+# files what it is given, or chooses the item of the session named in
+# STALE_CHOOSE, and the picker's tmux is a stub that logs the commands it is
+# given, so nothing is typed or shown. remote-1 has no claude-sidebar
 # here, so its repos are not listed and it is marked unreachable. Takes about
 # 15 seconds.
 # Changes nothing outside its temporary directory; kills only its own server
@@ -36,15 +41,33 @@ for last; do :; done
 exec env -u TMUX -u TMUX_PANE HOME=$run/host XDG_STATE_HOME=$run/host/state \
   PATH=$run/host/.local/bin:$run/bin:/usr/bin:/bin sh -c "\$last"
 STUB
-# a stub fzf files the picker's items, one per line, and cancels
+# a stub fzf files the picker's items, one per line, and cancels, or where
+# STALE_CHOOSE names a session id, answers with an empty query and that
+# session's item, as fzf does on Enter
 cat >"$run/bin/fzf" <<STUB
 #!/bin/sh
 cat >"$run/items"
+if [ -n "\$STALE_CHOOSE" ]; then
+  echo
+  grep -F "\$(printf '\037')\$STALE_CHOOSE\$(printf '\037')" "$run/items" | head -1
+  exit 0
+fi
 exit 130
 STUB
+# the picker's tmux commands are logged, and reach the usual tmux as before,
+# but `run-shell`, which would run the jump: that is logged and left unrun, so
+# nothing here reaches a live frame
+mv "$run/bin/tmux" "$run/bin/tmux.real"
+cat >"$run/bin/tmux" <<STUB
+#!/bin/sh
+echo "\$*" >>"$run/tmux.log"
+[ "\$1" = run-shell ] && exit 0
+exec "$run/bin/tmux.real" "\$@"
+STUB
+chmod +x "$run/bin/tmux"
 chmod +x "$run/bin/ssh" "$run/bin/fzf"
 ln -s "$repo/bin/claude-sessions" "$run/host/.local/bin/claude-sessions"
-ln -s "$run/bin/tmux" "$run/host/.local/bin/tmux"
+ln -s "$run/bin/tmux.real" "$run/host/.local/bin/tmux"
 printf '[[host]]\nname = "remote-1"\nssh = "remote-1"\n' >"$run/hosts.toml"
 export CLAUDE_SIDEBAR_HOSTS=$run/hosts.toml
 
@@ -129,6 +152,18 @@ check "the sessions kept in the sidebar are not in the stale section" not grep -
 stale_item=$(grep -F -- $'\x1fs-25h\x1f' "$run/items" | head -1)
 check "a stale item carries the session's id and its directory, as a session's does" \
   test "$(LC_ALL=C cut -d$'\x1f' -f4,5 <<<"$stale_item" | tr '\037' ' ')" = "s-25h /r/s-25h"
+
+# choosing a stale item shows it as choosing a session does: the picker runs
+# `jump` with its host, pane, relay session and id, and nothing writes its state
+since_before=$(cksum <"$here/s-25h.json")
+: >"$run/tmux.log"
+STALE_CHOOSE=s-25h in_scratch "$SIDEBAR" picker >"$run/picker.out" 2>&1
+check "choosing the stale local session runs jump with its id" grep -qE "jump '' '' '' s-25h" "$run/tmux.log"
+: >"$run/tmux.log"
+STALE_CHOOSE=s-mgmt in_scratch "$SIDEBAR" picker >"$run/picker.out" 2>&1
+check "choosing remote-1's stale session runs jump with its host, relay and id" grep -qE "jump remote-1 '' remote-1 s-mgmt" "$run/tmux.log"
+check "a session shown is not made fresh: its state file is as it was" test "$(cksum <"$here/s-25h.json")" = "$since_before"
+check "and it is still in the stale list" in_stale s-25h
 
 # a stale session that starts working returns to the sidebar at the next gather
 session "$here" s-25h 25 working "" twenty-five

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # claude-sidebar [rows|pick N|pin-shown N|kick|edge|jump|attach|new|start|repos|picker|picker-fzf ACTION DIR|close-pane|close-entry [HOST PANE RELAY ID]|keys|push [--tmux] [--settings] HOST]: list every Claude session on this host and
 # on each host the hosts file lists, grouped by host, and jump to one. A session
-# idle for a day with no subagents or shells running is left to the picker. With
+# idle past the stale cutoff (`STALE_AFTER` in the loop) with no subagents or
+# shells running is left to the picker. With
 # no argument, shows the list in the terminal it runs in, which
 # `claude-sidebar-loop` draws and reads (see its --help): Up, Down, k, j and
 # the wheel move the cursor, Enter or a click jumps, Esc focuses the frame's
@@ -76,8 +77,8 @@
 #                     down, hidden directories skipped
 #   picker            the frame's M-Space float: pick a session to show or a
 #                     repo to start one in, from any host the sidebar lists.
-#                     The sessions the sidebar leaves out, idle for a day with
-#                     no subagents or shells running, come first, oldest
+#                     The sessions the sidebar leaves out, idle past the stale
+#                     cutoff with no subagents or shells running, come first, oldest
 #                     first, each marked `stale` with its host and the age it
 #                     has idled, and its unseen dot; one is shown as any
 #                     session is.
