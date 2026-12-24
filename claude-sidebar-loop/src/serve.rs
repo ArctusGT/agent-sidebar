@@ -32,7 +32,7 @@ pub struct Gather {
     pub moved: bool,
     /// the frames, each the rows as bytes and as items
     pub frames: Vec<Frame>,
-    /// the stale sessions the frames leave out, as `frames::stale` lists them
+    /// the stale sessions the frames leave out, as `frames::stale_list` lists them
     pub stale: String,
 }
 
@@ -366,8 +366,8 @@ mod tests {
     }
 
     /// the stride, and whether anything moves, of a serve fed the real frames
-    /// of one session in each of `states`, since two hours before `NOW`, so idle over an
-    /// hour and under the day that takes a session from the rows
+    /// of one session in each of `states`, since two hours before `NOW`: idle
+    /// over an hour, and under the day that takes a session from the rows
     fn stride_of_sessions(states: &[&str]) -> (usize, bool) {
         use crate::frames::{FRAME_COUNT, View, render};
         const NOW: i64 = 1_760_000_000;

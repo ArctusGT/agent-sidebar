@@ -1221,9 +1221,9 @@ pick() { # $1 entry number, as the rows number the entries
 # indented under its repo's first starts with two spaces and a dim, which has
 # no repo of its own. Then a line `T` per stale session, which the rows leave
 # out and the loop's `stale` file lists, oldest first: ssh host, relay session,
-# pane, session id, repo, `idle`, then in the last field, itself joined by \x1f,
-# the host's heading, its colour's SGR parameters, the age idle (`25h`), 1 if
-# unseen, and the name
+# pane, session id, repo, then `idle` as its state. The last field holds the
+# rest, joined by \x1f: the host's heading, its colour's SGR parameters, the age
+# idle (`25h`), 1 if unseen, and the name
 picker_rows() {
   perl -CSD -0ne 'BEGIN { $, = "\x1f" } chomp; @f = split /\t/, $_, -1;
     @l = split /\n/, $f[7]; s/\e\[[0-9;]*m//g for @l;
@@ -1257,8 +1257,8 @@ picker_rows() {
 # unreachable, or whose repos do not come, has one item of an empty directory,
 # shown grey but for its heading's colour, and marked so. $1 is a directory for
 # the scans' files, which the caller removes, and $2 the rows as picker_rows
-# prints them. The stale sessions, its `T` lines, come before everything else, as
-# their own kind, `stale`, with the age they have idled
+# prints them. The stale sessions, the `T` lines, come before every other item,
+# as their own kind, `stale`, with the age each has idled
 picker_items() { # $1 scratch directory, $2 picker_rows' output
   local tmp=$1 parsed=$2 kind host relay pane id repo state name i=-1 pending=0 mark
   local heads=0 names=0 k label colour age unseen sname dot
@@ -1298,7 +1298,8 @@ picker_items() { # $1 scratch directory, $2 picker_rows' output
       # and the colour's SGR parameters, which come in the field read as repo
       hosts[i]=$host relays[i]=$relay labels[i]=$pane up[i]=$((1 - id))
       shown[i]=$(printf '\e[%sm%-*s\e[0m' "$repo" "$heads" "$pane")
-      # the repos this host has a session in, which picker_repo_items marks
+      # the repos this host has a session in, its stale sessions' included (the
+      # `T` lines wrote stale-HOST.live), which picker_repo_items marks
       cat "$tmp/stale-$host.live" >"$tmp/$i.live" 2>/dev/null
       if ((up[i])); then
         # stdout and stderr shut, so a scan left running holds nothing of fzf's

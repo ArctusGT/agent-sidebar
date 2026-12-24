@@ -18,7 +18,7 @@
 //! session is a placeholder item in its slot: the same fields, no pane or
 //! session id, so `pick N` starts a session in its repo.
 //! A session idle for `STALE_AFTER` leaves the rows, its host's heading staying,
-//! and is listed by `stale` instead.
+//! and is listed by `stale_list` instead.
 //! Times are in whole minutes, so the rows change only when a session does,
 //! or with the frame while a Clawd moves.
 
@@ -124,18 +124,22 @@ fn in_sidebar<'a>(host: &'a Host, view: &'a View) -> impl Iterator<Item = &'a Se
     host.sessions.iter().filter(|s| !is_stale(s, view.now))
 }
 
-/// the picker's stale sessions, oldest first, one line each: ssh host, relay
+/// the picker's stale list, oldest first, one line each: ssh host, relay
 /// session, pane, session id, repo, name, host heading, the SGR parameters of
 /// the colour the sidebar draws it in, whole minutes or hours idle, and 1 if
-/// the session is unseen, fields joined by tabs, which a name has none of.
-/// Written beside the rows, which leave these out, for `claude-sidebar`'s
-/// picker to read
-pub fn stale(hosts: &[Host], view: &View) -> String {
+/// the session is unseen, fields joined by tabs, a name's tabs and newlines
+/// turned to spaces. Written beside the rows, which leave these out, for
+/// `claude-sidebar`'s picker to read
+pub fn stale_list(hosts: &[Host], view: &View) -> String {
     let mut found: Vec<(f64, String)> = Vec::new();
     for (at, host) in hosts.iter().enumerate() {
         for session in host.sessions.iter().filter(|s| is_stale(s, view.now)) {
             let since = session.since.unwrap_or_default();
-            let name = session.name.as_deref().unwrap_or_default().replace(['\t', '\n'], " ");
+            let name = session
+                .name
+                .as_deref()
+                .unwrap_or_default()
+                .replace(['\t', '\n'], " ");
             let line = [
                 &*host.ssh_host as &str,
                 &*host.relay,
@@ -1474,7 +1478,12 @@ mod tests {
     }
 
     fn view_at_1_000_000() -> View {
-        View { width: 20, warn: 50.0, now: 1_000_000, pins: Pins::parse("") }
+        View {
+            width: 20,
+            warn: 50.0,
+            now: 1_000_000,
+            pins: Pins::parse(""),
+        }
     }
 
     /// the session ids of the items of `hosts` that are sessions, and the
@@ -1486,15 +1495,25 @@ mod tests {
             .filter(|i| !i.is_empty())
             .map(|i| i.split('\t').collect())
             .collect();
-        let ids = fields.iter().filter(|f| !f[3].is_empty()).map(|f| f[3].to_string());
-        (ids.collect(), fields.iter().filter(|f| f[3].is_empty()).count())
+        let ids = fields
+            .iter()
+            .filter(|f| !f[3].is_empty())
+            .map(|f| f[3].to_string());
+        (
+            ids.collect(),
+            fields.iter().filter(|f| f[3].is_empty()).count(),
+        )
     }
 
     const STALE: i64 = STALE_AFTER as i64;
 
     #[test]
     fn a_session_idle_for_the_cutoff_leaves_the_rows_and_its_hosts_heading_stays() {
-        let hosts = [host_idle_for(&[60, STALE - 3600, STALE, STALE + 3600], 0, 0)];
+        let hosts = [host_idle_for(
+            &[60, STALE - 3600, STALE, STALE + 3600],
+            0,
+            0,
+        )];
         assert_eq!(listed_ids(&hosts), (vec!["s0".into(), "s1".into()], 1));
         let all_stale = [host_idle_for(&[STALE + 1], 0, 0)];
         assert_eq!(listed_ids(&all_stale), (vec![], 1));
@@ -1530,12 +1549,20 @@ mod tests {
         there.label = "remote-1".into();
         there.ssh_host = "remote-1".into();
         there.relay = "remote-1".into();
-        let list = stale(&[here, there], &view_at_1_000_000());
+        let list = stale_list(&[here, there], &view_at_1_000_000());
         let lines: Vec<Vec<&str>> = list.lines().map(|l| l.split('\t').collect()).collect();
         assert_eq!(lines.len(), 2);
         // ssh host, relay, pane, id, repo, name, heading, colour, age, unseen
-        assert_eq!(lines[0], ["remote-1", "remote-1", "%0", "s0", "~/a", "", "remote-1", "36", "26h", ""]);
-        assert_eq!(lines[1], ["", "", "%0", "s0", "~/a", "", "local", BLUE, "25h", "1"]);
+        assert_eq!(
+            lines[0],
+            [
+                "remote-1", "remote-1", "%0", "s0", "~/a", "", "remote-1", "36", "26h", ""
+            ]
+        );
+        assert_eq!(
+            lines[1],
+            ["", "", "%0", "s0", "~/a", "", "local", BLUE, "25h", "1"]
+        );
     }
 
     #[test]

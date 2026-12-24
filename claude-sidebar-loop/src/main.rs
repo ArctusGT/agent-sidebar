@@ -79,7 +79,7 @@ fn main() {
             }
         }
         "rows" => {
-            let rows = render(&gather::gather(), &view(warn_level()), 1);
+            let rows = render(&gather::gather(), &view_for(warn_level()), 1);
             if let Err(err) = io::stdout().write_all(&rows[0].bytes) {
                 eprintln!("claude-sidebar-loop: {err}");
                 std::process::exit(1);
@@ -129,7 +129,7 @@ fn run(cache: Cache, warn: f64) {
 
 /// what a gather's frames and stale list are rendered for: this terminal, now,
 /// a context line red at `warn` percent
-fn view(warn: f64) -> View {
+fn view_for(warn: f64) -> View {
     View {
         width: line_width(),
         warn,
@@ -176,10 +176,13 @@ fn serve(mut serve: Serve<Pane>, events: &Receiver<Event>, dir: &Path) {
         let interval = tick_every(&serve);
         match next_event(serve.animating(), interval, &mut next_tick, events) {
             Some(Event::Gather(gather)) => {
-                // the stale list first, so a session never drops out of both;
-                // each write fails on its own
-                let stale = write_replaced(&dir.join("stale"), gather.stale.as_bytes());
-                for err in [stale, write_rows(dir, &gather.frames)].into_iter().filter_map(Result::err) {
+                // the stale list first, so a session leaving the rows is never in
+                // neither file; each write fails on its own
+                let stale_file = write_replaced(&dir.join("stale"), gather.stale.as_bytes());
+                for err in [stale_file, write_rows(dir, &gather.frames)]
+                    .into_iter()
+                    .filter_map(Result::err)
+                {
                     eprintln!("claude-sidebar-loop: {err}");
                 }
                 // once rows.0 is there for `step` and `pick` to read
@@ -295,9 +298,9 @@ fn gathering(polls: &Polls, warn: f64, wakes: &Receiver<Wake>, send: &Sender<Eve
     loop {
         drained(wakes, polls); // the wakes this gather answers
         let gathered = polls.gather();
-        let at = view(warn);
-        let frames = render(&gathered.hosts, &at, FRAME_COUNT);
-        let stale = frames::stale(&gathered.hosts, &at);
+        let view = view_for(warn);
+        let frames = render(&gathered.hosts, &view, FRAME_COUNT);
+        let stale = frames::stale_list(&gathered.hosts, &view);
         let woken = drained(wakes, polls);
         if send
             .send(Event::Gather(Gather {
@@ -340,7 +343,7 @@ fn drained(wakes: &Receiver<Wake>, polls: &Polls) -> Woken {
 
 /// each of `frames` to its `rows.N` in `dir`, replaced whole, as
 /// `claude-sidebar`'s `step`, `shown` and `pick` read them. The cache's `stale`
-/// is each gather's `frames::stale`, which the picker reads
+/// is each gather's `frames::stale_list`, which the picker reads
 fn write_rows(dir: &Path, frames: &[Frame]) -> Result<(), String> {
     for (k, frame) in frames.iter().enumerate() {
         write_replaced(&rows_path(dir, k), &frame.bytes)?;
@@ -568,7 +571,7 @@ mod tests {
             on_show: None,
             sessions: Vec::new(),
         }];
-        let frames = render(&hosts, &view(50.0), FRAME_COUNT);
+        let frames = render(&hosts, &view_for(50.0), FRAME_COUNT);
         write_rows(dir.path(), &frames).unwrap();
         assert_eq!(frames.len(), FRAME_COUNT);
         for (k, rows) in frames.iter().enumerate() {
