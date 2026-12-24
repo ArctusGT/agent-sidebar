@@ -107,7 +107,8 @@ slot_pane=$(tmux_on chkstalew display -p -t work '#{pane_id}')
 session "$here" s-slot 25 idle "" slotted "$slot_pane"
 # hotkey 3's repo holds a stale session in a pane, which the loop gathers
 # first, and a fresh one with none
-session "$here" s-mix-old 25 idle "" mixed-old "$slot_pane" /r/mixed
+mix_pane=$(tmux_on chkstalew new-window -d -P -F '#{pane_id}' -t work 'sleep 3600')
+session "$here" s-mix-old 25 idle "" mixed-old "$mix_pane" /r/mixed
 session "$here" s-mix-new 60s idle "" mixed-new "" /r/mixed
 mkdir -p "$run/state/claude-sidebar"
 printf '1\t\t/r/s-slot\n2\t\t/r/nobody\n3\t\t/r/mixed\n' >"$run/state/claude-sidebar/pins"
