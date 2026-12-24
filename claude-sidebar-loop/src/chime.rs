@@ -16,12 +16,13 @@ use std::thread;
 /// anything else, or unset, leaves them on
 const SETTING: &str = "CLAUDE_SIDEBAR_CHIME";
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// ordered so that the louder need is the greater: a request outranks done
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Sound {
-    /// a session started waiting
-    Request,
     /// a session's turn closed
     Done,
+    /// a session started waiting
+    Request,
 }
 
 /// the states the last gather saw, to read the next one's changes from
@@ -29,7 +30,8 @@ pub enum Sound {
 pub struct Chime {
     /// each session's state, by its host's heading and its id. A host that
     /// did not answer holds none, so what it reports on coming back, and a
-    /// session that is new, is no change
+    /// session that is new, is no change. The host's heading is its identity:
+    /// `:connect` numbers a name another host holds
     last: HashMap<(String, String), State>,
 }
 
@@ -41,19 +43,18 @@ impl Chime {
     pub fn hear(&mut self, hosts: &[Host]) -> Option<Sound> {
         let mut heard = None;
         let mut now = HashMap::new();
-        for host in hosts {
+        for host in hosts.iter().filter(|h| !h.down) {
             for session in &host.sessions {
                 let key = (host.label.clone(), session.id.clone());
-                let on_show = session.pane.is_some() && session.pane == host.on_show;
-                let sound = match (self.last.get(&key), session.state) {
+                                let sound = match (self.last.get(&key), session.state) {
                     (Some(&before), State::Waiting) if before != State::Waiting => {
                         Some(Sound::Request)
                     }
                     (Some(State::Working), State::Idle) => Some(Sound::Done),
                     _ => None,
                 };
-                if !on_show && heard != Some(Sound::Request) {
-                    heard = sound.or(heard);
+                if !host.shows(session) {
+                    heard = heard.max(sound);
                 }
                 now.insert(key, session.state);
             }
@@ -215,7 +216,10 @@ mod tests {
         let mut chime = Chime::default();
         let up = |s| host("far", None, vec![session("a", "%1", s)]);
         assert_eq!(chime.hear(&[up(Working)]), None);
-        // down, or not yet answered: no sessions
+        // down, whatever it still holds; and not yet answered, with none
+        let mut down = up(Idle);
+        down.down = true;
+        assert_eq!(chime.hear(&[down]), None);
         assert_eq!(chime.hear(&[host("far", None, Vec::new())]), None);
         assert_eq!(chime.hear(&[up(Waiting)]), None);
         assert_eq!(chime.hear(&[up(Working)]), None);

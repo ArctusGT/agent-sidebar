@@ -83,7 +83,17 @@ pub struct Host {
     pub sessions: Vec<Session>,
 }
 
+/// whether the session in pane `pane` is the one on show in pane `on_show`
+fn is_shown(pane: Option<&str>, on_show: Option<&str>) -> bool {
+    pane.is_some() && pane == on_show
+}
+
 impl Host {
+    /// whether `session` is the one the frame's right pane shows
+    pub fn shows(&self, session: &Session) -> bool {
+        is_shown(session.pane.as_deref(), self.on_show.as_deref())
+    }
+
     /// this host, with `sessions`; on show, the session in the pane shown,
     /// else the first of the panes beside it that is a session's, so a shell
     /// beside a session puts it on show
@@ -603,7 +613,7 @@ fn listed(sessions: Vec<Value>, on_show: Option<&str>) -> Vec<Session> {
             None => 3,
         };
         let place = match s.pane.as_deref() {
-            Some(pane) if Some(pane) == on_show => 0,
+            Some(_) if is_shown(s.pane.as_deref(), on_show) => 0,
             Some(_) if s.active => 1,
             Some(_) => 2,
             None => 3,
