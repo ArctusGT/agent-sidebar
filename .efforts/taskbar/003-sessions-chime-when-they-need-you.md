@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A workstation plays a sound when a session it is not showing starts waiting or finishes a turn, so a session that needs the Maintainer is heard as well as seen
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** []
 
 **Current behavior:**
@@ -50,7 +50,7 @@ until the Maintainer next looks at the sidebar.
 - [x] No player runs on the first gather, or when a host that did not
       answer comes back
 - [x] The off setting stops every sound
-- [ ] **Maintainer:** At the Mac, a linux-ws session asking a question is
+- [x] **Maintainer:** At the Mac, a linux-ws session asking a question is
       heard; the session on screen finishing is not
 
 **Out of scope:**
