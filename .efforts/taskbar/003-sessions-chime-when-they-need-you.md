@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A workstation plays a sound when a session it is not showing starts waiting or finishes a turn, so a session that needs the Maintainer is heard as well as seen
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** []
 
 **Current behavior:**
@@ -42,14 +42,14 @@ until the Maintainer next looks at the sidebar.
   files sit
 
 **Acceptance criteria:**
-- [ ] A check with a stub session moving from working to waiting runs the
+- [x] A check with a stub session moving from working to waiting runs the
       player once with the request sound
-- [ ] The same check moving from working to idle runs it with the done
+- [x] The same check moving from working to idle runs it with the done
       sound
-- [ ] No player runs when the changing session is the one shown
-- [ ] No player runs on the first gather, or when a host that did not
+- [x] No player runs when the changing session is the one shown
+- [x] No player runs on the first gather, or when a host that did not
       answer comes back
-- [ ] The off setting stops every sound
+- [x] The off setting stops every sound
 - [ ] **Maintainer:** At the Mac, a linux-ws session asking a question is
       heard; the session on screen finishing is not
 

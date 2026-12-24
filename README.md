@@ -220,8 +220,10 @@ entry ends in a line across the sidebar showing its context use: filled up to
 the share used, green over its first quarter, then yellow, orange and red,
 with the percentage at its end, and all grey before the session reports any.
 At or past `CLAUDE_CTX_WARN` percent (default 50) the filled part and
-percentage turn red, the cue to hand off and clear. A host whose poll has
-failed shows `unreachable` beside its heading; one that has not answered since
+percentage turn red, the cue to hand off and clear. A session the frame's right
+pane is not showing plays a sound on the workstation when it starts waiting or
+its turn closes; `CLAUDE_SIDEBAR_CHIME=off` turns the sounds off. A host whose poll
+has failed shows `unreachable` beside its heading; one that has not answered since
 the sidebar started is listed with no sessions. The list comes from the same
 session files and process table read in-process on the workstation, rebuilt
 every second and at once when a tmux client changes session or window, and from

@@ -1,5 +1,6 @@
 //! `claude-sidebar` starts this as one of its loops; see `USAGE`.
 
+mod chime;
 mod frames;
 mod gather;
 mod item;
@@ -11,6 +12,7 @@ mod session;
 mod sessions;
 mod term;
 
+use chime::{Chime, Player};
 use frames::{FRAME_COUNT, View};
 use gather::{Host, Polls, Wake};
 use item::{Frame, Item};
@@ -38,6 +40,10 @@ the cursor, Enter or a click runs `claude-sidebar jump` for the entry
 (CLAUDE_SIDEBAR_SELF, the script's path), Esc focuses the frame's right pane,
 and other keys do nothing. Once it has written the first gather's rows it
 makes CACHE/ready.
+Between two gathers, a session not in the frame's right pane that starts waiting
+plays a request sound and one whose turn closes a done sound, once however many
+changed, through afplay, pw-play or paplay, whichever the host has first;
+CLAUDE_SIDEBAR_CHIME=off turns them off.
 claude-sidebar starts it; it runs until killed or its terminal closes.
 claude-sidebar-loop rows: gather once and print the list, as it is drawn.
 claude-sidebar-loop sessions: print this host's sessions, as claude-sessions
@@ -115,7 +121,8 @@ fn run(cache: Cache, warn: f64) {
         let cache = cache.clone();
         move || cache.jumped()
     });
-    thread::spawn(move || gathering(&polls, warn, &wakes, &gathering_send));
+    let player = Player::find();
+    thread::spawn(move || gathering(&polls, warn, &wakes, &gathering_send, player));
     thread::spawn(move || {
         term::read_inputs(|input| {
             let _ = send.send(Event::Input(input));
@@ -290,14 +297,25 @@ fn kicks(dir: &Path, events: Sender<Event>, wake: Sender<Wake>) -> io::Result<()
 /// gathers every second, or as soon as a kick comes or a remote's poll
 /// ends, and hands each gather to `send`, rendered, with the value `jumped`
 /// had before the oldest part of what it shows began, and whether a kick
-/// came during it, so what it saw on show may already be gone. A kick has
-/// every remote poll again at once. A wake during a gather, a kick or an
-/// answer, gathers again at once; otherwise the next gather waits for a wake
-/// or for `GATHER_EVERY`. Returns once `send`'s receiver is gone
-fn gathering(polls: &Polls, warn: f64, wakes: &Receiver<Wake>, send: &Sender<Event>) {
+/// came during it, so what it saw on show may already be gone. The change
+/// since the last gather is heard by a `Chime` kept across gathers, and played
+/// on `player` when there is one. A kick has every remote poll again at
+/// once. A wake during a gather, a kick or an answer, gathers again at once;
+/// otherwise the next gather waits for a wake or for `GATHER_EVERY`. Returns once `send`'s receiver is gone
+fn gathering(
+    polls: &Polls,
+    warn: f64,
+    wakes: &Receiver<Wake>,
+    send: &Sender<Event>,
+    player: Option<Player>,
+) {
+    let mut chime = Chime::default();
     loop {
         drained(wakes, polls); // the wakes this gather answers
         let gathered = polls.gather();
+        if let (Some(player), Some(sound)) = (&player, chime.hear(&gathered.hosts)) {
+            player.play(sound);
+        }
         let view = view_for(warn);
         let frames = render(&gathered.hosts, &view, FRAME_COUNT);
         let stale = frames::stale_list(&gathered.hosts, &view);
