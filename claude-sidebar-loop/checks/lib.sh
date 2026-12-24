@@ -7,6 +7,10 @@
 # bash 5 (EPOCHREALTIME, mapfile).
 # Nothing here touches the usual tmux, ~/.local or a live sidebar's cache;
 # each run's directory, and the TMPDIR its sidebar caches in, is its own.
+# Sourcing this unsets TMUX and TMUX_PANE, so a check started from inside a
+# tmux sends it no command; a TMUX the check sets itself names a server it
+# started, which the stub tmux reaches.
+unset TMUX TMUX_PANE
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 crate=$(dirname "$here")
@@ -31,8 +35,8 @@ claim_server() { # $1 name
 
 # a directory for one run, with a `bin/` first on the PATH of everything the
 # check runs, holding the binary and a `tmux` that reaches server $1 wherever
-# TMUX is unset, as the
-# usual tmux does for claude-sessions. HOME and the state directory are
+# TMUX is unset, as the usual tmux does for claude-sessions, and the server
+# TMUX names where the check has set it. HOME and the state directory are
 # its own
 scratch() { # $1 server the stub tmux reaches when TMUX is unset
   run=$(mktemp -d "${TMPDIR:-/tmp}/x.XXXXXX")
@@ -40,7 +44,7 @@ scratch() { # $1 server the stub tmux reaches when TMUX is unset
   ln -s "$BINARY" "$run/bin/claude-sidebar-loop"
   cat >"$run/bin/tmux" <<STUB
 #!/bin/sh
-# the frame's tmux where TMUX is set, else the usual tmux
+# the frame's tmux where the check set TMUX, else the check's own server
 if [ -n "\$TMUX" ]; then exec "$real_tmux" "\$@"; fi
 exec "$real_tmux" -L $1 "\$@"
 STUB
