@@ -366,8 +366,8 @@ start_on() { # $1 ssh host, $2 directory
 # Each file is copied beside its target and renamed over it, so a hook running
 # meanwhile runs the old script or the new, and one already the same is not
 # touched. Nothing is touched where a script in ~/.local/bin, or a file under
-# ~/, is a link, which is a checkout's own; the stand-in xclip is left where
-# the host has a real one
+# ~/, is a link, which is a checkout's own; the stand-in xclip is left where the
+# host has a real one
 push_remote_script() {
   cat <<'REMOTE'
 bin=$HOME/.local/bin
@@ -1656,7 +1656,7 @@ picker_connect() { # $1 text after :connect, $2 chosen item
 }
 
 # `:wrap`: show the session of item $1, chosen in the picker, and submit the
-# cleanup skill's slash command into its prompt, as though typed there, so its
+# wrap skill's slash command into its prompt, as though typed there, so its
 # agent reports what is left before the session is closed. A session not idle
 # (working, waiting, or of a state not read) is shown and sent nothing, as its
 # prompt may not be taking a command. Nothing is shown or sent for an item that
@@ -1664,7 +1664,7 @@ picker_connect() { # $1 text after :connect, $2 chosen item
 picker_wrap() { # $1 chosen item
   local host relay pane id dir heading state
   IFS=$'\x1f' read -r host relay pane id dir heading _ state <<<"$1"
-  if [[ -z $pane$id ]]; then
+  if [[ -z $pane && -z $id ]]; then
     if [[ -z $heading ]]; then
       tmux display-message "no session chosen: nothing sent"
     elif [[ -z $dir ]]; then

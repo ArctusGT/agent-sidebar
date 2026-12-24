@@ -12,8 +12,8 @@
 #   wrap.sh      (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Two throwaway tmux servers, -L chkwrapw (the usual tmux) and -L chkwraph
 # (remote-1's, reached by a stub ssh that gives remote-1 its own HOME and PATH, and
-# fails for `down`). Takes about 15 seconds. Changes nothing outside its
-# temporary directory; kills only its own servers and sleep.
+# fails for `down`). Changes nothing outside its temporary directory; kills
+# only its own servers and sleep.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
 (( $# == 0 )) || { usage >&2; exit 2; }
