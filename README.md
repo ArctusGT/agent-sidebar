@@ -25,13 +25,12 @@ binary: `agent-session.sh`, `attach.sh`, `chime.sh`, `clipboard.sh`,
 `decoy.sh`, `e2e.sh`, `install.sh`, `interrupted-turn.sh`, `keys.sh`,
 `picker.sh`, `profile.sh`, `push.sh`, `replay-state.sh`, `respawn.sh`,
 `stale.sh`, `stopped-subagents.sh`, `unanswered-host.sh`, `wait-daemon.sh`,
-`workstations.sh` and `wrap.sh`. `--help` says
-what each checks. Each runs in a directory of its own, and in tmux servers of
-its own where it needs one, so none touches the usual tmux, the tmux it was
-started from or a running sidebar's cache. `SIDEBAR` and `BINARY` choose the
-script and binary the sidebar's checks run, by default this repo's
-`bin/claude-sidebar` and the crate's release build; `install.sh` always runs
-the repo's installer and its build.
+`workstations.sh` and `wrap.sh`. `--help` says what each checks. Each runs in
+a directory of its own, and in tmux servers of its own where it needs one, so
+none touches the usual tmux, the tmux it was started from or a running
+sidebar's cache. `SIDEBAR` and `BINARY` choose the script and binary the
+sidebar's checks run, by default this repo's `bin/claude-sidebar` and the
+crate's release build; `install.sh` always runs the repo's installer and its build.
 
 ## Run the sidebar
 
