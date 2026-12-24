@@ -13,15 +13,15 @@
 # directory of the check's own, so a tmux that names no socket and runs
 # without the stub (a PATH without the scratch bin, `env -i`) reaches a
 # default server the check owns, never the usual one. The directory is under
-# /tmp, as the socket's path must stay under 104 bytes on macOS:
-# /tmp/tt.XXXXXX/tmux-<uid>/<-L name> is 37 for the longest name here. A
-# background watcher removes it, after killing any server on it, when the
-# check's shell exits.
+# /tmp rather than TMPDIR, to keep the socket's path under macOS's 104-byte
+# limit. A background watcher kills each server on it and removes it when
+# the check's shell exits.
 unset TMUX TMUX_PANE
 TMUX_TMPDIR=$(mktemp -d /tmp/tt.XXXXXX) || exit 1
 export TMUX_TMPDIR
 ( while kill -0 $$ 2>/dev/null; do sleep 1; done
-  tmux kill-server 2>/dev/null; rm -rf "$TMUX_TMPDIR" ) </dev/null >/dev/null 2>&1 &
+  for sock in "$TMUX_TMPDIR"/tmux-*/*; do [ -S "$sock" ] && tmux -S "$sock" kill-server; done
+  rm -rf "$TMUX_TMPDIR" ) </dev/null >/dev/null 2>&1 &
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 crate=$(dirname "$here")

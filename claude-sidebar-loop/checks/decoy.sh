@@ -9,8 +9,9 @@
 #                            (default: every one that sources lib.sh)
 #   DECOY_VERBOSE=1          show each check's own output (default: discarded)
 # Takes as long as the checks it runs, a few minutes for all of them. Starts
-# and kills only its own decoy servers, -L decoy<pid>, restarted for each check; changes
-# nothing outside its temporary directory. Exits 1 if any decoy changed.
+# and kills only its own decoy servers, -L decoy<pid>, restarted for each
+# check; changes nothing outside its temporary directory. Exits 1 if any
+# decoy changed.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
 here=$(cd "$(dirname "$0")" && pwd)
@@ -23,6 +24,14 @@ trap 't kill-server 2>/dev/null; rm -rf "$out"' EXIT
 # what the decoy holds, to compare before and after a check. The message log
 # also records the commands asked here, so those are left out of it by name;
 # any other command in it is the check's
+snapshot_cmds=(
+  'list-sessions -F "#{session_name}"'
+  'list-windows -a -F "#{window_id} #{window_name}"'
+  'list-clients'
+  'show-options -g'
+  'show-options -gs'
+  'show-messages'
+)
 snapshot() {
   t list-sessions -F '#{session_name}'
   t list-windows -a -F '#{window_id} #{window_name}'
@@ -30,17 +39,14 @@ snapshot() {
   t show-options -g
   t show-options -gs
   t show-messages | sed 's/^[^ ]* client-[0-9]* command: //' |
-    grep -vxF -e 'show-messages' -e 'list-sessions -F "#{session_name}"' \
-      -e 'list-windows -a -F "#{window_id} #{window_name}"' -e 'list-clients' \
-      -e 'show-options -g' -e 'show-options -gs' -e 'set -g message-limit 1000' -e 'set -g automatic-rename off' \
-      -e 'display -p "#{socket_path}"' -e 'display -p "#{pid}"'
+    grep -vxF "$(printf '%s\n' "${snapshot_cmds[@]}")"
 }
 
 if (( $# )); then checks=("$@"); else
   checks=()
   for f in "$here"/*.sh; do
     [[ ${f##*/} == "${0##*/}" ]] && continue
-    grep -q 'lib\.sh' "$f" && checks+=("${f##*/}")
+    grep -q '^source .*lib\.sh' "$f" && checks+=("${f##*/}")
   done
 fi
 
