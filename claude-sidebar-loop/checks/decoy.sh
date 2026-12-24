@@ -8,10 +8,9 @@
 #   decoy.sh [check.sh...]   the checks to run, as named in this directory
 #                            (default: every one that sources lib.sh)
 #   DECOY_VERBOSE=1          show each check's own output (default: discarded)
-# Takes as long as the checks it runs, a few minutes for all of them. Starts
-# and kills only its own decoy servers, -L decoy<pid>, restarted for each
-# check; changes nothing outside its temporary directory. Exits 1 if any
-# decoy changed.
+# Takes as long as the checks it runs. Starts and kills only its own decoy
+# servers, -L decoy<pid>, restarted for each check; changes nothing outside its
+# temporary directory. Exits 1 if any decoy changed.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
 here=$(cd "$(dirname "$0")" && pwd)

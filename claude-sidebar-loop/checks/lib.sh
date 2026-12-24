@@ -37,8 +37,9 @@ real_tmux=$(command -v tmux)
 # its relay client, @relay_client_chkws
 export CLAUDE_SIDEBAR_WORKSTATION=chkws
 
-# a tmux server named $1, never the usual one; leaves it alone if running
+# tmux on the server named $1, with TMUX and TMUX_PANE unset, so never the usual one
 tmux_on() { env -u TMUX -u TMUX_PANE "$real_tmux" -L "$@"; }
+# exits, leaving the server alone, if the server named $1 already runs
 claim_server() { # $1 name
   tmux_on "$1" ls >/dev/null 2>&1 && { echo "tmux -L $1 already running; not touching it" >&2; exit 1; }
   return 0
@@ -47,8 +48,8 @@ claim_server() { # $1 name
 # a directory for one run, with a `bin/` first on the PATH of everything the
 # check runs, holding the binary and a `tmux` that reaches server $1 wherever
 # TMUX is unset, as the usual tmux does for claude-sessions, and the server
-# TMUX names where the check has set it. HOME and the state directory are
-# its own
+# TMUX names where the check has set it. HOME and the state directory belong
+# to the run
 scratch() { # $1 server the stub tmux reaches when TMUX is unset
   run=$(mktemp -d "${TMPDIR:-/tmp}/x.XXXXXX")
   mkdir -p "$run/bin" "$run/home" "$run/state/claude-sessions"

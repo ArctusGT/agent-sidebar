@@ -83,6 +83,7 @@ chmod +x "$run/bin/claude-agent"
 started=$(in_scratch "$SIDEBAR" start "$run/other/platform-infra")
 check "start in another account's home runs claude-agent" test "$(t display -p -t "$started" '#{pane_start_command}')" = "claude-agent $run/other/platform-infra"
 rm "$run/bin/claude-agent"
+# the scratch bin stays first, so start's tmux is the check's stub, as in_scratch leaves it
 in_scratch env PATH="$run/bin:$(path_without claude-agent)" "$SIDEBAR" start "$run/other/platform-infra" >/dev/null 2>&1
 check "with no claude-agent on the PATH start fails with status 3" test $? -eq 3
 # the account's own home, and a directory under it, start claude
