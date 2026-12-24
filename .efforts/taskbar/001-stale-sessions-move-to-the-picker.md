@@ -38,15 +38,15 @@ sessions, read from the sidebar's rows, among the repos it can start in.
   carries it in the sidebar
 
 **Acceptance criteria:**
-- [ ] A check with stub sessions idle 1 minute, 23 hours and 25 hours
+- [x] A check with stub sessions idle 1 minute, 23 hours and 25 hours
       shows the first two in the sidebar and not the third
-- [ ] The same check's picker lists the 25-hour session first, in its own
+- [x] The same check's picker lists the 25-hour session first, in its own
       section, with its host and age
-- [ ] A stub session idle 25 hours with a subagent or a shell running stays
+- [x] A stub session idle 25 hours with a subagent or a shell running stays
       in the sidebar
-- [ ] A stub session's state moving from idle to working returns it to the
+- [x] A stub session's state moving from idle to working returns it to the
       sidebar at the next gather
-- [ ] Changing the one cutoff value moves the line between sidebar and
+- [x] Changing the one cutoff value moves the line between sidebar and
       picker
 - [ ] **Maintainer:** On the Mac, sessions on the Mac, linux-ws and remote-1
       idle past a day are gone from the sidebar and listed at the top of

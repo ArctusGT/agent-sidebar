@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # claude-sidebar [rows|pick N|pin-shown N|kick|edge|jump|attach|new|start|repos|picker|picker-fzf ACTION DIR|close-pane|close-entry [HOST PANE RELAY ID]|keys|push [--tmux] [--settings] HOST]: list every Claude session on this host and
-# on each host the hosts file lists, grouped by host, and jump to one. With
+# on each host the hosts file lists, grouped by host, and jump to one. A session
+# idle for a day with no subagents or shells running is left to the picker. With
 # no argument, shows the list in the terminal it runs in, which
 # `claude-sidebar-loop` draws and reads (see its --help): Up, Down, k, j and
 # the wheel move the cursor, Enter or a click jumps, Esc focuses the frame's
@@ -75,6 +76,11 @@
 #                     down, hidden directories skipped
 #   picker            the frame's M-Space float: pick a session to show or a
 #                     repo to start one in, from any host the sidebar lists.
+#                     The sessions the sidebar leaves out, idle for a day with
+#                     no subagents or shells running, come first, oldest
+#                     first, each marked `stale` with its host and the age it
+#                     has idled, and its unseen dot; one is shown as any
+#                     session is.
 #                     Every host's sessions are listed at once and its repos
 #                     (`~` first) as it answers, while fzf's spinner turns,
 #                     each marked with its host's heading, in the colour the
@@ -1213,7 +1219,11 @@ pick() { # $1 entry number, as the rows number the entries
 # lines carry the rest, a session's three: its repo, then its name after its
 # picture's eight cells, then its status, which holds the state word. An entry
 # indented under its repo's first starts with two spaces and a dim, which has
-# no repo of its own
+# no repo of its own. Then a line `T` per stale session, which the rows leave
+# out and the loop's `stale` file lists, oldest first: ssh host, relay session,
+# pane, session id, repo, `idle`, then in the last field, itself joined by \x1f,
+# the host's heading, its colour's SGR parameters, the age idle (`25h`), 1 if
+# unseen, and the name
 picker_rows() {
   perl -CSD -0ne 'BEGIN { $, = "\x1f" } chomp; @f = split /\t/, $_, -1;
     @l = split /\n/, $f[7]; s/\e\[[0-9;]*m//g for @l;
@@ -1229,6 +1239,8 @@ picker_rows() {
       push @{$sessions{$f[0]}}, [$f[0], $f[2], $f[1], $f[3], $repo, $state, $name]
     }
     END { for $h (@heads) { print "H", @$h, "\n"; print "S", @$_, "\n" for @{$sessions{$h->[0]}} } }' "$cache/rows.0"
+  [[ ! -f $cache/stale ]] || perl -CSD -ne 'BEGIN { $, = "\x1f" } chomp; @f = split /\t/, $_, -1;
+    print "T", @f[0 .. 4], "idle", join("\x1f", @f[6 .. 9], $f[5]), "\n"' "$cache/stale"
 }
 
 # the picker's items, one per line, fields joined by \x1f (a tab would run
@@ -1245,33 +1257,49 @@ picker_rows() {
 # unreachable, or whose repos do not come, has one item of an empty directory,
 # shown grey but for its heading's colour, and marked so. $1 is a directory for
 # the scans' files, which the caller removes, and $2 the rows as picker_rows
-# prints them
+# prints them. The stale sessions, its `T` lines, come before everything else, as
+# their own kind, `stale`, with the age they have idled
 picker_items() { # $1 scratch directory, $2 picker_rows' output
   local tmp=$1 parsed=$2 kind host relay pane id repo state name i=-1 pending=0 mark
-  local heads=0 names=0
-  local -a up=() hosts=() relays=() labels=() shown=()
+  local heads=0 names=0 k label colour age unseen sname dot
+  local -a up=() hosts=() relays=() labels=() shown=() stale=()
   # the widest heading and session name, which every item is padded to, so the
   # kinds, names and paths each start in one column
   while IFS=$'\x1f' read -r kind host relay pane id repo state name; do
     if [[ $kind == H ]]; then
       ((${#pane} <= heads)) || heads=${#pane}
+    elif [[ $kind == T ]]; then
+      stale+=("$host"$'\x1f'"$relay"$'\x1f'"$pane"$'\x1f'"$id"$'\x1f'"$repo"$'\x1f'"$name")
+      # the repo has a session, for picker_repo_items
+      [[ -z $repo ]] || echo "$repo" >>"$tmp/stale-$host.live"
+      IFS=$'\x1f' read -r label colour age unseen sname <<<"$name"
+      ((${#sname} <= names)) || names=${#sname}
     elif ((${#name} > names)); then
       names=${#name}
     fi
   done <<<"$parsed"
+  for ((k = 0; k < ${#stale[@]}; k++)); do
+    IFS=$'\x1f' read -r host relay pane id repo label colour age unseen sname <<<"${stale[k]}"
+    dot=' '
+    [[ -z $unseen ]] || dot=$'\e[35m●\e[0m'
+    printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s  \e[%sm%-*s\e[0m  stale    %4s %s  %-*s  %s\n' "$host" "$relay" "$pane" "$id" "${repo:-~}" \
+      "$label" "$(picker_session_mark idle)" "$colour" "$heads" "$label" "$age" "$dot" "$names" "$sname" "${repo:-no repo}"
+  done
   # each scan files its host's repos, or a mark that it failed, and then its
   # number on the fifo, which the end of this function reads
   mkfifo "$tmp/done"
   exec 3<>"$tmp/done"
   while IFS=$'\x1f' read -r kind host relay pane id repo state name; do
-    if [[ $kind == H ]]; then
+    if [[ $kind == T ]]; then
+      continue
+    elif [[ $kind == H ]]; then
       i=$((i + 1))
       # a heading's fields come as: host, relay, label, then 1 where unreachable
       # and the colour's SGR parameters, which come in the field read as repo
       hosts[i]=$host relays[i]=$relay labels[i]=$pane up[i]=$((1 - id))
       shown[i]=$(printf '\e[%sm%-*s\e[0m' "$repo" "$heads" "$pane")
       # the repos this host has a session in, which picker_repo_items marks
-      : >"$tmp/$i.live"
+      cat "$tmp/stale-$host.live" >"$tmp/$i.live" 2>/dev/null || : >"$tmp/$i.live"
       if ((up[i])); then
         # stdout and stderr shut, so a scan left running holds nothing of fzf's
         # input open, and fd 3 shut to ssh, which a ControlPersist master would keep
