@@ -7,8 +7,9 @@
 # above the sessions and repos. A stale session with a subagent or a Bash
 # shell running stays in the rows, and so does one whose repo holds a hotkey,
 # numbered in its slot, and the picker lists it once, as stale; `pick N` for
-# that hotkey shows it and starts no new session. A stale session that starts working
-# returns to the rows at the next gather, and leaves the stale list. Choosing
+# that hotkey shows it and starts no new session. A stale session that starts
+# working returns to the rows at the next gather, and leaves the stale list.
+# Choosing
 # a stale item in the picker builds `jump` with its host, pane, relay and id,
 # as choosing a session does (the jump itself is not run), and writes nothing
 # to the session's state file.
@@ -83,11 +84,11 @@ sleep 0.5
 
 now=$(date +%s)
 hour=3600
-session() { # $1 state dir, $2 id, $3 hours idle (or seconds with an s suffix), $4 state, $5 pid, $6 name
+session() { # $1 state dir, $2 id, $3 hours idle (or seconds with an s suffix), $4 state, $5 pid, $6 name, $7 tmux pane
   local idle=$3 pid=${5:-$live}
   [[ $idle == *s ]] && idle=${idle%s} || idle=$((idle * hour))
-  printf '{"session_id":"%s","pid":%d,"cwd":"/r/%s","tmux_pane":"","entrypoint":"cli","state":"%s","since":%d}\n' \
-    "$2" "$pid" "$2" "${4:-idle}" "$((now - idle))" >"$1/$2.json.new"
+  printf '{"session_id":"%s","pid":%d,"cwd":"/r/%s","tmux_pane":"%s","entrypoint":"cli","state":"%s","since":%d}\n' \
+    "$2" "$pid" "$2" "$7" "${4:-idle}" "$((now - idle))" >"$1/$2.json.new"
   mv "$1/$2.json.new" "$1/$2.json"
   [[ -z $6 ]] || printf '{"name":"%s"}\n' "$6" >"$1/$2.context.json"
 }
@@ -104,8 +105,7 @@ session "$there" s-mgmt 30 idle "" thirty-mgmt
 # hotkey 1 holds the repo of a session idle 25 hours, in a pane of the usual
 # tmux; hotkey 2 holds a repo with no session
 slot_pane=$(tmux_on chkstalew display -p -t work '#{pane_id}')
-session "$here" s-slot 25 idle "" slotted
-sed -i.bak "s/\"tmux_pane\":\"\"/\"tmux_pane\":\"$slot_pane\"/" "$here/s-slot.json" && rm "$here/s-slot.json.bak"
+session "$here" s-slot 25 idle "" slotted "$slot_pane"
 mkdir -p "$run/state/claude-sidebar"
 printf '1\t\t/r/s-slot\n2\t\t/r/nobody\n' >"$run/state/claude-sidebar/pins"
 
@@ -133,7 +133,7 @@ in_stale() { cut -f4 "$cache/stale" 2>/dev/null | grep -qx -- "$1"; }
 # the heading and rows of the sidebar hold the host's name
 heading_shown() { tr '\0' '\n' 2>/dev/null <"$cache/rows.0" | grep -qF -- "$1"; }
 # a row's entry number, by session id
-row_number() { tr '\0' '\n' <"$cache/rows.0" | awk -F'\t' -v id="$1" '$4 == id {print $5}'; }
+row_number() { tr '\0' '\n' 2>/dev/null <"$cache/rows.0" | awk -F'\t' -v id="$1" '$4 == id {print $5}'; }
 slot_placeholder() { perl -0ne '@f = split /\t/, $_, -1; $found = 1 if $f[4] eq "2" && $f[3] eq "" && /no session/; END { exit !$found }' "$cache/rows.0"; }
 settled() { in_rows s-fresh && in_stale s-mgmt; }
 kick

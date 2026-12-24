@@ -121,37 +121,21 @@ fn is_stale(session: &Session, now: i64) -> bool {
             .is_some_and(|since| now as f64 - since >= STALE_AFTER)
 }
 
-/// where a session of `host` is listed: whether its repo holds a hotkey, and
-/// whether it is stale
-struct Standing {
-    slotted: bool,
-    stale: bool,
-}
-
-impl Standing {
-    fn of(session: &Session, host: &Host, view: &View) -> Standing {
-        Standing {
-            slotted: session
-                .repo
-                .as_deref()
-                .is_some_and(|repo| view.pins.holds(&host.ssh_host, repo)),
-            stale: is_stale(session, view.now),
-        }
-    }
-
-    /// whether the sidebar lists it: any session that is not stale, and every
-    /// session of a slot's repo, whatever its idle age, so a slot shows its
-    /// session and a pick or a jump has a row to land on
-    fn in_rows(&self) -> bool {
-        !self.stale || self.slotted
-    }
+/// whether `session`'s repo on `host` holds a hotkey
+fn slotted(session: &Session, host: &Host, view: &View) -> bool {
+    session
+        .repo
+        .as_deref()
+        .is_some_and(|repo| view.pins.holds(&host.ssh_host, repo))
 }
 
 /// the sessions of `host` the sidebar lists
 fn in_sidebar<'a>(host: &'a Host, view: &'a View) -> impl Iterator<Item = &'a Session> {
+    // a slot keeps its stale session, so it shows in the slot and a pick or a
+    // jump has a row to land on
     host.sessions
         .iter()
-        .filter(|s| Standing::of(s, host, view).in_rows())
+        .filter(|s| !is_stale(s, view.now) || slotted(s, host, view))
 }
 
 /// the picker's stale list, oldest first, one line each: ssh host, relay
@@ -164,11 +148,7 @@ fn in_sidebar<'a>(host: &'a Host, view: &'a View) -> impl Iterator<Item = &'a Se
 pub fn stale_list(hosts: &[Host], view: &View) -> String {
     let mut found: Vec<(f64, String)> = Vec::new();
     for (at, host) in hosts.iter().enumerate() {
-        for session in host
-            .sessions
-            .iter()
-            .filter(|s| Standing::of(s, host, view).stale)
-        {
+        for session in host.sessions.iter().filter(|s| is_stale(s, view.now)) {
             let since = session.since.unwrap_or_default();
             let name = session
                 .name
@@ -242,7 +222,7 @@ pub fn render(hosts: &[Host], view: &View, frames: usize) -> Vec<String> {
             frame.push_str(&item);
         }
         let unhotkeyed: Vec<&Session> = in_sidebar(host, view)
-            .filter(|s| !Standing::of(s, host, view).slotted)
+            .filter(|s| !slotted(s, host, view))
             .collect();
         for group in unhotkeyed.chunk_by(|a, b| a.repo == b.repo) {
             render_group(group, host, None, "", view, &clawd, &mut out);
