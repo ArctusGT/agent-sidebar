@@ -1,7 +1,8 @@
 # agent-sidebar
 
 For whoever builds, checks or runs the Claude sessions sidebar: a tmux frame
-listing every Claude session on this host and on each remote host it reaches.
+listing the Claude sessions in recent use on this host and on each remote host
+it reaches, with the rest in its Option-Space (`M-Space`) picker.
 
 ## Build and check
 
@@ -19,35 +20,12 @@ sequence's state words and exits 0 with no `FAIL`, `compare-sessions.sh` prints
 `claude-sidebar-loop/target/` when it is missing.
 
 `claude-sidebar-loop/checks/` holds the scripts that check the sidebar and the
-binary (`--help` says what each does): `attach.sh` drives `attach`, `push.sh` drives `push` to stub hosts,
-`respawn.sh`, `keys.sh`, `close-pane.sh`, `close-entry.sh` and `e2e.sh` drive a sidebar or its
-keys, `picker.sh` drives the frame's `M-Space` picker against stub hosts,
-`stale.sh` checks that a session idle past the stale cutoff leaves the sidebar
-and is listed first in the picker, and that choosing it shows it. It also checks
-that a repo holding a hotkey keeps its stale session in its slot, where `pick N`
-shows it,
-`wait-daemon.sh` drives the `claude-tmux-status` hook for a daemon job,
-`unanswered-host.sh` drives a loop against three stub hosts, one answering at once, one
-after 2 s and one failing after 3 s,
-`workstations.sh` drives jumps and a gather from two workstations against one host,
-`replay-state.sh` replays hook events through `claude-session-state` and prints
-the state word after each (`replay-state.txt` holds the sequences it checks),
-`compare-sessions.sh` and `compare-rows.py` compare the binary with
-`claude-sessions` and with an earlier revision, `stopped-subagents.sh` checks
-that both gathers leave out a subagent whose transcript ends in an interrupt,
-`interrupted-turn.sh` that both close the turn of a session whose own transcript
-ends in one, `agent-session.sh` checks that both gathers list a session another
-account runs (see below), and that a directory under another account's home
-starts through `claude-agent`, `profile.sh` measures
-processor (CPU) use, and `install.sh` runs the repo's installer for each role
-under a scratch HOME, and `decoy.sh` runs the others that source `lib.sh` with
-`TMUX` naming a decoy server and checks that none sends it a command. Each runs in a directory
-of its own, and in tmux servers of its own where it needs one, so none touches
-the usual tmux, the tmux it was started from or a running sidebar's cache.
-`SIDEBAR` and `BINARY` choose the script
-and binary the sidebar's checks run, by default this repo's
-`bin/claude-sidebar` and the crate's release build; `install.sh` always runs
-the repo's installer and its build.
+binary; `--help` on each says what it checks. Each runs in a directory of its
+own, and in tmux servers of its own where it needs one, so none touches the
+usual tmux, the tmux it was started from or a running sidebar's cache.
+`SIDEBAR` and `BINARY` choose the script and binary the sidebar's checks run,
+by default this repo's `bin/claude-sidebar` and the crate's release build;
+`install.sh` always runs the repo's installer and its build.
 
 ## Run the sidebar
 
