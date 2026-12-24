@@ -3,7 +3,7 @@
 **Baseline:** A build follows this spec. It changes only through a new `intent` run (realignment), which rewrites it in place; git keeps the earlier versions.
 
 **Objectives:**
-- The sidebar shows only sessions in recent use: one idle for less than the cutoff, or with subagents or shells running, is shown as it is today, and one idle for the cutoff or longer is not. Checked by a stub-session check either side of the cutoff
+- The sidebar shows only sessions in recent use: one idle for less than the cutoff, or with subagents or shells running, is shown as it is today, and one idle for the cutoff or longer is not, unless its repo holds a numbered slot, which keeps it there. Checked by a stub-session check either side of the cutoff
 - Every session hidden from the sidebar is listed in a top section of the M-Space picker with its host and idle age, and is shown from there as any session is. Checked by the same stub check, and by the Maintainer on the Mac against the Mac, linux-ws and remote-1
 - From the picker, the Maintainer can have a session's agent report what stops it being closed (uncommitted work, work to slice or hand off), on any host the sidebar reaches. Checked by a stub check of the keys sent, and by the Maintainer on remote-1
 - A session that starts waiting, or finishes a turn, is heard on each workstation not showing it. Checked by a stub check of the player run, and by the Maintainer at the Mac
@@ -36,8 +36,9 @@
 **Behaviour to build:**
 A session idle for less than the cutoff, 24 hours, set in one place, or with
 subagents or shells running, shows in the sidebar exactly as it does now, its
-clawd asleep after an hour as before. Past the cutoff it leaves the sidebar and
-is listed first in the M-Space picker, oldest first, with its host, its idle
+clawd asleep after an hour as before. Past the cutoff it leaves the sidebar, unless
+its repo holds a numbered slot, which keeps it there, and either way it is
+listed first in the M-Space picker, oldest first, with its host, its idle
 age and its `unseen` dot. Choosing it shows it. A session that leaves idle
 returns to the sidebar at the next gather.
 
