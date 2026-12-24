@@ -607,11 +607,14 @@ fn listed(sessions: Vec<Value>, on_show: Option<&str>) -> Vec<Session> {
             Some(_) => 2,
             None => 3,
         };
-        let place = match s.pane {
-            _ if is_shown(s, on_show) => 0,
-            Some(_) if s.active => 1,
-            Some(_) => 2,
-            None => 3,
+        let place = if is_shown(s, on_show) {
+            0
+        } else {
+            match s.pane {
+                Some(_) if s.active => 1,
+                Some(_) => 2,
+                None => 3,
+            }
         };
         (group, repo.unwrap_or_default().to_lowercase(), place)
     });

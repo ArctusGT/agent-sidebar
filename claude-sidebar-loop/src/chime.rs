@@ -4,7 +4,7 @@
 //! knows nothing of audio; `Player` runs the host's player, and is the only
 //! part that touches it.
 
-use crate::gather::{is_shown, Host};
+use crate::gather::{Host, is_shown};
 use crate::session::State;
 use std::collections::HashMap;
 use std::env;
@@ -43,7 +43,7 @@ impl Chime {
     /// nothing to compare with and gives none
     pub fn hear(&mut self, hosts: &[Host]) -> Option<Sound> {
         let mut heard = None;
-        let mut now = HashMap::new();
+        let mut states = HashMap::new();
         for host in hosts.iter().filter(|h| !h.down) {
             for session in &host.sessions {
                 let key = (host.label.clone(), session.id.clone());
@@ -51,10 +51,10 @@ impl Chime {
                 if !is_shown(session, host.on_show.as_deref()) {
                     heard = heard.max(sound);
                 }
-                now.insert(key, session.state);
+                states.insert(key, session.state);
             }
         }
-        self.last = now;
+        self.last = states;
         heard
     }
 }
@@ -63,7 +63,7 @@ impl Chime {
 /// the request sound for starting to wait, done for a turn closing
 fn sound_for(before: Option<State>, now: State) -> Option<Sound> {
     match (before?, now) {
-        (before, State::Waiting) if before != State::Waiting => Some(Sound::Request),
+        (was, State::Waiting) if was != State::Waiting => Some(Sound::Request),
         (State::Working, State::Idle) => Some(Sound::Done),
         _ => None,
     }
@@ -186,32 +186,38 @@ mod tests {
 
     #[test]
     fn a_session_starting_to_wait_requests_and_a_turn_closing_is_done() {
-        let b = |s| [("a", "%1", s)];
+        let one = |s| [("a", "%1", s)];
         assert_eq!(
             heard(
                 None,
-                &[&b(Working), &b(Waiting), &b(Working), &b(Idle), &b(Idle)]
+                &[
+                    &one(Working),
+                    &one(Waiting),
+                    &one(Working),
+                    &one(Idle),
+                    &one(Idle),
+                ]
             ),
             [None, Some(Sound::Request), None, Some(Sound::Done), None]
         );
         assert_eq!(
-            heard(None, &[&b(Idle), &b(Waiting)]),
+            heard(None, &[&one(Idle), &one(Waiting)]),
             [None, Some(Sound::Request)]
         );
         // a wait answered by a turn that ends is not a turn closing
-        assert_eq!(heard(None, &[&b(Waiting), &b(Idle)]), [None, None]);
+        assert_eq!(heard(None, &[&one(Waiting), &one(Idle)]), [None, None]);
     }
 
     #[test]
     fn the_session_on_show_is_silent() {
-        let a = |s| [("a", "%1", s), ("b", "%2", Working)];
+        let both = |s| [("a", "%1", s), ("b", "%2", Working)];
         assert_eq!(
-            heard(Some("%1"), &[&a(Working), &a(Waiting), &a(Idle)]),
+            heard(Some("%1"), &[&both(Working), &both(Waiting), &both(Idle)]),
             [None; 3]
         );
         // and the one beside it is not
         assert_eq!(
-            heard(Some("%2"), &[&a(Working), &a(Waiting)]),
+            heard(Some("%2"), &[&both(Working), &both(Waiting)]),
             [None, Some(Sound::Request)]
         );
     }

@@ -18,14 +18,14 @@ usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
 (( $# == 0 )) || { usage >&2; exit 2; }
 source "$(dirname "$0")/lib.sh"
-f() { tmux_on chkchime "$@"; }
-w() { tmux_on chkchimeu "$@"; }
+frame_tmux() { tmux_on chkchime "$@"; }
+usual_tmux() { tmux_on chkchimeu "$@"; }
 claim_server chkchime
 claim_server chkchimeu
 scratch chkchimeu
 cleanup() {
-  f ls >/dev/null 2>&1 && f kill-server
-  w ls >/dev/null 2>&1 && w kill-server
+  frame_tmux ls >/dev/null 2>&1 && frame_tmux kill-server
+  usual_tmux ls >/dev/null 2>&1 && usual_tmux kill-server
   kill $live 2>/dev/null
   rm -rf "$run"
 }
@@ -53,9 +53,9 @@ far working
 printf '[[host]]\nname = "far"\nssh = "far"\n' >"$run/hosts.toml"
 
 # the usual tmux holds a, which its frame shows, and b
-pane_a=$(w new-session -d -P -F '#{pane_id}' -s work -x 120 -y 40 'sleep 3600')
-pane_b=$(w new-window -d -P -F '#{pane_id}' -t work: 'sleep 3600')
-w select-window -t "$pane_a"
+pane_a=$(usual_tmux new-session -d -P -F '#{pane_id}' -s work -x 120 -y 40 'sleep 3600')
+pane_b=$(usual_tmux new-window -d -P -F '#{pane_id}' -t work: 'sleep 3600')
+usual_tmux select-window -t "$pane_a"
 sid_a=aaaaaaaa-0000-4000-8000-000000000001
 sid_b=bbbbbbbb-0000-4000-8000-000000000002
 state $sid_a "$pane_a" idle
@@ -64,9 +64,9 @@ state $sid_b "$pane_b" working
 loop() { # $1.. extra environment of the loop
   echo "env PATH='$run/bin:$PATH' TMPDIR='$run/' HOME='$run/home' XDG_STATE_HOME='$run/state' CLAUDE_SIDEBAR_HOSTS='$run/hosts.toml' $* '$BINARY' '$cache'"
 }
-f new-session -d -s frame -x 160 -y 50 "env -u TMUX -u TMUX_PANE $real_tmux -L chkchimeu attach -t work"
-f set -p @frame_main 1
-side=$(f split-window -hbf -l 44 -P -F '#{pane_id}' "$(loop)")
+frame_tmux new-session -d -s frame -x 160 -y 50 "env -u TMUX -u TMUX_PANE $real_tmux -L chkchimeu attach -t work"
+frame_tmux set -p @frame_main 1
+side=$(frame_tmux split-window -hbf -l 44 -P -F '#{pane_id}' "$(loop)")
 
 played() { wc -l <"$run/played" | tr -d ' '; }
 # a change is made, and a kick has the loop gather it at once
@@ -81,19 +81,19 @@ wait_for() { # $1 what, $2 seconds, $3.. test
 played_count() { [[ $(played) == "$1" ]]; }
 last_played() { tail -1 "$run/played"; }
 # the loop has gathered, and a few times past it, with the player run $1 times
-quiet() { kick; sleep 0.6; kick; sleep 1.4; [[ $(played) == "$1" ]]; }
+stays_at() { kick; sleep 0.6; kick; sleep 1.4; [[ $(played) == "$1" ]]; }
 
 wait_for "the first rows" 10 test -e "$cache/ready"
 sleep 1.5
-check "the states found as the loop starts play nothing" quiet 0
+check "the states found as the loop starts play nothing" stays_at 0
 
 state $sid_b "$pane_b" waiting; kick
 wait_for "the request sound" 5 played_count 1
 check "a session starting to wait plays the request sound, once" test "$(last_played)" = "/System/Library/Sounds/Ping.aiff"
-check "and the player ran once" quiet 1
+check "and the player ran once" stays_at 1
 
 state $sid_b "$pane_b" working; kick
-check "its turn resuming plays nothing" quiet 1
+check "its turn resuming plays nothing" stays_at 1
 state $sid_b "$pane_b" idle; kick
 wait_for "the done sound" 5 played_count 2
 check "a turn closing plays the done sound" test "$(last_played)" = "/System/Library/Sounds/Glass.aiff"
@@ -101,7 +101,7 @@ check "a turn closing plays the done sound" test "$(last_played)" = "/System/Lib
 state $sid_a "$pane_a" working; kick; sleep 0.6
 state $sid_a "$pane_a" idle; kick; sleep 0.6
 state $sid_a "$pane_a" waiting; kick
-check "the session the frame shows plays nothing, turn closing or waiting" quiet 2
+check "the session the frame shows plays nothing, turn closing or waiting" stays_at 2
 
 far waiting; kick
 wait_for "the request sound for far" 5 played_count 3
@@ -110,15 +110,15 @@ far working; kick; sleep 1.5
 touch "$run/far.down"; kick; sleep 2.5
 far idle
 rm "$run/far.down"; kick
-check "a host answering again plays nothing for what changed while it did not" quiet 3
+check "a host answering again plays nothing for what changed while it did not" stays_at 3
 
 # off: the same change that played, with the setting
 state $sid_b "$pane_b" working
-f respawn-pane -k -t "$side" "$(loop CLAUDE_SIDEBAR_CHIME=off)"
+frame_tmux respawn-pane -k -t "$side" "$(loop CLAUDE_SIDEBAR_CHIME=off)"
 sleep 2
 state $sid_b "$pane_b" waiting; kick
-check "CLAUDE_SIDEBAR_CHIME=off plays nothing for a session starting to wait" quiet 3
+check "CLAUDE_SIDEBAR_CHIME=off plays nothing for a session starting to wait" stays_at 3
 state $sid_b "$pane_b" working; kick; sleep 0.6
 state $sid_b "$pane_b" idle; kick
-check "and nothing for a turn closing" quiet 3
+check "and nothing for a turn closing" stays_at 3
 exit $fail
