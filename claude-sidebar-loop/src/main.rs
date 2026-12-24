@@ -28,7 +28,8 @@ use std::time::{Duration, Instant, SystemTime};
 const USAGE: &str = "\
 claude-sidebar-loop CACHE: gather the sidebar's sessions every second, or
 at once on a line through the fifo CACHE/kick, render each gather's frames
-into CACHE/rows.0 on, a file a frame, and draw them on the terminal it runs
+into CACHE/rows.0 on, a file a frame, and the sessions the rows leave out as
+stale into CACHE/stale, and draw them on the terminal it runs
 in, the sidebar's pane, 8 frames a second while a Clawd moves, 2 while
 only sleeping ones do. A line `pos N` through the fifo puts the cursor on
 item N, from 1, and a line `close` runs `claude-sidebar close-entry` for the
@@ -78,7 +79,7 @@ fn main() {
             }
         }
         "rows" => {
-            let rows = render(&gather::gather(), 1, warn_level());
+            let rows = render(&gather::gather(), &view_for(warn_level()), 1);
             if let Err(err) = io::stdout().write_all(&rows[0].bytes) {
                 eprintln!("claude-sidebar-loop: {err}");
                 std::process::exit(1);
@@ -126,18 +127,22 @@ fn run(cache: Cache, warn: f64) {
     drop(terminal);
 }
 
-/// the first `count` frames of a gather's `hosts`, for this terminal, now,
+/// what a gather's frames and stale list are rendered for: this terminal, now,
 /// a context line red at `warn` percent
-fn render(hosts: &[Host], count: usize, warn: f64) -> Vec<Frame> {
-    let view = View {
+fn view_for(warn: f64) -> View {
+    View {
         width: line_width(),
         warn,
         now: SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as i64),
         pins: pins::Pins::read(),
-    };
-    frames::render(hosts, &view, count)
+    }
+}
+
+/// the first `count` frames of a gather's `hosts`, rendered for `view`
+fn render(hosts: &[Host], view: &View, count: usize) -> Vec<Frame> {
+    frames::render(hosts, view, count)
         .into_iter()
         .map(|rows| Frame::new(rows.into_bytes()))
         .collect()
@@ -171,7 +176,13 @@ fn serve(mut serve: Serve<Pane>, events: &Receiver<Event>, dir: &Path) {
         let interval = tick_every(&serve);
         match next_event(serve.animating(), interval, &mut next_tick, events) {
             Some(Event::Gather(gather)) => {
-                if let Err(err) = write_rows(dir, &gather.frames) {
+                // the stale list first, so a session leaving the rows is never in
+                // neither file; each write fails on its own
+                let stale_file = write_replaced(&dir.join("stale"), gather.stale.as_bytes());
+                for err in [stale_file, write_rows(dir, &gather.frames)]
+                    .into_iter()
+                    .filter_map(Result::err)
+                {
                     eprintln!("claude-sidebar-loop: {err}");
                 }
                 // once rows.0 is there for `step` and `pick` to read
@@ -287,13 +298,16 @@ fn gathering(polls: &Polls, warn: f64, wakes: &Receiver<Wake>, send: &Sender<Eve
     loop {
         drained(wakes, polls); // the wakes this gather answers
         let gathered = polls.gather();
-        let frames = render(&gathered.hosts, FRAME_COUNT, warn);
+        let view = view_for(warn);
+        let frames = render(&gathered.hosts, &view, FRAME_COUNT);
+        let stale = frames::stale_list(&gathered.hosts, &view);
         let woken = drained(wakes, polls);
         if send
             .send(Event::Gather(Gather {
                 since: gathered.since,
                 moved: woken.kicked,
                 frames,
+                stale,
             }))
             .is_err()
         {
@@ -328,16 +342,22 @@ fn drained(wakes: &Receiver<Wake>, polls: &Polls) -> Woken {
 }
 
 /// each of `frames` to its `rows.N` in `dir`, replaced whole, as
-/// `claude-sidebar`'s `step`, `shown` and `pick` read them
+/// `claude-sidebar`'s `step`, `shown` and `pick` read them. The cache's `stale`
+/// is each gather's `frames::stale_list`, which the picker reads
 fn write_rows(dir: &Path, frames: &[Frame]) -> Result<(), String> {
     for (k, frame) in frames.iter().enumerate() {
-        let path = rows_path(dir, k);
-        let new = dir.join(format!("rows.{k}.new"));
-        fs::write(&new, &frame.bytes)
-            .and_then(|_| fs::rename(&new, &path))
-            .map_err(|err| format!("{}: {err}", path.display()))?;
+        write_replaced(&rows_path(dir, k), &frame.bytes)?;
     }
     Ok(())
+}
+
+/// `bytes` as the file `path`, replaced whole
+fn write_replaced(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let mut new = path.as_os_str().to_owned();
+    new.push(".new");
+    fs::write(&new, bytes)
+        .and_then(|_| fs::rename(&new, path))
+        .map_err(|err| format!("{}: {err}", path.display()))
 }
 
 fn rows_path(dir: &Path, frame: usize) -> PathBuf {
@@ -551,7 +571,7 @@ mod tests {
             on_show: None,
             sessions: Vec::new(),
         }];
-        let frames = render(&hosts, FRAME_COUNT, 50.0);
+        let frames = render(&hosts, &view_for(50.0), FRAME_COUNT);
         write_rows(dir.path(), &frames).unwrap();
         assert_eq!(frames.len(), FRAME_COUNT);
         for (k, rows) in frames.iter().enumerate() {

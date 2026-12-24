@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A session idle for a day or more leaves the sidebar and is listed in a top section of the M-Space picker, so the sidebar reads as a taskbar of the agents in recent use
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** []
 
 **Current behavior:**
@@ -38,15 +38,15 @@ sessions, read from the sidebar's rows, among the repos it can start in.
   carries it in the sidebar
 
 **Acceptance criteria:**
-- [ ] A check with stub sessions idle 1 minute, 23 hours and 25 hours
+- [x] A check with stub sessions idle 1 minute, 23 hours and 25 hours
       shows the first two in the sidebar and not the third
-- [ ] The same check's picker lists the 25-hour session first, in its own
+- [x] The same check's picker lists the 25-hour session first, in its own
       section, with its host and age
-- [ ] A stub session idle 25 hours with a subagent or a shell running stays
+- [x] A stub session idle 25 hours with a subagent or a shell running stays
       in the sidebar
-- [ ] A stub session's state moving from idle to working returns it to the
+- [x] A stub session's state moving from idle to working returns it to the
       sidebar at the next gather
-- [ ] Changing the one cutoff value moves the line between sidebar and
+- [x] Changing the one cutoff value moves the line between sidebar and
       picker
 - [ ] **Maintainer:** On the Mac, sessions on the Mac, linux-ws and remote-1
       idle past a day are gone from the sidebar and listed at the top of
@@ -58,3 +58,15 @@ sessions, read from the sidebar's rows, among the repos it can start in.
 - A count of hidden sessions in the sidebar
 - A session whose `since` stops moving while it is in use, which this
   slice files as stale: multi-host-agents/047
+
+## Comments
+
+Stale sessions are serialised a second time: a tab-separated list in
+`frames::stale`, parsed by perl in `picker_rows` and again by `read` in
+`picker_items`, with a side file `CACHE/stale`, because the picker's only
+session source is the rows' text. A framing that removes the duplicate is for
+the loop to write one set of session records carrying a stale flag, from which
+both the sidebar's rows and the picker's items are rendered. Left for the
+Maintainer to weigh; this slice keeps the side file.
+
+---

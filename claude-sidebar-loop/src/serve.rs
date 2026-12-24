@@ -32,6 +32,8 @@ pub struct Gather {
     pub moved: bool,
     /// the frames, each the rows as bytes and as items
     pub frames: Vec<Frame>,
+    /// the stale sessions the frames leave out, as `frames::stale_list` lists them
+    pub stale: String,
 }
 
 /// `POSE_FRAMES` if every frame that differs from the one before starts a
@@ -279,6 +281,7 @@ mod tests {
             since: since.into(),
             moved: false,
             frames: frames.into_iter().map(Frame::new).collect(),
+            stale: String::new(),
         }
     }
 
@@ -363,16 +366,19 @@ mod tests {
     }
 
     /// the stride, and whether anything moves, of a serve fed the real frames
-    /// of one session in each of `states`, since the epoch, so idle over an hour
+    /// of one session in each of `states`, since two hours before `NOW`: idle
+    /// over an hour, and under the day that takes a session from the rows
     fn stride_of_sessions(states: &[&str]) -> (usize, bool) {
         use crate::frames::{FRAME_COUNT, View, render};
+        const NOW: i64 = 1_760_000_000;
         let sessions = states
             .iter()
             .enumerate()
             .map(|(n, state)| {
                 let text = format!(
                     "{{\"session_id\":\"s{n}\",\"tmux_pane\":\"%{n}\",\"state\":\"{state}\",\
-                     \"since\":1,\"subagents\":0}}"
+                     \"since\":{},\"subagents\":0}}",
+                    NOW - 7200
                 );
                 crate::session::Session::parse(&crate::json::parse_stream(&text).unwrap()[0])
                     .unwrap()
@@ -389,7 +395,7 @@ mod tests {
         let view = View {
             width: 20,
             warn: 50.0,
-            now: 1_760_000_000,
+            now: NOW,
             pins: crate::pins::Pins::parse(""),
         };
         let frames = render(&[host], &view, FRAME_COUNT);

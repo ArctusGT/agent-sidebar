@@ -22,6 +22,8 @@ sequence's state words and exits 0 with no `FAIL`, `compare-sessions.sh` prints
 binary (`--help` says what each does): `attach.sh` drives `attach`, `push.sh` drives `push` to stub hosts,
 `respawn.sh`, `keys.sh`, `close-pane.sh`, `close-entry.sh` and `e2e.sh` drive a sidebar or its
 keys, `picker.sh` drives the frame's `M-Space` picker against stub hosts,
+`stale.sh` checks that a session idle past the stale cutoff leaves the sidebar
+and is listed first in the picker, and that choosing it shows it,
 `wait-daemon.sh` drives the `claude-tmux-status` hook for a daemon job,
 `unanswered-host.sh` drives a loop against three stub hosts, one answering at once, one
 after 2 s and one failing after 3 s,
@@ -189,7 +191,9 @@ each connection and the sshd line is not needed.
 ## The sidebar
 
 The sidebar lists every Claude session on the workstation and on each host
-its hosts file lists, under one heading per host. Each entry
+its hosts file lists, under one heading per host, but for a session idle past
+the stale cutoff with nothing running, which leaves the sidebar for the top of
+the `M-Space` picker. Each entry
 shows Clawd, Claude Code's mascot, beside its number, repo, name, then state,
 time in that state, a magenta `●` where its window carries `@claude_wait` (a
 turn ended or a question came while nobody looked; the sidebar is what
@@ -294,7 +298,7 @@ them.
 | `cursor-down` | `C-M-Down` | frame: in the sidebar, move its cursor down; elsewhere the key passes on |
 | `cursor-enter` | `C-M-Right` | frame: in the sidebar, as `Enter`; elsewhere the key passes on |
 | `cursor-left` | `C-M-Left` | frame: in the sidebar, nothing; elsewhere the key passes on |
-| `picker` | `M-Space` | frame: open a picker in a float over any pane, to show a session or start one in a repo or a typed directory, on any host; `claude-sidebar --help` says how |
+| `picker` | `M-Space` | frame: open a picker in a float over any pane, to show a session (those the sidebar leaves out as stale come first) or start one in a repo or a typed directory, on any host; `claude-sidebar --help` says how |
 
 The frame's mouse bindings (`M-MouseDrag1Pane`, `M-MouseDragEnd1Pane`,
 `M-MouseDown3Pane` and the wheel) only pass events on to the usual tmux or
