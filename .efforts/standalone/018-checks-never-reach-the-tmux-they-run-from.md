@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** The checks' stub tmux sends a command to whatever server `TMUX` names, so a check run from inside a live tmux, as every agent session is, can act on the Maintainer's frame; it reaches only the check's own servers instead
-**Status:** ready-for-agent
+**Status:** ready-for-closure
 **blocked-by:** []
 
 **Current behavior:**
