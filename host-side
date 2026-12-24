@@ -1,11 +1,13 @@
 # What a host gets: each file in this checkout, and the name it has in
 # ~/.local/bin on the host. Read by install.sh, which links them, and by
 # `claude-sidebar push`, which copies them from HEAD, so the two agree. One per
-# line, SOURCE then NAME. xclip is the one `push` skips where the host has a
-# real xclip.
+# line, SOURCE then NAME; a NAME written `~/PATH` is PATH under the host's HOME
+# rather than a name in ~/.local/bin. xclip is the one `push` skips where the
+# host has a real xclip.
 bin/claude-sessions claude-sessions
 bin/claude-session-state claude-session-state
 bin/claude-statusline claude-statusline
 bin/claude-tmux-status claude-tmux-status
 bin/claude-sidebar claude-sidebar
 bin/xclip-from-workstation xclip
+skills/wrap/SKILL.md ~/.claude/skills/wrap/SKILL.md

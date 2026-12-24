@@ -12,7 +12,9 @@
 #                            claude-session-state, claude-statusline,
 #                            claude-tmux-status, claude-sidebar and
 #                            ~/.local/bin/xclip, a stand-in answering
-#                            Claude Code's image paste from the workstation
+#                            Claude Code's image paste from the workstation,
+#                            and the wrap skill the picker's :wrap types, as
+#                            ~/.claude/skills/wrap/SKILL.md
 #   install.sh workstation   the host's part and the loop, plus ssh-tmux,
 #                            ssh-tmux-clipboard, tmux-frame, tmux-mirror and
 #                            tmux/tmux-frame.conf as ~/.tmux-frame.conf
@@ -47,7 +49,11 @@ esac
 role=$1
 while read -r source name; do
   case $source in '' | '#'*) continue ;; esac
-  link "$bin/$name" "$repo/$source"
+  # a name written `~/PATH` is PATH under HOME, the rest are in ~/.local/bin
+  case $name in
+    '~/'*) link "$HOME/${name#\~/}" "$repo/$source" ;;
+    *) link "$bin/$name" "$repo/$source" ;;
+  esac
 done <"$repo/host-side"
 for name in "${scripts[@]}"; do link "$bin/$name" "$repo/bin/$name"; done
 
@@ -128,6 +134,7 @@ if [[ $role == workstation ]]; then
 fi
 
 for i in "${todo[@]}"; do
+  mkdir -p "$(dirname "${targets[i]}")" || exit 1
   ln -s "${sources[i]}" "${targets[i]}" || exit 1
   echo "linked $(shown "${targets[i]}")"
   changed=1

@@ -111,8 +111,15 @@
 #                     Tab completes the query: `:con` to `:connect `, and a
 #                     partial alias to the one alias the list leaves, wherever
 #                     in it the text matched, or else to the prefix the aliases
-#                     left share. Any other command is reported in tmux's
-#                     message line
+#                     left share. `:wrap` with a session chosen (a stale one
+#                     too) shows it and types the `wrap` skill's slash command
+#                     and Enter into its prompt, so its agent reports what is
+#                     left before the session is closed with M-w; the skill is
+#                     `skills/wrap`, which `host-side` puts in ~/.claude/skills.
+#                     A session not idle is shown and sent nothing; a
+#                     repo or a host that did not answer is shown nothing and
+#                     sent nothing, and tmux's message line says why. Any other
+#                     command is reported in tmux's message line
 #   picker-fzf ACTION DIR
 #                     the picker's own fzf bindings call this, with ACTION one of
 #                     change, tab or list and DIR the picker's scratch
@@ -161,7 +168,10 @@
 #                     host has no xclip of its own on its PATH, xclip, the
 #                     stand-in for Claude Code's image paste, which a push
 #                     removes where an earlier push left it and the host now
-#                     has a real xclip. Also puts in
+#                     has a real xclip. Also puts the `wrap` skill that the
+#                     picker's :wrap types, at ~/.claude/skills/wrap/SKILL.md
+#                     (a name in host-side under `~/`), which the stamp covers
+#                     as it does the scripts. Also puts in
 #                     ${XDG_STATE_HOME:-~/.local/state}/claude-sidebar the
 #                     stamp, a hash of those files and host-settings.json at
 #                     HEAD (the same for every host pushed from one commit),
@@ -181,9 +191,9 @@
 #                     (host-side lists the scripts: install.sh reads it too.) Names a
 #                     prerequisite the host lacks (jq, bash 5, tmux, curl) and
 #                     a host with no claude on its PATH, and still pushes. A
-#                     host where any of the five scripts in ~/.local/bin is a
-#                     link, as its own install.sh host makes them, is left
-#                     untouched. The last line of the report is its summary.
+#                     host where any of the five scripts in ~/.local/bin, or
+#                     the skill, is a link, as its own install.sh host makes
+#                     them, is left untouched. The last line of the report is its summary.
 #                     With --tmux, as the picker's :connect runs it, the
 #                     report goes to ${TMPDIR:-/tmp}/claude-sidebar.log and
 #                     the summary to tmux's message line. What a push put on a
@@ -350,12 +360,14 @@ start_on() { # $1 ssh host, $2 directory
 # as $0 and 1 or 0 as $1, for whether --settings replaces the host's
 # settings.json. The argument sits in single quotes, so it holds no single
 # quote. The tar stream on its stdin holds bin/NAME for each script,
-# settings.json, state/stamp and state/commit. Prints a line per file and,
-# last, the summary.
+# settings.json, state/stamp and state/commit, and home/PATH for each file
+# host-side names under `~/`, which goes to that PATH under the host's HOME.
+# Prints a line per file and, last, the summary.
 # Each file is copied beside its target and renamed over it, so a hook running
 # meanwhile runs the old script or the new, and one already the same is not
-# touched. Nothing is touched where a script in ~/.local/bin is a link, which is
-# a checkout's own; the stand-in xclip is left where the host has a real one
+# touched. Nothing is touched where a script in ~/.local/bin, or a file under
+# ~/, is a link, which is a checkout's own; the stand-in xclip is left where the
+# host has a real one
 push_remote_script() {
   cat <<'REMOTE'
 bin=$HOME/.local/bin
@@ -368,6 +380,13 @@ for file in "$stage"/bin/*; do
   name=${file##*/}
   [ "$name" = xclip ] || { [ -L "$bin/$name" ] && linked="$linked $name"; }
 done
+if [ -d "$stage/home" ]; then
+  (cd "$stage/home" && find . -type f) >"$stage/homefiles"
+  while IFS= read -r rel; do
+    rel=${rel#./}
+    [ -L "$HOME/$rel" ] && linked="$linked ~/$rel"
+  done <"$stage/homefiles"
+fi
 if [ -n "$linked" ]; then
   echo "~/.local/bin links into a checkout of its own:$linked"
   echo "left untouched"
@@ -408,6 +427,13 @@ for file in "$stage"/bin/*; do
     put "$file" "$bin/xclip" "xclip, the stand-in: the host has none"
   fi
 done
+if [ -d "$stage/home" ]; then
+  while IFS= read -r rel; do
+    rel=${rel#./}
+    mkdir -p "$(dirname "$HOME/$rel")" || exit 1
+    put "$stage/home/$rel" "$HOME/$rel" "~/$rel"
+  done <"$stage/homefiles"
+fi
 settings=$HOME/.claude/settings.json
 if [ -e "$settings" ] || [ -L "$settings" ]; then has_own=1; else has_own=0; fi
 if [ $has_own = 0 ]; then
@@ -456,7 +482,7 @@ REMOTE
 # summary. A host-side file whose working tree differs from HEAD is named as not
 # pushed. Fails where the checkout has no commit or the host did not take it
 push_host() { # $1 ssh host, $2 replace the host's settings.json: 1 or 0
-  local host=$1 replace_settings=$2 script=$self repo manifest sources dirty work blobs line status=0
+  local host=$1 replace_settings=$2 script=$self repo manifest sources dirty work blobs line target status=0
   [[ -L $script ]] && script=$(readlink "$script")
   repo=$(cd "$(dirname "$script")/.." && pwd)
   manifest=$(git -C "$repo" show HEAD:host-side 2>/dev/null) || {
@@ -478,7 +504,14 @@ push_host() { # $1 ssh host, $2 replace the host's settings.json: 1 or 0
   cp "$work/host-settings.json" "$work/out/settings.json" ||
     { echo "$host: not pushed, cannot stage settings.json"; rm -rf "$work"; return 1; }
   while read -r source name; do
-    cp -p "$work/$source" "$work/out/bin/$name" || { echo "$host: not pushed, cannot stage $name"; rm -rf "$work"; return 1; }
+    # a name under `~/` goes under the host's HOME, the rest into ~/.local/bin
+    if [[ $name == '~/'* ]]; then
+      target=$work/out/home/${name#\~/}
+    else
+      target=$work/out/bin/$name
+    fi
+    mkdir -p "$(dirname "$target")" && cp -p "$work/$source" "$target" ||
+      { echo "$host: not pushed, cannot stage $name"; rm -rf "$work"; return 1; }
   done <<<"$manifest"
   # the hash of the host-side files' blobs at HEAD, so it is the same for every
   # host pushed from one commit, whatever it took
@@ -1290,8 +1323,8 @@ picker_items() { # $1 scratch directory, $2 picker_rows' output
     IFS=$'\x1f' read -r host relay pane id repo label colour age unseen sname <<<"${stale[k]}"
     dot=' '
     [[ -z $unseen ]] || dot=$'\e[35m●\e[0m'
-    printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s  \e[%sm%-*s\e[0m  stale    %4s %s  %-*s  %s\n' "$host" "$relay" "$pane" "$id" "${repo:-~}" \
-      "$label" "$(picker_session_mark idle)" "$colour" "$heads" "$label" "$age" "$dot" "$names" "$sname" "${repo:-no repo}"
+    printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s  \e[%sm%-*s\e[0m  stale    %4s %s  %-*s  %s\x1f%s\n' "$host" "$relay" "$pane" "$id" "${repo:-~}" \
+      "$label" "$(picker_session_mark idle)" "$colour" "$heads" "$label" "$age" "$dot" "$names" "$sname" "${repo:-no repo}" idle
   done
   # each scan files its host's repos, or a mark that it failed, and then its
   # number on the fifo, which the end of this function reads
@@ -1320,8 +1353,8 @@ picker_items() { # $1 scratch directory, $2 picker_rows' output
     elif ((up[i])); then
       mark=$(picker_session_mark "$state")
       [[ -z $repo ]] || echo "$repo" >>"$tmp/$i.live"
-      printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s  %s  session  %-*s  %s\n' "$host" "$relay" "$pane" "$id" "${repo:-~}" \
-        "${labels[i]}" "$mark" "${shown[i]}" "$names" "$name" "${repo:-no repo}"
+      printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s  %s  session  %-*s  %s\x1f%s\n' "$host" "$relay" "$pane" "$id" "${repo:-~}" \
+        "${labels[i]}" "$mark" "${shown[i]}" "$names" "$name" "${repo:-no repo}" "$state"
     fi
   done <<<"$parsed"
   while ((pending-- > 0)); do
@@ -1363,6 +1396,9 @@ picker_unreachable() { # $1 ssh host, $2 relay session, $3 heading, $4 heading a
   printf '%s\x1f%s\x1f\x1f\x1f\x1f%s\x1f\e[2m󰅖  %s\e[2m  unreachable\e[0m\n' "$1" "$2" "$3" "$4"
 }
 
+# the skill `:wrap` submits, as host-side names it
+wrap_skill=wrap
+
 # the picker: M-Space's float, as `picker` in --help says. fzf starts at once
 # and is fed as the hosts answer, which keeps its spinner turning until the last
 # has. Enter judges the text against what fzf has by then, but a HEADING in it
@@ -1387,7 +1423,7 @@ picker() {
   out=$(fzf --delimiter $'\x1f' --with-nth 7 --ansi --layout reverse --no-sort --print-query \
     ${close:+--bind "$close:abort"} \
     --prompt 'start or show> ' --with-shell 'bash -c' \
-    --header 'enter: show or start   HEADING:PATH: new directory   ! COMMAND: run in the item'"'"'s directory   :connect: add a host   tab: complete' \
+    --header 'enter: show or start   HEADING:PATH: new directory   ! COMMAND: run in the item'"'"'s directory   :connect: add a host   :wrap: ask a session what is left   tab: complete' \
     --bind "change:transform:$(printf '%q ' "$self" picker-fzf change "$tmp")" \
     --bind "tab:transform:$(printf '%q ' "$self" picker-fzf tab)" \
     < <({ picker_items "$tmp" "$rows" | tee "$tmp/items"; : >"$tmp/items.done"; }))
@@ -1427,7 +1463,8 @@ picker_command() { # $1 command text, $2 chosen item
   local name=${1#"${1%%[![:space:]]*}"}
   case $name in
     connect | "connect "*) picker_connect "${name#connect}" "$2" ;;
-    *) tmux display-message "unknown command :${name//#/##}: try :connect" ;;
+    wrap) picker_wrap "$2" ;;
+    *) tmux display-message "unknown command :${name//#/##}: try :connect or :wrap" ;;
   esac
 }
 
@@ -1616,6 +1653,62 @@ picker_connect() { # $1 text after :connect, $2 chosen item
     return 0
   fi
   picker_add_host "$file" "$host"
+}
+
+# `:wrap`: show the session of item $1, chosen in the picker, and submit the
+# wrap skill's slash command into its prompt, as though typed there, so its
+# agent reports what is left before the session is closed. A session not idle
+# (working, waiting, or of a state not read) is shown and sent nothing, as its
+# prompt may not be taking a command. Nothing is shown or sent for an item that
+# is no session: a repo, or a host that did not answer
+picker_wrap() { # $1 chosen item
+  local host relay pane id dir heading state
+  IFS=$'\x1f' read -r host relay pane id dir heading _ state <<<"$1"
+  if [[ -z $pane && -z $id ]]; then
+    if [[ -z $heading ]]; then
+      tmux display-message "no session chosen: nothing sent"
+    elif [[ -z $dir ]]; then
+      tmux display-message "${heading//#/##} is unreachable: nothing sent"
+    else
+      tmux display-message "not a session: :wrap needs one chosen"
+    fi
+    return 0
+  fi
+  pane=${pane:-$(wrap_pane "$host" "$id")}
+  [[ -n $pane ]] || { tmux display-message "no pane found for ${heading//#/##}'s session: nothing sent"; return 0; }
+  picker_open "$host" "$relay" "$pane" "$id" "$dir"
+  if [[ $state != idle ]]; then
+    tmux display-message "the session is ${state:-in an unknown state}: shown, and nothing sent"
+    return 0
+  fi
+  if wrap_send "$host" "$pane"; then
+    tmux display-message "sent /$wrap_skill to ${heading//#/##}'s session"
+  else
+    tmux display-message "could not send /$wrap_skill to ${heading//#/##}'s session"
+  fi
+}
+
+# the pane of session $2 on ssh host $1 (empty for this one), as `attach` finds it,
+# opening one where none shows the session: for a stale item that has no pane
+wrap_pane() { # $1 ssh host, $2 session id
+  if [[ -z $1 ]]; then
+    attach "$2"
+  else
+    host_ssh "$1" claude-sidebar attach "$(printf %q "$2")" </dev/null
+  fi
+}
+
+# type the wrap skill's slash command, then Enter, into pane $2 of ssh host $1
+# (empty for this one). Two sends, so the prompt reads the command and then a
+# keypress, not a paste
+wrap_send() { # $1 ssh host, $2 pane
+  local pane
+  if [[ -z $1 ]]; then
+    work send-keys -t "$2" -l "/$wrap_skill" && work send-keys -t "$2" Enter
+  else
+    pane=$(printf %q "$2")
+    host_ssh "$1" "tmux send-keys -t $pane -l '/$wrap_skill' && tmux send-keys -t $pane Enter" </dev/null
+  fi
 }
 
 # append a [[host]] table for ssh alias $2 to hosts file $1, after what is there,

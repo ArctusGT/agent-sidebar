@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A picker command opens the chosen session and asks its agent, through a cleanup skill, what is left before it can be closed, so a stale session is closed knowing nothing is lost
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** []
 
 **Current behavior:**
@@ -44,15 +44,15 @@ asks the session's agent, which knows what it left. The picker takes
   (this repo's CLAUDE.md)
 
 **Acceptance criteria:**
-- [ ] `claude-sidebar --help` names `:wrap` under the picker
-- [ ] A check with a stub idle session: `:wrap` sends the skill's slash
+- [x] `claude-sidebar --help` names `:wrap` under the picker
+- [x] A check with a stub idle session: `:wrap` sends the skill's slash
       command to that session's pane, followed by Enter, and shows the
       session
-- [ ] The same check: `:wrap` on a working session, on a repo item and on
+- [x] The same check: `:wrap` on a working session, on a repo item and on
       an unreachable host sends nothing and displays a message
-- [ ] `push` to a stub host puts the skill in that host's Claude skills
+- [x] `push` to a stub host puts the skill in that host's Claude skills
       directory, and the stamp changes when the skill does
-- [ ] `install.sh` puts the skill in the workstation's Claude skills
+- [x] `install.sh` puts the skill in the workstation's Claude skills
       directory
 - [ ] **Maintainer:** `:wrap` on a stale session on remote-1 brings up the
       session with the agent's report of what is left, and nothing in the
