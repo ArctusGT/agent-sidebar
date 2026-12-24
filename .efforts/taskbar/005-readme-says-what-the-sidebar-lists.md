@@ -21,7 +21,7 @@ settings choose the script and binary they run.
 **Desired behavior:**
 - The opening says the frame lists the sessions in recent use on this host
   and each remote host it reaches, with the rest in its `M-Space` picker
-- The checks paragraph names the scripts and points at `--help` for what
+- The checks paragraph points at the checks directory and `--help` for what
   each checks, instead of describing them
 - What stays in prose is what no `--help` holds: that each check runs in
   its own directory and tmux servers, away from the usual tmux, and the
@@ -34,8 +34,8 @@ settings choose the script and binary they run.
 **Acceptance criteria:**
 - [x] The README's opening no longer says the sidebar lists every session
       (validated by: test)
-- [x] No check's description in the README repeats its `--help`; every
-      check script the README names exists and answers `--help`
+- [x] The README describes no check; it points at the checks directory
+      and `--help`
       (validated by: test)
 
 **Out of scope:**

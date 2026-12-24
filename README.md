@@ -2,7 +2,7 @@
 
 For whoever builds, checks or runs the Claude sessions sidebar: a tmux frame
 listing the Claude sessions in recent use on this host and on each remote host
-it reaches, with the rest in its `M-Space` picker.
+it reaches, with the rest in its Option-Space (`M-Space`) picker.
 
 ## Build and check
 
@@ -20,17 +20,12 @@ sequence's state words and exits 0 with no `FAIL`, `compare-sessions.sh` prints
 `claude-sidebar-loop/target/` when it is missing.
 
 `claude-sidebar-loop/checks/` holds the scripts that check the sidebar and the
-binary: `agent-session.sh`, `attach.sh`, `chime.sh`, `clipboard.sh`,
-`close-entry.sh`, `close-pane.sh`, `compare-rows.py`, `compare-sessions.sh`,
-`decoy.sh`, `e2e.sh`, `install.sh`, `interrupted-turn.sh`, `keys.sh`,
-`picker.sh`, `profile.sh`, `push.sh`, `replay-state.sh`, `respawn.sh`,
-`stale.sh`, `stopped-subagents.sh`, `unanswered-host.sh`, `wait-daemon.sh`,
-`workstations.sh` and `wrap.sh`. `--help` says what each checks. Each runs in
-a directory of its own, and in tmux servers of its own where it needs one, so
-none touches the usual tmux, the tmux it was started from or a running
-sidebar's cache. `SIDEBAR` and `BINARY` choose the script and binary the
-sidebar's checks run, by default this repo's `bin/claude-sidebar` and the
-crate's release build; `install.sh` always runs the repo's installer and its build.
+binary; `--help` on each says what it checks. Each runs in a directory of its
+own, and in tmux servers of its own where it needs one, so none touches the
+usual tmux, the tmux it was started from or a running sidebar's cache.
+`SIDEBAR` and `BINARY` choose the script and binary the sidebar's checks run,
+by default this repo's `bin/claude-sidebar` and the crate's release build;
+`install.sh` always runs the repo's installer and its build.
 
 ## Run the sidebar
 
