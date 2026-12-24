@@ -5,14 +5,17 @@
 # subagents or shells running; the loop's `stale` file lists it, and the
 # picker lists it first, as `stale`, with its host and age, oldest first,
 # above the sessions and repos. A stale session with a subagent or a Bash
-# shell running stays in the rows. A stale session that starts working
+# shell running stays in the rows, and so does one whose repo holds a hotkey,
+# numbered in its slot, and the picker lists it once, as stale; `pick N` for
+# that hotkey shows it and starts no new session. A stale session that starts working
 # returns to the rows at the next gather, and leaves the stale list. Choosing
 # a stale item in the picker builds `jump` with its host, pane, relay and id,
 # as choosing a session does (the jump itself is not run), and writes nothing
 # to the session's state file.
 #   stale.sh      (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Sessions: on this host idle 1 minute, 23 hours and 25 hours, and idle 26
-# hours with a subagent, and 27 hours with a shell under its process; on
+# hours with a subagent, and 27 hours with a shell under its process, and
+# 25 hours in a repo holding hotkey 1 (hotkey 2's repo has none); on
 # remote-1 (a stub ssh reaching its own HOME) idle 30 hours. The loop runs in
 # a throwaway tmux server, -L chkstale, and the picker's fzf is a stub that
 # files what it is given, or chooses the item of the session named in
@@ -98,6 +101,14 @@ mkdir "$here/s-agent.agents"; : >"$here/s-agent.agents/a1"
 session "$here" s-shell 27 idle "$shell_parent" has-shell
 session "$there" s-mgmt 30 idle "" thirty-mgmt
 
+# hotkey 1 holds the repo of a session idle 25 hours, in a pane of the usual
+# tmux; hotkey 2 holds a repo with no session
+slot_pane=$(tmux_on chkstalew display -p -t work '#{pane_id}')
+session "$here" s-slot 25 idle "" slotted
+sed -i.bak "s/\"tmux_pane\":\"\"/\"tmux_pane\":\"$slot_pane\"/" "$here/s-slot.json" && rm "$here/s-slot.json.bak"
+mkdir -p "$run/state/claude-sidebar"
+printf '1\t\t/r/s-slot\n2\t\t/r/nobody\n' >"$run/state/claude-sidebar/pins"
+
 # the loop, drawing in a tmux server's pane, its cache a directory it makes ready
 cache=$run/claude-sidebar
 mkdir -p "$cache"
@@ -121,6 +132,9 @@ in_rows() { tr '\0' '\n' 2>/dev/null <"$cache/rows.0" | cut -f4 | grep -qx -- "$
 in_stale() { cut -f4 "$cache/stale" 2>/dev/null | grep -qx -- "$1"; }
 # the heading and rows of the sidebar hold the host's name
 heading_shown() { tr '\0' '\n' 2>/dev/null <"$cache/rows.0" | grep -qF -- "$1"; }
+# a row's entry number, by session id
+row_number() { tr '\0' '\n' <"$cache/rows.0" | awk -F'\t' -v id="$1" '$4 == id {print $5}'; }
+slot_placeholder() { perl -0ne '@f = split /\t/, $_, -1; $found = 1 if $f[4] eq "2" && $f[3] eq "" && /no session/; END { exit !$found }' "$cache/rows.0"; }
 settled() { in_rows s-fresh && in_stale s-mgmt; }
 kick
 wait_for "the first gathers, with remote-1's" 20 settled || { cat "$run/loop.log"; exit 1; }
@@ -135,6 +149,10 @@ check "a session idle 26 hours with a subagent running stays in the sidebar" in_
 check "a session idle 27 hours with a shell running stays in the sidebar" in_rows s-shell
 check "no session in the sidebar is in the stale list" not bash -c "cut -f4 '$cache/stale' | grep -qxE 's-(fresh|23h|agent|shell)'"
 
+check "a session idle 25 hours in a slot's repo is in the sidebar, numbered 1" test "$(row_number s-slot)" = 1
+check "and in the stale list" in_stale s-slot
+check "a slot whose repo has no session reads no session" slot_placeholder
+
 # the picker, with the loop's cache as the running sidebar's
 picked() { rm -f "$run/items"; in_scratch "$SIDEBAR" picker >"$run/picker.out" 2>&1; }
 picked
@@ -143,11 +161,15 @@ shown_lines() { LC_ALL=C cut -d$'\x1f' -f7 "$run/items" | LC_ALL=C sed $'s/\e\\[
 first_kinds=$(shown_lines | awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^(stale|session|repo|unreachable)$/) { print $i; break } }' | uniq | tr '\n' ' ')
 check "the picker lists its stale sessions first, then sessions, then repos" test "$first_kinds" = "stale session repo unreachable "
 stale_lines=$(shown_lines | grep -E '  stale  ')
-check "the picker lists two stale sessions" test "$(wc -l <<<"$stale_lines" | tr -d ' ')" = 2
+check "the picker lists three stale sessions, the slot's included" test "$(wc -l <<<"$stale_lines" | tr -d ' ')" = 3
+check "the slot's stale session is listed once in all" test "$(grep -cF -- $'\x1fs-slot\x1f' "$run/items")" = 1
+check "and as stale" grep -qE 'stale +25h +. +slotted' <<<"$stale_lines"
 check "the oldest, remote-1's 30 hours, is first, with its host and age" \
   grep -qE '^.* remote-1 +stale +30h +thirty-mgmt' <<<"$(head -1 <<<"$stale_lines")"
-check "the 25 hour session follows, with its host and age" \
-  grep -qE 'local +stale +25h +twenty-five' <<<"$(sed -n 2p <<<"$stale_lines")"
+check "the 25 hour sessions follow, with their host and age" \
+  grep -qE 'local +stale +25h +(twenty-five|slotted)' <<<"$(sed -n 2p <<<"$stale_lines")"
+check "and the other 25 hour session after it" \
+  grep -qE 'local +stale +25h +(twenty-five|slotted)' <<<"$(sed -n 3p <<<"$stale_lines")"
 check "the sessions kept in the sidebar are not in the stale section" not grep -qE 'stale.*(fresh-one|twenty-three|has-subagent|has-shell)' <<<"$stale_lines"
 # choosing one acts as choosing a session: the item carries its host, relay, pane and id
 stale_item=$(grep -F -- $'\x1fs-25h\x1f' "$run/items" | head -1)
@@ -167,6 +189,12 @@ STALE_CHOOSE=s-mgmt in_scratch "$SIDEBAR" picker >"$run/picker.out" 2>&1
 check "choosing remote-1's stale session runs jump with its host, relay and id" grep -qE "jump remote-1 '' remote-1 s-mgmt" "$run/tmux.log"
 check "the picker writes nothing to the stale session's state file" test "$(cksum <"$here/s-25h.json")" = "$since_before"
 check "and it is still in the stale list" in_stale s-25h
+
+# pick 1 shows the slot's stale session, which has a pane, and starts nothing
+: >"$run/tmux.log"
+in_scratch "$SIDEBAR" pick 1 >"$run/pick.out" 2>&1
+check "pick 1 switches to the slot's stale session's pane" grep -qE "switch-client.* -t $slot_pane" "$run/tmux.log"
+check "and starts no new session" not grep -qE 'new-(window|session)' "$run/tmux.log"
 
 # a stale session that starts working returns to the sidebar at the next gather
 session "$here" s-25h 25 working "" twenty-five

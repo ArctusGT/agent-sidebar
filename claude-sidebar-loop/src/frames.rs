@@ -18,7 +18,8 @@
 //! session is a placeholder item in its slot: the same fields, no pane or
 //! session id, so `pick N` starts a session in its repo.
 //! A session idle for `STALE_AFTER` leaves the rows, its host's heading staying,
-//! and is listed by `stale_list` instead.
+//! and is listed by `stale_list` instead, unless its repo holds a hotkey: that
+//! slot keeps it, and `stale_list` lists it too.
 //! Times are in whole minutes, so the rows change only when a session does,
 //! or with the frame while a Clawd moves.
 
@@ -119,9 +120,16 @@ fn is_stale(session: &Session, now: i64) -> bool {
             .is_some_and(|since| now as f64 - since >= STALE_AFTER)
 }
 
-/// the sessions of `host` the sidebar lists, those that are not stale
+/// the sessions of `host` the sidebar lists: those that are not stale, and
+/// every session of a repo holding a hotkey, whatever its idle age, so a slot
+/// shows its session and a pick or a jump has a row to land on
 fn in_sidebar<'a>(host: &'a Host, view: &'a View) -> impl Iterator<Item = &'a Session> {
-    host.sessions.iter().filter(|s| !is_stale(s, view.now))
+    host.sessions.iter().filter(|s| {
+        !is_stale(s, view.now)
+            || s.repo
+                .as_deref()
+                .is_some_and(|repo| view.pins.holds(&host.ssh_host, repo))
+    })
 }
 
 /// the picker's stale list, oldest first, one line each: ssh host, relay
@@ -1489,7 +1497,12 @@ mod tests {
     /// the session ids of the items of `hosts` that are sessions, and the
     /// number of headings
     fn listed_ids(hosts: &[Host]) -> (Vec<String>, usize) {
-        let rows = render(hosts, &view_at_1_000_000(), 1).remove(0);
+        listed_ids_in(hosts, &view_at_1_000_000())
+    }
+
+    /// as `listed_ids`, under `view`
+    fn listed_ids_in(hosts: &[Host], view: &View) -> (Vec<String>, usize) {
+        let rows = render(hosts, view, 1).remove(0);
         let fields: Vec<Vec<&str>> = rows
             .split('\0')
             .filter(|i| !i.is_empty())
@@ -1517,6 +1530,20 @@ mod tests {
         assert_eq!(listed_ids(&hosts), (vec!["s0".into(), "s1".into()], 1));
         let all_stale = [host_idle_for(&[STALE + 1], 0, 0)];
         assert_eq!(listed_ids(&all_stale), (vec![], 1));
+    }
+
+    #[test]
+    fn a_stale_session_in_a_slot_stays_in_it_and_in_the_stale_list() {
+        let hosts = [host_idle_for(&[STALE + 1], 0, 0)];
+        let mut view = view_at_1_000_000();
+        view.pins = Pins::parse("1\t\t~/a\n");
+        let rows = render(&hosts, &view, 1).remove(0);
+        let first: Vec<&str> = rows.split('\0').next().unwrap().split('\t').collect();
+        assert_eq!((first[3], first[4]), ("s0", "1"));
+        assert_eq!(stale_list(&hosts, &view).lines().count(), 1);
+        // a slot of another repo leaves this one out, as it holds no slot
+        view.pins = Pins::parse("1\t\t~/b\n");
+        assert_eq!(listed_ids_in(&hosts, &view), (vec![], 2));
     }
 
     #[test]

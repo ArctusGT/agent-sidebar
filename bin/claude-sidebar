@@ -2,7 +2,8 @@
 # claude-sidebar [rows|pick N|pin-shown N|kick|edge|jump|attach|new|start|repos|picker|picker-fzf ACTION DIR|close-pane|close-entry [HOST PANE RELAY ID]|keys|push [--tmux] [--settings] HOST]: list every Claude session on this host and
 # on each host the hosts file lists, grouped by host, and jump to one. A session
 # idle past the stale cutoff (`STALE_AFTER` in the loop) with no subagents or
-# shells running is left to the picker. With
+# shells running is left to the picker, unless its repo holds a hotkey: that
+# slot keeps it. With
 # no argument, shows the list in the terminal it runs in, which
 # `claude-sidebar-loop` draws and reads (see its --help): Up, Down, k, j and
 # the wheel move the cursor, Enter or a click jumps, Esc focuses the frame's
@@ -1226,7 +1227,11 @@ pick() { # $1 entry number, as the rows number the entries
 # rest, joined by \x1f: the host's heading, its colour's SGR parameters, the age
 # idle (`25h`), 1 if unseen, and the name
 picker_rows() {
-  perl -CSD -0ne 'BEGIN { $, = "\x1f" } chomp; @f = split /\t/, $_, -1;
+  # a stale session in a slot is a row too, but the picker lists it once, as
+  # stale, so its row is passed over
+  STALE_FILE=$cache/stale perl -CSD -0ne 'BEGIN { $, = "\x1f";
+      if (open my $s, "<", $ENV{STALE_FILE}) { local $/ = "\n"; while (<$s>) { $stale{(split /\t/)[3]} = 1 } } }
+    chomp; @f = split /\t/, $_, -1;
     @l = split /\n/, $f[7]; s/\e\[[0-9;]*m//g for @l;
     if ($f[1] eq "" && $f[3] eq "") {
       if ($f[4] eq "") {
@@ -1237,6 +1242,7 @@ picker_rows() {
       $repo = $f[6] if $f[7] !~ /^  \e\[2m/;
       $name = $l[1]; $name =~ s/^[\s\x{2580}-\x{259F}\x{1CC00}-\x{1CEBF}\x{1FB00}-\x{1FBFF}]+//;
       my ($state) = $l[2] =~ /(idle|working|waiting)/;
+      next if $stale{$f[3]};
       push @{$sessions{$f[0]}}, [$f[0], $f[2], $f[1], $f[3], $repo, $state, $name]
     }
     END { for $h (@heads) { print "H", @$h, "\n"; print "S", @$_, "\n" for @{$sessions{$h->[0]}} } }' "$cache/rows.0"
