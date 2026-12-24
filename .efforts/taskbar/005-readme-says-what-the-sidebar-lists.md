@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** The root README's opening says the sidebar lists every session, and its check list restates what each check's `--help` already says
-**Status:** ready-for-agent
+**Status:** ready-for-closure
 **blocked-by:** []
 
 **Current behavior:**
