@@ -26,6 +26,9 @@ usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
 (( $# == 0 )) || { usage >&2; exit 2; }
 source "$(dirname "$0")/lib.sh"
+# run as though from no tmux, so nothing the picker sends reaches the tmux this
+# check was started from
+unset TMUX TMUX_PANE
 claim_server chkstale
 claim_server chkstalew
 scratch chkstalew
