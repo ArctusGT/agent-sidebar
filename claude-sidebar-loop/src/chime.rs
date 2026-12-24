@@ -150,6 +150,8 @@ mod tests {
             desktop: false,
             unseen: false,
             active: false,
+            agent: None,
+            provider: None,
         }
     }
 

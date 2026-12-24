@@ -24,7 +24,9 @@
 # pane). Removes the files of a session whose
 # process is gone, which is how a killed session is cleared. Where Claude
 # Code keeps its own records, a session is live only while one of them, with
-# a live pid, names it.
+# a live pid, names it. A pi session, whose state file the pi
+# extension writes with `agent` "pi" and its `provider`, has no record: it is
+# live while the pid in its state file is.
 # `tmux_pane` is the pane on the default tmux server showing the session, its
 # recorded one first, then one tagged with it. A pane shows the session its title names, alone among
 # the live ones, if it runs Claude Code; else the one tagged on it
@@ -103,13 +105,14 @@ shell_parent_pids=$(ps -A -o ppid= -o args= 2>/dev/null |
 # empty field; the pid empty for none: the record's where there are records,
 # since a background job's hooks run under the `claude daemon`, so its state
 # file can hold the daemon's pid, which outlives the job. A session missing
-# from the records has ended. The directory is the record's cwd, where the
+# from the records has ended, but a pi session, which has none, lives by its
+# state file's pid. The directory is the record's cwd, where the
 # session started, else the state file's, where it is now
 session_pids() {
   # jq given no files reads the caller's stdin
   ((${#state_files[@]})) || return 0
   jq -r --argjson records "$records" '(input_filename | sub(".*/"; "") | rtrimstr(".json")) as $sid
-    | [$sid, (if $records == {} then .pid else $records[$sid].pid end // ""),
+    | [$sid, (if $records == {} or .agent == "pi" then .pid else $records[$sid].pid end // ""),
        $records[$sid].cwd // .cwd // "", (.turn // false)]
     | map(tostring) | join("\u001f")' \
     "${state_files[@]}" 2>/dev/null

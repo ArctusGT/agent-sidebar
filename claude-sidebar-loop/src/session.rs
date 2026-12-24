@@ -101,9 +101,24 @@ pub struct Session {
     /// its pane's window is the active one of its tmux session, the one last
     /// used there. False where the host's output has no such field
     pub active: bool,
+    /// `pi` for a pi session, which its extension records; none for Claude
+    /// Code, or a host whose state files predate it
+    pub agent: Option<String>,
+    /// the model provider of a pi session, `strata` for Strata
+    pub provider: Option<String>,
 }
 
 impl Session {
+    /// what the row says the session runs: `[claude]`, or `[pi-PROVIDER]`
+    /// for pi (`[pi]` where its provider is not known)
+    pub fn label(&self) -> String {
+        match (self.agent.as_deref(), self.provider.as_deref()) {
+            (Some("pi"), Some(provider)) => format!("[pi-{provider}]"),
+            (Some("pi"), None) => "[pi]".to_string(),
+            _ => "[claude]".to_string(),
+        }
+    }
+
     /// whether it has subagents running
     pub fn subagents_running(&self) -> bool {
         self.subagents.as_ref().is_some_and(|n| n.value > 0.0)
@@ -150,6 +165,8 @@ impl Session {
             desktop: field("entrypoint").as_str() == Some("claude-desktop"),
             unseen: matches!(field("unseen"), Value::Bool(true)),
             active: matches!(field("active"), Value::Bool(true)),
+            agent: optional_text("agent")?,
+            provider: optional_text("provider")?,
         })
     }
 }
@@ -200,6 +217,15 @@ mod tests {
         assert_eq!(parse(WHOLE).unwrap().shells, 0);
         let counted = WHOLE.replace(r#""cwd""#, r#""shells":2,"cwd""#);
         assert_eq!(parse(&counted).unwrap().shells, 2);
+    }
+
+    #[test]
+    fn a_row_is_labelled_for_its_agent_and_provider() {
+        assert_eq!(parse(WHOLE).unwrap().label(), "[claude]");
+        let pi = WHOLE.replace(r#""cwd""#, r#""agent":"pi","provider":"strata","cwd""#);
+        assert_eq!(parse(&pi).unwrap().label(), "[pi-strata]");
+        let bare = WHOLE.replace(r#""cwd""#, r#""agent":"pi","provider":null,"cwd""#);
+        assert_eq!(parse(&bare).unwrap().label(), "[pi]");
     }
 
     #[test]

@@ -446,9 +446,10 @@ fn live_sessions(
 }
 
 /// the pid session `id` lives by: its record's where there are records,
-/// else its state file's
+/// else its state file's. A pi session has no record, so lives by its state
+/// file's
 fn liveness_pid<'a>(state: &'a Value, id: &str, records: &'a Records) -> &'a Value {
-    if records.is_empty() {
+    if records.is_empty() || state.get("agent").as_str() == Some("pi") {
         state.get("pid")
     } else {
         records.get(id).map_or(&Value::Null, |r| &r.pid)
