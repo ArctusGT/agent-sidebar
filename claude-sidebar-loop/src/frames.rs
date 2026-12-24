@@ -143,8 +143,8 @@ fn in_sidebar<'a>(host: &'a Host, view: &'a View) -> impl Iterator<Item = &'a Se
 /// the colour the sidebar draws it in, whole minutes or hours idle, and 1 if
 /// the session is unseen, fields joined by tabs, a name's tabs and newlines
 /// turned to spaces. Written beside the rows, for `claude-sidebar`'s picker to
-/// read: the rows leave these out, but for those in a slot's repo, which are in
-/// both
+/// read. The rows leave these out, except a session in a slot's repo, which is
+/// in both
 pub fn stale_list(hosts: &[Host], view: &View) -> String {
     let mut found: Vec<(f64, String)> = Vec::new();
     for (at, host) in hosts.iter().enumerate() {
@@ -1544,7 +1544,7 @@ mod tests {
         let first: Vec<&str> = rows.split('\0').next().unwrap().split('\t').collect();
         assert_eq!((first[3], first[4]), ("s0", "1"));
         assert_eq!(stale_list(&hosts, &view).lines().count(), 1);
-        // a slot of another repo leaves this one out, as it holds no slot
+        // a slot on another repo does not keep this one
         view.pins = Pins::parse("1\t\t~/b\n");
         assert_eq!(listed_ids_in(&hosts, &view), (vec![], 2));
     }

@@ -1,18 +1,16 @@
 #!/usr/bin/env bash
 # Check that a session idle past the stale cutoff leaves the sidebar and tops
 # the picker. A running loop's rows leave out a session idle for `STALE_AFTER`
-# (in the loop's frames.rs) or more with no
-# subagents or shells running; the loop's `stale` file lists it, and the
-# picker lists it first, as `stale`, with its host and age, oldest first,
-# above the sessions and repos. A stale session with a subagent or a Bash
-# shell running stays in the rows, and so does one whose repo holds a hotkey,
-# numbered in its slot, and the picker lists it once, as stale; `pick N` for
-# that hotkey shows it and starts no new session. A stale session that starts
-# working returns to the rows at the next gather, and leaves the stale list.
-# Choosing
-# a stale item in the picker builds `jump` with its host, pane, relay and id,
-# as choosing a session does (the jump itself is not run), and writes nothing
-# to the session's state file.
+# (in the loop's frames.rs) or more with no subagents or shells running; the
+# loop's `stale` file lists it, and the picker lists it first, as `stale`, with
+# its host and age, oldest first, above the sessions and repos. A stale session
+# with a subagent or a Bash shell running stays in the rows, and so does one
+# whose repo holds a hotkey, numbered in its slot, and the picker lists it once,
+# as stale; `pick N` for that hotkey shows it and starts no new session. A stale
+# session that starts working returns to the rows at the next gather, and leaves
+# the stale list. Choosing a stale item in the picker builds `jump` with its
+# host, pane, relay and id, as choosing a session does (the jump itself is not
+# run), and writes nothing to the session's state file.
 #   stale.sh      (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Sessions: on this host idle 1 minute, 23 hours and 25 hours, and idle 26
 # hours with a subagent, and 27 hours with a shell under its process, and
@@ -102,8 +100,8 @@ mkdir "$here/s-agent.agents"; : >"$here/s-agent.agents/a1"
 session "$here" s-shell 27 idle "$shell_parent" has-shell
 session "$there" s-mgmt 30 idle "" thirty-mgmt
 
-# hotkey 1 holds the repo of a session idle 25 hours, in a pane of the usual
-# tmux; hotkey 2 holds a repo with no session
+# hotkey 1 holds the repo of a session idle 25 hours, in a pane on the check's
+# tmux server; hotkey 2 holds a repo with no session
 slot_pane=$(tmux_on chkstalew display -p -t work '#{pane_id}')
 session "$here" s-slot 25 idle "" slotted "$slot_pane"
 mkdir -p "$run/state/claude-sidebar"
