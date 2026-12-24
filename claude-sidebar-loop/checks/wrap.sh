@@ -98,7 +98,6 @@ printf 'remote-1\tremote-1\t%s\ts-stale\t~/work/gamma\tstale-one\tremote-1\t36\t
   "$host_stale" >"$run/claude-sidebar/stale"
 in_scratch "$BINARY" rows >"$run/claude-sidebar/rows.new" && mv "$run/claude-sidebar/rows.new" "$run/claude-sidebar/rows.0"
 
-not() { ! "$@"; }
 wait_for() { # $1 what, $2 seconds, then a command
   local what=$1 secs=$2 t0=$EPOCHREALTIME
   shift 2
