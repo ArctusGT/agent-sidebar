@@ -7,18 +7,20 @@
 # bash 5 (EPOCHREALTIME, mapfile).
 # Nothing here touches the usual tmux, ~/.local or a live sidebar's cache;
 # each run's directory, and the TMPDIR its sidebar caches in, is its own.
-# Sourcing this unsets TMUX and TMUX_PANE, so a check started from inside a
-# tmux sends it no command; a TMUX the check sets itself names a server it
-# started, which the stub tmux reaches. It also points TMUX_TMPDIR at a
-# directory of the check's own, so a tmux that names no socket and runs
-# without the stub (a PATH without the scratch bin, `env -i`) reaches a
-# default server the check owns, never the usual one. The directory is under
-# /tmp rather than TMPDIR, to keep the socket's path under macOS's 104-byte
-# limit. A background watcher kills each server on it and removes it when
-# the check's shell exits.
+# Sourcing this leaves a check no way to reach the tmux it was started from or
+# the usual one, whatever TMUX and PATH hold.
+
+# started from inside a tmux, a check sends it no command; a TMUX the check
+# sets itself names a server it started, which the stub tmux reaches
 unset TMUX TMUX_PANE
+# a tmux that names no socket and runs without the stub (a PATH without the
+# scratch bin, `env -i`) reaches a default server the check owns. The directory
+# is under /tmp rather than TMPDIR, to keep the socket's path under macOS's
+# 104-byte limit.
 TMUX_TMPDIR=$(mktemp -d /tmp/tt.XXXXXX) || exit 1
 export TMUX_TMPDIR
+# a background watcher kills each server on it and removes it when the
+# check's shell exits
 ( while kill -0 $$ 2>/dev/null; do sleep 1; done
   for sock in "$TMUX_TMPDIR"/tmux-*/*; do [ -S "$sock" ] && tmux -S "$sock" kill-server; done
   rm -rf "$TMUX_TMPDIR" ) </dev/null >/dev/null 2>&1 &
