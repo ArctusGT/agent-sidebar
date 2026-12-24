@@ -9,10 +9,10 @@
 The sidebar lists only Claude Code sessions: their state comes from the
 Claude Code hooks running `claude-session-state`, and `claude-sessions`
 counts a session live only while Claude Code's own records name it. pi,
-installed on linux-ws with the local Strata model as its default provider,
-keeps its state to itself; a pi session in a tmux pane is not listed.
-Strata itself is to be served from model-host, where its GPU has moved, as
-the model-host repo's work. herdr installs a pi
+installed on linux-ws with a Strata provider, keeps its state to itself; a
+pi session in a tmux pane is not listed. Strata is served from a container
+on model-host, at `https://model-server.example.ts.net/v1` on the
+Maintainer's tailnet, behind an API key. herdr installs a pi
 extension of its own on linux-ws (`herdr-agent-state.ts`) that reports
 pi's state to herdr, which shows pi's events are enough to tell working,
 waiting and idle apart.
@@ -61,14 +61,16 @@ waiting and idle apart.
       pi's extensions directory, and to one without `pi` does not
 - [ ] An extension already in that directory is left unchanged by `push`
       and `install.sh`
-- [ ] **Maintainer:** A pi session on model-host, once the model-host repo
-      serves Strata there, working against Strata, shows
-      in the Mac's sidebar as `[pi-strata]` with a clawd that runs while it
-      works and stands when it settles, and jumping to it shows its pane
+- [ ] **Maintainer:** A pi session on the Mac, working against Strata on
+      model-host through the tailnet proxy, shows in the Mac's sidebar as
+      `[pi-strata]` with a clawd that runs while it works and stands when it
+      settles, and jumping to it shows its pane
 
 **Out of scope:**
 - Strata work started from a Claude session, which shows as that
   session's subagent: strata/002
 - Starting a pi session from the picker
 - Agents other than Claude Code and pi
+- Installing pi, or configuring its Strata provider and API key, on any
+  host: the Maintainer's, and never carried by `push`
 - A clawd of a different colour or shape for pi

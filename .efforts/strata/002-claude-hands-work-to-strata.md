@@ -1,83 +1,91 @@
 ## Claude hands work to Strata
 
 **Category:** enhancement
-**Summary:** A Claude session hands a question about a file on a host to the local Strata model, through a skill and a script that run pi there in the background, so data Claude may not see is read on our hardware and only the answer reaches Claude
+**Summary:** A Claude session hands a question about a file to the Strata model through pi on the same host, run in the background as its subagent, so data Claude may not see is read by our own model and only the answer reaches Claude
 **Status:** ready-for-agent
 **blocked-by:** []
 
 **Current behavior:**
-Strata serves a local model behind an OpenAI-compatible endpoint. It ran on
-linux-ws, where pi is still configured with it as its default provider, but
-the GPU it ran on (a 5060 Ti) has moved to model-host, so it is to be served
-from there. Setting it up on model-host is the model-host repo's work, not this
-one's; model-host does not yet resolve from the Mac. A Claude session has no
-way to use Strata: anything Claude is to reason about, Claude reads itself,
-and so sends to Anthropic. Research
-data under IP protection, which Claude must not see, cannot be worked on by
-any agent at all.
+Strata serves a local model from a container on model-host, at
+`https://model-server.example.ts.net/v1` on the Maintainer's tailnet,
+OpenAI-compatible and behind an API key. pi on linux-ws has a Strata
+provider, still pointed at its old local address; pi is not installed on
+the Mac. A Claude session has no way to use Strata: anything Claude is to
+reason about, Claude reads itself, and so sends to Anthropic. Research data
+under IP protection, which Claude must not see, cannot be worked on by any
+agent at all.
 
 **Desired behavior:**
-- A `strata` skill tells Claude when and how to hand work over: a file on
-  a host, given as `HOST:PATH`, and a question about it. Claude chooses the
-  path and the question and never reads the file
-- A `strata` command takes `HOST:PATH` and the question, runs pi one-shot
-  on that host against its Strata provider with the file as input, and
-  writes pi's answer to a result file on the calling host, whose path it
-  prints
+- The work runs in three tiers: Claude, the primary agent, on the Mac or
+  linux-ws; pi, its subagent, on that same host; and the Strata model on
+  model-host, which pi reaches through its Strata provider
+- A `strata` skill tells Claude when and how to hand work over: a path to
+  a file and a question about it. Claude chooses the path and the question
+  and never reads the file
+- A `strata` command takes the path and the question, runs pi one-shot on
+  the same host with its Strata provider and the file as input, and writes
+  only pi's answer to a result file, whose path it prints
 - The skill has Claude run the command as a background Bash command, so
   Claude goes on with other work and is told when it ends, as with any
   background command
 - While the command runs, the calling session shows one subagent more in
   the sidebar, which ends when the command ends, however it ends
-- The file's contents never pass through the calling host: pi reads it on
-  `HOST`, and only the answer comes back
-- A pi run that fails, or a host that does not answer, ends the command
-  with a nonzero exit and the reason in the result file, not a partial
-  answer taken as whole
-- `HOST` is model-host; the host is a parameter, so a Slurm node later is a
-  matter of what is named
+- A pi run that fails (Strata not answering, a wrong API key, pi missing)
+  ends the command with a nonzero exit and the reason in the result file,
+  not a partial answer taken as whole
 - The skill and command are agent-sidebar's, installed with `install.sh`
-  and carried by `push`, as the sidebar's other scripts are
+  and carried by `push`, as the sidebar's other scripts are; the API key is
+  never among what they carry
 
 **Key interfaces:**
 - pi's one-shot run, `pi -p` (or `--mode json`), which is documented by
   search results only: whether it exits nonzero on failure, and how it is
-  given a file, is the first thing to measure on model-host
+  given a file, is the first thing to measure
+- pi's Strata provider in its `models.json`, which the Maintainer configures
+  per host with the endpoint and the API key; the command uses whatever
+  provider is set up there and reads no key itself
+- On the Mac, pi reaches the Maintainer's tailnet only through the userspace
+  `tailscaled`'s HTTP proxy, `localhost:1056`; whether Node's `fetch` honours
+  it (`HTTPS_PROXY` with `NODE_USE_ENV_PROXY=1`) is unmeasured
 - The subagent markers `claude-session-state` keeps per session, through
   its `agent-on` and `agent-off` events keyed by `session_id` and
   `agent_id`, which the command raises and clears for its run
 - Which session called: the nearest `claude` process above the command,
   as `claude-session-state` finds it, and the state file whose pid is that
   process
-- The sidebar's ssh master to each host, which the command reaches `HOST`
-  through
 
 **Acceptance criteria:**
-- [ ] **Maintainer:** On model-host, once the model-host repo serves Strata
-      there, `pi -p` against Strata answers a
-      question about a file given to it, and its exit status on a stopped
-      Strata is measured and recorded in the command's `--help`
+- [ ] **Maintainer:** On the Mac, with pi installed and its Strata provider
+      set to the model-host endpoint and key, `pi -p` answers a question about
+      a file given to it, through the tailnet proxy; its exit status with a
+      wrong key is measured and recorded in the command's `--help`
 - [ ] `strata --help` names its arguments, the result file and its exit
       statuses
-- [ ] A check with a stub host and a stub `pi`: the command writes the
-      stub's answer to the result file and exits 0
-- [ ] The same check with a stub `pi` that fails, and with a host that
-      does not answer: the command exits nonzero with the reason in the
-      result file
+- [ ] A check with a stub `pi`: the command writes the stub's answer to the
+      result file and exits 0
+- [ ] The same check with a stub `pi` that fails, and with no `pi` on the
+      PATH: the command exits nonzero with the reason in the result file
 - [ ] The same check: while the stub runs, the calling stub session counts
       one subagent more, and none once the command ends, including when it
       is killed
-- [ ] The file's contents appear nowhere on the calling host after a run,
-      bar what pi's answer quotes
-- [ ] **Maintainer:** From a Claude session in slurm-infra on the Mac,
-      Claude hands a question about a file on model-host to Strata, the
-      session shows a subagent while it runs, and Claude reports the answer
-      when the background command ends
+- [ ] The same check: the file's contents appear in the result file only
+      where the stub's answer quotes them, and the command prints nothing
+      of them
+- [ ] **Maintainer:** On the Mac, a test repo standing in for sensitive data
+      holds a file with a canary string. A Claude session there hands a
+      question about that file to Strata, shows a subagent while it runs,
+      and reports the answer when the background command ends; the canary
+      appears nowhere in the session's transcript except where pi's answer
+      quotes it
+- [ ] **Maintainer:** The same from a Claude session on linux-ws, with pi
+      there pointed at the model-host endpoint
 
 **Out of scope:**
 - An MCP server for Strata
-- Dispatching to Slurm, or choosing a host by load
-- Starting or watching Strata itself, which stays started by hand
+- pi run on another host than the calling Claude session
+- Serving Strata from Slurm nodes, or choosing between Strata servers
+- Starting, stopping or watching Strata, which is the model-host repo's
+- Configuring pi's Strata provider and API key on each host
 - Enforcing that Claude never reads the file: the boundary is the project
   split the Maintainer keeps, and this route is best effort within it
 - Hermes Agent, which documents exit codes for its one-shot `hermes -z`:
