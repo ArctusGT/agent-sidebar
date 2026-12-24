@@ -7,6 +7,23 @@
 # bash 5 (EPOCHREALTIME, mapfile).
 # Nothing here touches the usual tmux, ~/.local or a live sidebar's cache;
 # each run's directory, and the TMPDIR its sidebar caches in, is its own.
+# Sourcing this leaves a check no way to reach the tmux it was started from or
+# the usual one, whatever TMUX and PATH hold.
+
+# started from inside a tmux, a check sends it no command; a TMUX the check
+# sets itself names a server it started, which the stub tmux reaches
+unset TMUX TMUX_PANE
+# a tmux that names no socket and runs without the stub (a PATH without the
+# scratch bin, `env -i`) reaches a default server the check owns. The directory
+# is under /tmp rather than TMPDIR, to keep the socket's path under macOS's
+# 104-byte limit.
+TMUX_TMPDIR=$(mktemp -d /tmp/tt.XXXXXX) || exit 1
+export TMUX_TMPDIR
+# a background watcher kills each server on it and removes it when the
+# check's shell exits
+( while kill -0 $$ 2>/dev/null; do sleep 1; done
+  for sock in "$TMUX_TMPDIR"/tmux-*/*; do [ -S "$sock" ] && tmux -S "$sock" kill-server; done
+  rm -rf "$TMUX_TMPDIR" ) </dev/null >/dev/null 2>&1 &
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 crate=$(dirname "$here")
@@ -22,8 +39,9 @@ real_tmux=$(command -v tmux)
 # its relay client, @relay_client_chkws
 export CLAUDE_SIDEBAR_WORKSTATION=chkws
 
-# a tmux server named $1, never the usual one; leaves it alone if running
+# tmux on the server named $1, with TMUX and TMUX_PANE unset, so never the usual one
 tmux_on() { env -u TMUX -u TMUX_PANE "$real_tmux" -L "$@"; }
+# exits, leaving the server alone, if the server named $1 already runs
 claim_server() { # $1 name
   tmux_on "$1" ls >/dev/null 2>&1 && { echo "tmux -L $1 already running; not touching it" >&2; exit 1; }
   return 0
@@ -31,16 +49,16 @@ claim_server() { # $1 name
 
 # a directory for one run, with a `bin/` first on the PATH of everything the
 # check runs, holding the binary and a `tmux` that reaches server $1 wherever
-# TMUX is unset, as the
-# usual tmux does for claude-sessions. HOME and the state directory are
-# its own
+# TMUX is unset, as the usual tmux does for claude-sessions, and the server
+# TMUX names where the check has set it. HOME and the state directory belong
+# to the run
 scratch() { # $1 server the stub tmux reaches when TMUX is unset
   run=$(mktemp -d "${TMPDIR:-/tmp}/x.XXXXXX")
   mkdir -p "$run/bin" "$run/home" "$run/state/claude-sessions"
   ln -s "$BINARY" "$run/bin/claude-sidebar-loop"
   cat >"$run/bin/tmux" <<STUB
 #!/bin/sh
-# the frame's tmux where TMUX is set, else the usual tmux
+# the frame's tmux where the check set TMUX, else the check's own server
 if [ -n "\$TMUX" ]; then exec "$real_tmux" "\$@"; fi
 exec "$real_tmux" -L $1 "\$@"
 STUB

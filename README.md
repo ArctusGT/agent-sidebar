@@ -38,9 +38,11 @@ ends in one, `agent-session.sh` checks that both gathers list a session another
 account runs (see below), and that a directory under another account's home
 starts through `claude-agent`, `profile.sh` measures
 processor (CPU) use, and `install.sh` runs the repo's installer for each role
-under a scratch HOME. Each runs in a directory of its own, and in tmux servers
-of its own where it needs one, so none touches the usual tmux or a running
-sidebar's cache. `SIDEBAR` and `BINARY` choose the script
+under a scratch HOME, and `decoy.sh` runs the others that source `lib.sh` with
+`TMUX` naming a decoy server and checks that none sends it a command. Each runs in a directory
+of its own, and in tmux servers of its own where it needs one, so none touches
+the usual tmux, the tmux it was started from or a running sidebar's cache.
+`SIDEBAR` and `BINARY` choose the script
 and binary the sidebar's checks run, by default this repo's
 `bin/claude-sidebar` and the crate's release build; `install.sh` always runs
 the repo's installer and its build.

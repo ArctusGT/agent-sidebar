@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** The checks' stub tmux sends a command to whatever server `TMUX` names, so a check run from inside a live tmux, as every agent session is, can act on the Maintainer's frame; it reaches only the check's own servers instead
-**Status:** ready-for-agent
+**Status:** ready-for-closure
 **blocked-by:** []
 
 **Current behavior:**
@@ -40,17 +40,17 @@ checks use the stub and unset `TMUX` nowhere: `agent-session.sh`,
 - How each check starts: the `TMUX` it inherits from whoever ran it
 
 **Acceptance criteria:**
-- [ ] Every check under `claude-sidebar-loop/checks/` that sources the
+- [x] Every check under `claude-sidebar-loop/checks/` that sources the
       shared helpers, run with `TMUX` and `TMUX_PANE` naming a throwaway
       decoy server, sends that decoy no command: its message log and its
       windows are unchanged after the run (validated by: test)
-- [ ] The decoy check can go red: with the helpers' guard, `stale.sh`'s
+- [x] The decoy check can go red: with the helpers' guard, `stale.sh`'s
       `unset TMUX` and its `run-shell` stub all removed, it reports the
       picker's `jump` reaching the decoy (validated by: test)
-- [ ] Every `picker.sh` check that passes on main before the change still
+- [x] Every `picker.sh` check that passes on main before the change still
       passes after it, bar its `:connect` section, whose verdicts already
       vary from run to run on main (validated by: test)
-- [ ] The decoy check is a script under `claude-sidebar-loop/checks/` that
+- [x] The decoy check is a script under `claude-sidebar-loop/checks/` that
       answers `--help`, and README.md's list of checks names it
       (validated by: test)
 
