@@ -194,9 +194,12 @@ pub fn render(hosts: &[Host], view: &View, frames: usize) -> Vec<String> {
             continue;
         };
         let tag = format!("{}:", paint(&host.label, host_colour(at)));
-        let group: Vec<&Session> = in_sidebar(host, view)
+        let mut group: Vec<&Session> = in_sidebar(host, view)
             .filter(|s| s.repo.as_deref() == Some(repo))
             .collect();
+        // a stale session, which only a slot keeps, follows the others, so
+        // the hotkey shows a session that is not stale where there is one
+        group.sort_by_key(|s| is_stale(s, view.now));
         if group.is_empty() {
             let note = if host.down {
                 "unreachable"
@@ -1547,6 +1550,19 @@ mod tests {
         // a slot on another repo does not keep this one
         view.pins = Pins::parse("1\t\t~/b\n");
         assert_eq!(listed_ids_in(&hosts, &view), (vec![], 2));
+    }
+
+    #[test]
+    fn a_slot_shows_a_fresh_session_ahead_of_a_stale_one() {
+        // gathered stale first, as a stale one in the active window is
+        let hosts = [host_idle_for(&[STALE + 1, 60], 0, 0)];
+        let mut view = view_at_1_000_000();
+        view.pins = Pins::parse("1\t\t~/a\n");
+        let rows = render(&hosts, &view, 1).remove(0);
+        let items: Vec<&str> = rows.split('\0').collect();
+        let first: Vec<&str> = items[0].split('\t').collect();
+        assert_eq!((first[3], first[4]), ("s1", "1"));
+        assert_eq!(items[1].split('\t').nth(3), Some("s0"));
     }
 
     #[test]

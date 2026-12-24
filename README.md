@@ -23,7 +23,8 @@ binary (`--help` says what each does): `attach.sh` drives `attach`, `push.sh` dr
 `respawn.sh`, `keys.sh`, `close-pane.sh`, `close-entry.sh` and `e2e.sh` drive a sidebar or its
 keys, `picker.sh` drives the frame's `M-Space` picker against stub hosts,
 `stale.sh` checks that a session idle past the stale cutoff leaves the sidebar
-and is listed first in the picker, and that choosing it shows it,
+and is listed first in the picker, and that choosing it shows it, except that a
+repo holding a hotkey keeps its stale session in its slot, where `pick N` shows it,
 `wait-daemon.sh` drives the `claude-tmux-status` hook for a daemon job,
 `unanswered-host.sh` drives a loop against three stub hosts, one answering at once, one
 after 2 s and one failing after 3 s,
@@ -195,7 +196,8 @@ each connection and the sshd line is not needed.
 The sidebar lists every Claude session on the workstation and on each host
 its hosts file lists, under one heading per host, but for a session idle past
 the stale cutoff with nothing running, which leaves the sidebar for the top of
-the `M-Space` picker. Each entry
+the `M-Space` picker unless its repo holds a hotkey: that slot keeps it, behind
+any session of the repo that is not stale. Each entry
 shows Clawd, Claude Code's mascot, beside its number, repo, name, then state,
 time in that state, a magenta `●` where its window carries `@claude_wait` (a
 turn ended or a question came while nobody looked; the sidebar is what
