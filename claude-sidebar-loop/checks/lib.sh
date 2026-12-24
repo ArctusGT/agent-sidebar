@@ -9,8 +9,19 @@
 # each run's directory, and the TMPDIR its sidebar caches in, is its own.
 # Sourcing this unsets TMUX and TMUX_PANE, so a check started from inside a
 # tmux sends it no command; a TMUX the check sets itself names a server it
-# started, which the stub tmux reaches.
+# started, which the stub tmux reaches. It also points TMUX_TMPDIR at a
+# directory of the check's own, so a tmux that names no socket and runs
+# without the stub (a PATH without the scratch bin, `env -i`) reaches a
+# default server the check owns, never the usual one. The directory is under
+# /tmp, as the socket's path must stay under 104 bytes on macOS:
+# /tmp/tt.XXXXXX/tmux-<uid>/<-L name> is 37 for the longest name here. A
+# background watcher removes it, after killing any server on it, when the
+# check's shell exits.
 unset TMUX TMUX_PANE
+TMUX_TMPDIR=$(mktemp -d /tmp/tt.XXXXXX) || exit 1
+export TMUX_TMPDIR
+( while kill -0 $$ 2>/dev/null; do sleep 1; done
+  tmux kill-server 2>/dev/null; rm -rf "$TMUX_TMPDIR" ) </dev/null >/dev/null 2>&1 &
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 crate=$(dirname "$here")

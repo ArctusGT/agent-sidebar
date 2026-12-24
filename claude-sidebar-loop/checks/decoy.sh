@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Check that no check sends a command to the tmux server it was started from:
-# each check that sources lib.sh is run with TMUX and TMUX_PANE naming a
-# throwaway decoy server, as though started from inside a live tmux, and the
-# decoy's message log, sessions, windows and options must be as they were.
+# Check that no check sends a command to the tmux server TMUX names: each
+# check that sources lib.sh is run with TMUX and TMUX_PANE naming a throwaway
+# decoy server, as though started from inside a live tmux, and the decoy's
+# message log, sessions, windows and options must be as they were. A tmux
+# that names no socket reaches the default one, which this does not watch;
+# lib.sh's private TMUX_TMPDIR makes that one the check's own.
 #   decoy.sh [check.sh...]   the checks to run, as named in this directory
 #                            (default: every one that sources lib.sh)
 #   DECOY_VERBOSE=1          show each check's own output (default: discarded)
