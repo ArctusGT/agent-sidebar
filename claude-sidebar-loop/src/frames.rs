@@ -109,8 +109,9 @@ const DIM: &str = "\x1b[2m";
 const RESET: &str = "\x1b[0m";
 
 /// whether `session` has idled for `STALE_AFTER`, counted to `now`, with no
-/// subagents or shells running: the sidebar leaves it out and the picker lists
-/// it. A session of another account has no age, so is never stale
+/// subagents or shells running: the sidebar leaves it out, unless a slot keeps
+/// it, and the picker lists it. A session of another account has no age, so is
+/// never stale
 fn is_stale(session: &Session, now: i64) -> bool {
     session.state == State::Idle
         && !session.subagents_running()
@@ -120,28 +121,54 @@ fn is_stale(session: &Session, now: i64) -> bool {
             .is_some_and(|since| now as f64 - since >= STALE_AFTER)
 }
 
-/// the sessions of `host` the sidebar lists: those that are not stale, and
-/// every session of a repo holding a hotkey, whatever its idle age, so a slot
-/// shows its session and a pick or a jump has a row to land on
-fn in_sidebar<'a>(host: &'a Host, view: &'a View) -> impl Iterator<Item = &'a Session> {
-    host.sessions.iter().filter(|s| {
-        !is_stale(s, view.now)
-            || s.repo
+/// where a session of `host` is listed: whether its repo holds a hotkey, and
+/// whether it is stale
+struct Standing {
+    slotted: bool,
+    stale: bool,
+}
+
+impl Standing {
+    fn of(session: &Session, host: &Host, view: &View) -> Standing {
+        Standing {
+            slotted: session
+                .repo
                 .as_deref()
-                .is_some_and(|repo| view.pins.holds(&host.ssh_host, repo))
-    })
+                .is_some_and(|repo| view.pins.holds(&host.ssh_host, repo)),
+            stale: is_stale(session, view.now),
+        }
+    }
+
+    /// whether the sidebar lists it: any session that is not stale, and every
+    /// session of a slot's repo, whatever its idle age, so a slot shows its
+    /// session and a pick or a jump has a row to land on
+    fn in_rows(&self) -> bool {
+        !self.stale || self.slotted
+    }
+}
+
+/// the sessions of `host` the sidebar lists
+fn in_sidebar<'a>(host: &'a Host, view: &'a View) -> impl Iterator<Item = &'a Session> {
+    host.sessions
+        .iter()
+        .filter(|s| Standing::of(s, host, view).in_rows())
 }
 
 /// the picker's stale list, oldest first, one line each: ssh host, relay
 /// session, pane, session id, repo, name, host heading, the SGR parameters of
 /// the colour the sidebar draws it in, whole minutes or hours idle, and 1 if
 /// the session is unseen, fields joined by tabs, a name's tabs and newlines
-/// turned to spaces. Written beside the rows, which leave these out, for
-/// `claude-sidebar`'s picker to read
+/// turned to spaces. Written beside the rows, for `claude-sidebar`'s picker to
+/// read: the rows leave these out, but for those in a slot's repo, which are in
+/// both
 pub fn stale_list(hosts: &[Host], view: &View) -> String {
     let mut found: Vec<(f64, String)> = Vec::new();
     for (at, host) in hosts.iter().enumerate() {
-        for session in host.sessions.iter().filter(|s| is_stale(s, view.now)) {
+        for session in host
+            .sessions
+            .iter()
+            .filter(|s| Standing::of(s, host, view).stale)
+        {
             let since = session.since.unwrap_or_default();
             let name = session
                 .name
@@ -215,11 +242,7 @@ pub fn render(hosts: &[Host], view: &View, frames: usize) -> Vec<String> {
             frame.push_str(&item);
         }
         let unhotkeyed: Vec<&Session> = in_sidebar(host, view)
-            .filter(|s| {
-                !s.repo
-                    .as_deref()
-                    .is_some_and(|repo| view.pins.holds(&host.ssh_host, repo))
-            })
+            .filter(|s| !Standing::of(s, host, view).slotted)
             .collect();
         for group in unhotkeyed.chunk_by(|a, b| a.repo == b.repo) {
             render_group(group, host, None, "", view, &clawd, &mut out);
