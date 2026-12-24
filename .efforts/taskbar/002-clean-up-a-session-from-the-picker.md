@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A picker command opens the chosen session and asks its agent, through a cleanup skill, what is left before it can be closed, so a stale session is closed knowing nothing is lost
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** []
 
 **Current behavior:**
@@ -54,7 +54,7 @@ asks the session's agent, which knows what it left. The picker takes
       directory, and the stamp changes when the skill does
 - [x] `install.sh` puts the skill in the workstation's Claude skills
       directory
-- [ ] **Maintainer:** `:wrap` on a stale session on remote-1 brings up the
+- [x] **Maintainer:** `:wrap` on a stale session on remote-1 brings up the
       session with the agent's report of what is left, and nothing in the
       repo has changed
 
