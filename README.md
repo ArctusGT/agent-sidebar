@@ -20,11 +20,12 @@ sequence's state words and exits 0 with no `FAIL`, `compare-sessions.sh` prints
 `claude-sidebar-loop/target/` when it is missing.
 
 `claude-sidebar-loop/checks/` holds the scripts that check the sidebar and the
-binary: `agent-session.sh`, `attach.sh`, `close-entry.sh`, `close-pane.sh`,
-`compare-rows.py`, `compare-sessions.sh`, `decoy.sh`, `e2e.sh`, `install.sh`,
-`interrupted-turn.sh`, `keys.sh`, `picker.sh`, `profile.sh`, `push.sh`,
-`replay-state.sh`, `respawn.sh`, `stale.sh`, `stopped-subagents.sh`,
-`unanswered-host.sh`, `wait-daemon.sh` and `workstations.sh`. `--help` says
+binary: `agent-session.sh`, `attach.sh`, `chime.sh`, `clipboard.sh`,
+`close-entry.sh`, `close-pane.sh`, `compare-rows.py`, `compare-sessions.sh`,
+`decoy.sh`, `e2e.sh`, `install.sh`, `interrupted-turn.sh`, `keys.sh`,
+`picker.sh`, `profile.sh`, `push.sh`, `replay-state.sh`, `respawn.sh`,
+`stale.sh`, `stopped-subagents.sh`, `unanswered-host.sh`, `wait-daemon.sh`,
+`workstations.sh` and `wrap.sh`. `--help` says
 what each checks. Each runs in a directory of its own, and in tmux servers of
 its own where it needs one, so none touches the usual tmux, the tmux it was
 started from or a running sidebar's cache. `SIDEBAR` and `BINARY` choose the
