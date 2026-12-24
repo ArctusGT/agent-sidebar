@@ -32,9 +32,9 @@ settings choose the script and binary they run.
 - Each check's `--help`, which becomes the one place its description lives
 
 **Acceptance criteria:**
-- [ ] The README's opening no longer says the sidebar lists every session
+- [x] The README's opening no longer says the sidebar lists every session
       (validated by: test)
-- [ ] No check's description in the README repeats its `--help`; every
+- [x] No check's description in the README repeats its `--help`; every
       check script the README names exists and answers `--help`
       (validated by: test)
 
