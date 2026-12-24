@@ -50,9 +50,9 @@ asks the session's agent, which knows what it left. The picker takes
       session
 - [x] The same check: `:wrap` on a working session, on a repo item and on
       an unreachable host sends nothing and displays a message
-- [ ] `push` to a stub host puts the skill in that host's Claude skills
+- [x] `push` to a stub host puts the skill in that host's Claude skills
       directory, and the stamp changes when the skill does
-- [ ] `install.sh` puts the skill in the workstation's Claude skills
+- [x] `install.sh` puts the skill in the workstation's Claude skills
       directory
 - [ ] **Maintainer:** `:wrap` on a stale session on remote-1 brings up the
       session with the agent's report of what is left, and nothing in the

@@ -20,6 +20,7 @@ mkdir -p "$run/co/bin" "$run/bin"
 cp "$repo/host-side" "$repo/host-settings.json" "$run/co/"
 while read -r source _; do
   case $source in '' | '#'*) continue ;; esac
+  mkdir -p "$run/co/$(dirname "$source")"
   cp -p "$repo/$source" "$run/co/$source"
 done <"$repo/host-side"
 git -C "$run/co" init -q
@@ -73,8 +74,11 @@ check "the report says the stand-in landed" grep -q 'xclip, the stand-in' "$run/
 check "the commit is recorded" test "$(cat "$(state_of plain)/commit")" = "$(git -C "$run/co" rev-parse HEAD)"
 check "the stamp is recorded" test -s "$(state_of plain)/stamp"
 check "the pushed claude-sessions runs on the host" test -z "$(HOME=$(home_of plain) XDG_STATE_HOME= "$(bin_of plain)/claude-sessions")"
-# the five scripts, xclip, settings.json, then the stamp and the commit
-check "nothing but the files and the state is left behind" test "$(cd "$(home_of plain)" && find . -type f | wc -l | tr -d " ")" = 9
+skill_of() { echo "$(home_of "$1")/.claude/skills/wrap/SKILL.md"; } # HOST
+check "the wrap skill is in the host's Claude skills directory, as HEAD has it" test "$(cat "$(skill_of plain)")" = "$(git -C "$run/co" show HEAD:skills/wrap/SKILL.md)"
+check "the report says it was pushed" grep -qx 'plain: pushed ~/.claude/skills/wrap/SKILL.md' "$run/plain.out"
+# the five scripts, xclip, the skill, settings.json, then the stamp and the commit
+check "nothing but the files and the state is left behind" test "$(cd "$(home_of plain)" && find . -type f | wc -l | tr -d " ")" = 10
 
 # a second push from the same commit writes nothing
 second_push_changes_nothing() { # $1 host
@@ -115,6 +119,15 @@ push plain >"$run/plain2.out" 2>&1
 check "a changed host-side file at a new commit is pushed" grep -qx 'plain: pushed claude-tmux-status' "$run/plain2.out"
 check "the stamp changed" test "$(cat "$(state_of plain)/stamp")" != "$before_stamp"
 check "the commit moved with it" test "$(cat "$(state_of plain)/commit")" = "$(git -C "$run/co" rev-parse HEAD)"
+
+# a changed skill is pushed, and moves the stamp as a script does
+before_stamp=$(cat "$(state_of plain)/stamp")
+echo 'Changed.' >>"$run/co/skills/wrap/SKILL.md"
+git -C "$run/co" commit -q -am third
+push plain >"$run/plain3.out" 2>&1
+check "a changed skill at a new commit is pushed" grep -qx 'plain: pushed ~/.claude/skills/wrap/SKILL.md' "$run/plain3.out"
+check "the host has the changed skill" test "$(cat "$(skill_of plain)")" = "$(git -C "$run/co" show HEAD:skills/wrap/SKILL.md)"
+check "the stamp changed with the skill" test "$(cat "$(state_of plain)/stamp")" != "$before_stamp"
 
 # a stand-in left by an earlier push is removed once the host has a real xclip
 mkdir -p "$run/hosts/stale"
