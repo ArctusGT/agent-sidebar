@@ -1272,7 +1272,7 @@ picker_items() { # $1 scratch directory, $2 picker_rows' output
       stale+=("$host"$'\x1f'"$relay"$'\x1f'"$pane"$'\x1f'"$id"$'\x1f'"$repo"$'\x1f'"$name")
       # the repo has a session, for picker_repo_items
       [[ -z $repo ]] || echo "$repo" >>"$tmp/stale-$host.live"
-      IFS=$'\x1f' read -r label colour age unseen sname <<<"$name"
+      sname=${name##*$'\x1f'}
       ((${#sname} <= names)) || names=${#sname}
     elif ((${#name} > names)); then
       names=${#name}
@@ -1299,7 +1299,7 @@ picker_items() { # $1 scratch directory, $2 picker_rows' output
       hosts[i]=$host relays[i]=$relay labels[i]=$pane up[i]=$((1 - id))
       shown[i]=$(printf '\e[%sm%-*s\e[0m' "$repo" "$heads" "$pane")
       # the repos this host has a session in, which picker_repo_items marks
-      cat "$tmp/stale-$host.live" >"$tmp/$i.live" 2>/dev/null || : >"$tmp/$i.live"
+      cat "$tmp/stale-$host.live" >"$tmp/$i.live" 2>/dev/null
       if ((up[i])); then
         # stdout and stderr shut, so a scan left running holds nothing of fzf's
         # input open, and fd 3 shut to ssh, which a ControlPersist master would keep

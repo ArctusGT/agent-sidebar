@@ -176,10 +176,10 @@ fn serve(mut serve: Serve<Pane>, events: &Receiver<Event>, dir: &Path) {
         let interval = tick_every(&serve);
         match next_event(serve.animating(), interval, &mut next_tick, events) {
             Some(Event::Gather(gather)) => {
-                // the stale list first, so a session never drops out of both
-                if let Err(err) = write_replaced(&dir.join("stale"), gather.stale.as_bytes())
-                    .and_then(|_| write_rows(dir, &gather.frames))
-                {
+                // the stale list first, so a session never drops out of both;
+                // each write fails on its own
+                let stale = write_replaced(&dir.join("stale"), gather.stale.as_bytes());
+                for err in [stale, write_rows(dir, &gather.frames)].into_iter().filter_map(Result::err) {
                     eprintln!("claude-sidebar-loop: {err}");
                 }
                 // once rows.0 is there for `step` and `pick` to read
