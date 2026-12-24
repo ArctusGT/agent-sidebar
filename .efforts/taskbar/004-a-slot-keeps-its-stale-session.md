@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** A numbered slot keeps its session however long it has idled, so a stale session in a pinned repo still shows in its slot, and choosing it in the picker lands on that slot
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** []
 
 **Current behavior:**
