@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A workstation plays a sound when a session it is not showing starts waiting or finishes a turn, so a session that needs the Maintainer is heard as well as seen
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** []
 
 **Current behavior:**
