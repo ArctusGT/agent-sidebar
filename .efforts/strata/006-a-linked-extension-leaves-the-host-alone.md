@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** `push` leaves a host untouched where one of its scripts or skills is a link into the host's own checkout, but where only the pi extension is a link it skips that file and pushes the rest; and `install.sh` and `push` look for pi in different places
-**Status:** ready-for-agent
+**Status:** ready-for-closure
 **blocked-by:** []
 
 **Current behavior:**
@@ -31,11 +31,15 @@ the PATH.
 - `host-side`'s header, which says where a needed command is looked for
 
 **Acceptance criteria:**
-- [ ] `push` to a stub host whose `~/.pi/agent/extensions/agent-sidebar.ts`
+- [x] `push` to a stub host whose `~/.pi/agent/extensions/agent-sidebar.ts`
       is a link reports the host left untouched and changes none of its
       files (validated by: test)
-- [ ] `install.sh host` in a scratch home with `pi` only in `~/.local/bin`
+- [x] `install.sh host` in a scratch home with `pi` only in `~/.local/bin`
       links the pi extension (validated by: test)
+
+**Note for the Maintainer:** `checks/push.sh`'s stub ssh writes `PATH=\$path`
+unquoted (`checks/push.sh:46`), so `push.sh` fails when a PATH entry contains
+a space. It is not fixed here.
 
 **Out of scope:**
 - Asking before replacing a pushed host's files, or checking the host's

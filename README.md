@@ -76,8 +76,8 @@ session so its agent reports what is left before it is closed. It holds
 `ask-strata` and its skill (`~/.claude/skills/strata/SKILL.md`) too, through
 which a Claude session hands a question about a file to the Strata model,
 through pi on the same host, and gets back only the answer; `ask-strata --help`
-says the rest. Where `pi` is
-found, it holds the pi extension too, `pi/agent-sidebar.ts`, put at
+says the rest. Where `pi` is on the PATH or in `~/.local/bin`, it holds the pi
+extension too, `pi/agent-sidebar.ts`, put at
 `~/.pi/agent/extensions/agent-sidebar.ts` beside any other extension there,
 which it leaves alone.
 `claude-sidebar push --help` says the rest: the state a host keeps, and its

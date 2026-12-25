@@ -181,6 +181,11 @@ printf '#!/bin/sh\nexit 0\n' >"$run/stubpi/pi"
 chmod +x "$run/stubpi/pi"
 extension_dir() { echo "$run/$1/.pi/agent/extensions"; } # $1 case
 
+# install_in $1 host with pi off the PATH, which fails if pi is still found
+install_without_pi() { # $1 case
+  ( PATH=$no_pi; ! command -v pi >/dev/null && install_in "$1" host )
+}
+
 # whether host under HOME=$run/$1, with pi on the PATH and another tool's
 # extension already in pi's extensions directory, links ours there and leaves
 # the other one's bytes as they were
@@ -196,9 +201,18 @@ links_beside_another() { # $1 case
 }
 check "pi on the PATH: the extension is linked beside another tool's, which is unchanged" links_beside_another pi-host
 
+# whether host under HOME=$run/$1, with pi only in ~/.local/bin, links the extension
+links_with_pi_in_local_bin() { # $1 case
+  mkdir -p "$run/$1/.local/bin"
+  cp "$run/stubpi/pi" "$run/$1/.local/bin/pi"
+  install_without_pi "$1" &&
+    [[ $(readlink "$(extension_dir "$1")/agent-sidebar.ts") == "$repo/pi/agent-sidebar.ts" ]]
+}
+check "pi only in ~/.local/bin: the extension is linked" links_with_pi_in_local_bin pi-local-bin
+
 # whether host under HOME=$run/$1, with no pi on the PATH, puts nothing in pi's directory
 no_extension_without_pi() { # $1 case
-  ( PATH=$no_pi; ! command -v pi >/dev/null && install_in "$1" host ) &&
+  install_without_pi "$1" &&
     [[ ! -e $run/$1/.pi ]]
 }
 check "no pi on the PATH: nothing goes under ~/.pi" no_extension_without_pi no-pi-host

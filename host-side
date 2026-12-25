@@ -4,7 +4,7 @@
 # line, SOURCE then NAME; a NAME written `~/PATH` is PATH under the host's HOME
 # rather than a name in ~/.local/bin. xclip is the one `push` skips where the
 # host has a real xclip. An optional third word is a command the file needs: it
-# goes only where that command is on the host's PATH.
+# goes only where that command is on the host's PATH or in ~/.local/bin.
 bin/claude-sessions claude-sessions
 bin/claude-session-state claude-session-state
 bin/claude-statusline claude-statusline
