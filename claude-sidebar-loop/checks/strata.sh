@@ -10,7 +10,7 @@
 # can undo, so only a terminal's Ctrl-C reaches it.
 #   strata.sh        (BINARY chooses the claude-sidebar-loop, as in lib.sh)
 # The calling session is a stub: a copy of bash named `claude`, which writes
-# the session's state file with its own pid and runs `strata` below it with
+# the session's state file with its own pid and runs `ask-strata` below it with
 # CLAUDE_CODE_SESSION_ID set, as Claude Code's Bash tool does. No real
 # pi, Claude or Strata is started: PATH is cut of any real pi. Works in a
 # scratch directory under ${TMPDIR:-/tmp}, which it removes; changes nothing
@@ -54,10 +54,10 @@ esac
 STUB
 chmod +x "$run/pi-bin/pi"
 
-# strata run by the stub session `claude`, which writes the session's state
-# file, runs `strata "$@"` with its stdout and status kept in $run/stdout and
+# ask-strata run by the stub session `claude`, which writes the session's state
+# file, runs `ask-strata "$@"` with its stdout and status kept in $run/stdout and
 # $run/status, and then, where KEEP is set, stays alive as a process
-run_strata() { # $1.. arguments for strata; PI_PATH the directory that holds pi
+run_ask_strata() { # $1.. arguments for ask-strata; PI_PATH the directory that holds pi
   rm -f "$run/status" "$run/stdout"
   PI_PATH=${PI_PATH-$run/pi-bin} PI_LOG=$run/pi.log SESSION=$session_id RUN=$run \
     in_scratch "$run/claude-bin/claude" -c '
@@ -70,7 +70,7 @@ run_strata() { # $1.. arguments for strata; PI_PATH the directory that holds pi
 }
 result() { cat "$(cat "$run/stdout")"; }
 
-PI_MODE=answer run_strata "$run/data.txt" "what is the canary?"
+PI_MODE=answer run_ask_strata "$run/data.txt" "what is the canary?"
 check "an answer: exits 0" test "$(cat "$run/status")" = 0
 check "an answer: the result file holds the stub's answer" test "$(result)" = "the answer"
 check "an answer: stdout is the result path alone" test "$(wc -l <"$run/stdout" | tr -d ' ')" = 1 -a -f "$(cat "$run/stdout")"
@@ -82,45 +82,45 @@ check "an answer: pi's stdin is empty" test "$(tail -1 "$run/pi.log" | tr -d ' '
 result_dir=$(dirname "$(cat "$run/stdout")")
 check "an answer: the result directory is private" test "$(stat -c %a "$result_dir" 2>/dev/null || stat -f %Lp "$result_dir")" = 700
 
-PI_MODE=quote run_strata "$run/data.txt" "quote it"
+PI_MODE=quote run_ask_strata "$run/data.txt" "quote it"
 check "a quoting answer: the result holds the contents where the answer quotes them" test "$(result)" = "it says: the canary is $canary"
 
-PI_MODE=fail run_strata "$run/data.txt" "what is the canary?"
+PI_MODE=fail run_ask_strata "$run/data.txt" "what is the canary?"
 check "a failing pi: exits 1" test "$(cat "$run/status")" = 1
 check "a failing pi: the result file holds the status and pi's reason" \
   bash -c 'grep -q "pi exited with status 1" "$0" && grep -q "missing or wrong API key" "$0"' "$(cat "$run/stdout")"
 
-PI_MODE=partial run_strata "$run/data.txt" "q"
+PI_MODE=partial run_ask_strata "$run/data.txt" "q"
 check "a pi that fails after part of an answer: exits 1, the result holds the reason and none of the partial answer" \
   bash -c 'test "$(cat "$1/status")" = 1 && grep -q "^ask-strata: pi exited" "$0" && grep -q died "$0" && ! grep -q PARTIAL "$0"' "$(cat "$run/stdout")" "$run"
 
-PI_MODE=quote_err run_strata "$run/data.txt" "q"
+PI_MODE=quote_err run_ask_strata "$run/data.txt" "q"
 check "a pi whose stderr quotes the file: the result holds it as is, under the reason line" \
   bash -c 'test "$(sed -n 1p "$0")" = "ask-strata: pi exited with status 1" && grep -q "^stderr says: the canary is $1" "$0"' "$(cat "$run/stdout")" "$canary"
 check "a pi whose stderr quotes the file: stdout is the path alone" \
   bash -c 'test "$(wc -l <"$0/stdout" | tr -d " ")" = 1 && ! grep -q "$1" "$0/stdout"' "$run" "$canary"
 
 # a question starting with -: pi gets it as a message, after --
-PI_MODE=answer run_strata "$run/data.txt" "--provider=anthropic"
+PI_MODE=answer run_ask_strata "$run/data.txt" "--provider=anthropic"
 check "a question starting with '-': reaches pi as the question after '--', exit 0" \
   test "$(cat "$run/status"):$(sed -n 1,8p "$run/pi.log" | tr '\n' ' ')" = \
     "0:-p --provider strata --model qwen4-35b-a3b-balanced -- --provider=anthropic @$run/data.txt "
 
 # the caller's environment cannot change the provider or model
-STRATA_PROVIDER=anthropic STRATA_MODEL=other PI_MODE=answer run_strata "$run/data.txt" "q"
+STRATA_PROVIDER=anthropic STRATA_MODEL=other PI_MODE=answer run_ask_strata "$run/data.txt" "q"
 check "STRATA_PROVIDER and STRATA_MODEL set: pi's arguments are unchanged" \
   test "$(sed -n 1,8p "$run/pi.log" | tr '\n' ' ')" = "-p --provider strata --model qwen4-35b-a3b-balanced -- q @$run/data.txt "
 
 # a - past the first character is just text
-PI_MODE=answer run_strata "$run/data.txt" "is x-ray -v a flag?"
+PI_MODE=answer run_ask_strata "$run/data.txt" "is x-ray -v a flag?"
 check "a question with a '-' inside: reaches pi unchanged, exit 0" \
   test "$(cat "$run/status"):$(sed -n 7p "$run/pi.log")" = "0:is x-ray -v a flag?"
 
-PI_PATH=/nonexistent PI_MODE=answer run_strata "$run/data.txt" "q"
+PI_PATH=/nonexistent PI_MODE=answer run_ask_strata "$run/data.txt" "q"
 check "no pi on the PATH: exits 1" test "$(cat "$run/status")" = 1
 check "no pi on the PATH: the result file says so" grep -q "pi is not on the PATH" "$(cat "$run/stdout")"
 
-PI_MODE=answer run_strata "$run/nosuchfile" "q"
+PI_MODE=answer run_ask_strata "$run/nosuchfile" "q"
 check "an unreadable file: exits 1, reason in the result file" \
   bash -c 'test "$(cat "$0/status")" = 1 && grep -q "not a readable file" "$(cat "$0/stdout")"' "$run"
 
@@ -151,7 +151,7 @@ reset() {
   rm -rf "$run/state/claude-sessions/$session_id"* "$run"/pi.log.*
 }
 
-KEEP=1 PI_MODE=wait run_strata "$run/data.txt" "q" &
+KEEP=1 PI_MODE=wait run_ask_strata "$run/data.txt" "q" &
 appears "$run/pi.log.started" || echo "the stub pi never started" >&2
 check "while pi runs: both gathers count one subagent" counts_are 1
 touch "$run/pi.log.go"
@@ -161,24 +161,24 @@ check "after it ends: both gathers count none" counts_are 0
 check "after it ends: no marker file remains" test "$(markers)" = 0
 reset
 
-# the pid of the strata that runs pi $1: pi's parent
-strata_of() { ps -o ppid= -p "$1" | tr -d ' '; }
-# whether, once strata ended on signal $2, pi $1 is stopped, no subagent is
+# the pid of the ask-strata that runs pi $1: pi's parent
+ask_strata_of() { ps -o ppid= -p "$1" | tr -d ' '; }
+# whether, once ask-strata ended on signal $2, pi $1 is stopped, no subagent is
 # counted, no marker remains and the result file says which signal
 ended_cleanly() { # $1 pi's pid, $2 the signal
   sleep 0.3
   ! kill -0 "$1" 2>/dev/null && counts_are 0 && [[ $(markers) == 0 ]] &&
     grep -q "^ask-strata: killed by $2" "$(cat "$run/stdout")"
 }
-# $1 the signal sent to strata while its stub pi hangs
+# $1 the signal sent to ask-strata while its stub pi hangs
 killed_with() {
-  KEEP=1 PI_MODE=hang run_strata "$run/data.txt" "q" &
+  KEEP=1 PI_MODE=hang run_ask_strata "$run/data.txt" "q" &
   appears "$run/pi.log.pid" || { echo "the stub pi never started" >&2; return 1; }
   counts_are 1 || { echo "no subagent counted while it ran" >&2; return 1; }
   local pi_pid
   pi_pid=$(cat "$run/pi.log.pid")
-  kill -"$1" "$(strata_of "$pi_pid")"
-  appears "$run/status" || { echo "strata outlived the signal" >&2; return 1; }
+  kill -"$1" "$(ask_strata_of "$pi_pid")"
+  appears "$run/status" || { echo "ask-strata outlived the signal" >&2; return 1; }
   ended_cleanly "$pi_pid" "$1"
 }
 for sig in TERM HUP; do
@@ -187,7 +187,7 @@ for sig in TERM HUP; do
 done
 
 # no CLAUDE_CODE_SESSION_ID: it runs and answers, and raises no marker
-NO_SESSION_ID=1 PI_MODE=answer run_strata "$run/data.txt" "q"
+NO_SESSION_ID=1 PI_MODE=answer run_ask_strata "$run/data.txt" "q"
 check "no CLAUDE_CODE_SESSION_ID: it runs and answers, with no marker" \
   test "$(cat "$run/status"):$(result):$(markers)" = "0:the answer:0"
 reset
@@ -195,12 +195,12 @@ reset
 # kill -9 cannot be trapped, and leaves pi running: the marker stays, holding
 # pi's pid, so both gathers count it until pi ends and then drop it
 killed_hard() {
-  KEEP=1 PI_MODE=hang run_strata "$run/data.txt" "q" &
+  KEEP=1 PI_MODE=hang run_ask_strata "$run/data.txt" "q" &
   appears "$run/pi.log.pid" || { echo "the stub pi never started" >&2; return 1; }
   counts_are 1 || { echo "no subagent counted while it ran" >&2; return 1; }
   local pi_pid
   pi_pid=$(cat "$run/pi.log.pid")
-  kill -KILL "$(strata_of "$pi_pid")"
+  kill -KILL "$(ask_strata_of "$pi_pid")"
   sleep 0.3
   counts_are 1 || { echo "the run went uncounted while pi still ran" >&2; return 1; }
   kill "$pi_pid"
