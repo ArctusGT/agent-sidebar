@@ -49,7 +49,9 @@ agent at all.
   it (`HTTPS_PROXY` with `NODE_USE_ENV_PROXY=1`) is unmeasured
 - The subagent markers `claude-session-state` keeps per session, through
   its `agent-on` and `agent-off` events keyed by `session_id` and
-  `agent_id`, which the command raises and clears for its run
+  `agent_id`, which the command raises and clears for its run; `agent-on`
+  also takes the run's pid (`run_pid`), so a killed command's marker lasts
+  while pi runs and is dropped by the gathers after
 - Which session called: `CLAUDE_CODE_SESSION_ID`, which Claude Code's Bash tool sets (measured equal to the hooks' session id), in place of walking up to the nearest `claude` process
 
 **Acceptance criteria:**
@@ -67,8 +69,9 @@ agent at all.
       one subagent more, and none once the command ends, including when it
       is killed
 - [x] The same check: the file's contents appear in the result file only
-      where the stub's answer quotes them, and the command prints nothing
-      of them
+      where the stub's answer quotes them, or, on a failed run, where pi's
+      stderr (passed through as pi printed it, by the Maintainer's decision)
+      does; the command prints nothing of them
 - [ ] **Maintainer:** On the Mac, a test repo standing in for sensitive data
       holds a file with a canary string. A Claude session there hands a
       question about that file to Strata, shows a subagent while it runs,

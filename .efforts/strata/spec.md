@@ -9,7 +9,7 @@
 
 **Unwanteds:**
 - A Claude model reached any way but the unmodified Claude Code on the Maintainer's subscription: no connector letting pi spend the subscription, and no Claude Code pointed at Strata
-- The contents of a file handed to Strata reaching Anthropic through this route
+- The contents of a file handed to Strata reaching Anthropic through this route. The one exception, by the Maintainer's decision: on a failed run the result file holds pi's stderr as pi printed it, which may quote the file
 - A failed or partial Strata run taken by Claude as a whole answer
 - Another tool's pi extension changed or removed by agent-sidebar's
 - Strata's API key carried by `push`, written into this repo, or shown in the sidebar
@@ -33,10 +33,10 @@
 - Unmodified Claude Code with a user-run tool that calls a local model is not barred: the terms restrict modifying or redistributing Claude Code, sharing credentials, and using Claude to build a competing product or train models. Proof: code.claude.com's legal and compliance page and the Consumer Terms §3, read this session. Unproven for local-model tools in particular, which no source addresses
 - Strata is served by a container on model-host as the Maintainer's tailnet node `model-server`, at `https://model-server.example.ts.net/v1`, OpenAI-compatible and behind an API key. Proof: `/v1/models` there answered `missing or wrong API key`, from linux-ws and from the Mac, this session
 - The Mac reaches the Maintainer's tailnet only through its userspace `tailscaled`, whose HTTP proxy is `localhost:1056` and SOCKS5 proxy `localhost:1055`. Proof: the launchd job's arguments, and `curl -x http://localhost:1056` reaching `model-server`, this session
-- pi on the Mac reaches Strata through that proxy. Unproven: Node's `fetch` ignores `HTTPS_PROXY` unless told to (`NODE_USE_ENV_PROXY=1` on recent Node); settled by pi on the Mac answering one prompt against Strata. pi is not yet installed on the Mac
+- pi on the Mac reaches Strata through that proxy, set as pi's own `httpProxy` setting. Proof: pi 1.11.0, installed by Homebrew on the Mac, answered `pi -p --provider strata --model qwen4-35b-a3b-balanced "What is the canary in this file?" @/tmp/strata-probe.txt` with the canary and exit 0, measured by the Maintainer
 - pi 1.10.0 on linux-ws has a Strata provider, still pointed at the old `http://127.0.0.1:8080/v1`. Proof: its `models.json`, read over ssh this session
 - pi's extension events tell working, waiting and idle apart: `agent_start` to `agent_settled` working, `ui_prompt_start` to `ui_prompt_end` waiting. Proof: herdr's `herdr-agent-state.ts` on linux-ws reports pi's state from `session_start`, `agent_start` and `agent_settled`; pi's extension docs list the prompt events. The prompt events as the waiting signal are unproven, settled by a stub pi session showing a prompt
-- `pi -p` answers one-shot on stdout and exits nonzero when the run fails. Proof: pi's CLI docs, through search results only. Unproven: run `pi -p` against Strata, then with a wrong API key
+- `pi -p` answers one-shot on stdout and exits nonzero when the run fails. Proof: on the Mac, pi 1.11.0 answered against Strata with exit 0, and with `--api-key wrong-key` printed `401: {"type":"authentication_error","message":"missing or wrong API key"}` and exited 1, measured by the Maintainer. Where that line goes, stdout or stderr, is unmeasured
 - pi is kept over Hermes Agent: it already ran against Strata on linux-ws, its events fit the sidebar, and it carries no memory or messaging machinery for sensitive data to persist in. Proof: the Maintainer's decision, on a comparison of both tools' docs this session
 
 **Nice-to-haves:**
@@ -57,8 +57,8 @@ question, and runs the command as a background Bash command, so it is told when
 the command ends. The command runs pi one-shot on the same host, with its
 Strata provider, reading the file there; only pi's answer is written to a
 result file, whose path the command prints. A failed run ends it nonzero, with
-the reason in the result file. While it runs it raises a subagent marker on the
+the reason in the result file, followed by pi's stderr as pi printed it. While it runs it raises a subagent marker on the
 calling session, the one Claude Code names in `CLAUDE_CODE_SESSION_ID` (unset,
 the command runs with no marker), and clears it however the command ends. The
-marker holds the command's pid, so a killed command's marker is dropped by the
-gathers once the pid is gone.
+marker holds pi's pid, so a killed command's marker lasts while pi runs and is
+dropped by the gathers once pi is gone.

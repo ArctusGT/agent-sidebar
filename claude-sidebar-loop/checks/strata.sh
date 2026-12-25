@@ -172,8 +172,8 @@ check "no CLAUDE_CODE_SESSION_ID: it runs and answers, with no marker" \
   test "$(cat "$run/status"):$(result):$(markers)" = "0:the answer:0"
 reset
 
-# kill -9 cannot be trapped: the marker stays, holding a dead pid, and each
-# gather drops it
+# kill -9 cannot be trapped, and leaves pi running: the marker stays, holding
+# pi's pid, so both gathers count it until pi ends and then drop it
 killed_hard() {
   KEEP=1 PI_MODE=hang run_strata "$run/data.txt" "q" &
   appears "$run/pi.log.pid" || { echo "the stub pi never started" >&2; return 1; }
@@ -181,11 +181,12 @@ killed_hard() {
   local pi_pid
   pi_pid=$(cat "$run/pi.log.pid")
   kill -KILL "$(strata_of "$pi_pid")"
+  sleep 0.3
+  counts_are 1 || { echo "the run went uncounted while pi still ran" >&2; return 1; }
   kill "$pi_pid"
   sleep 0.3
-  [[ $(markers) == 1 ]] || { echo "no marker left to drop" >&2; return 1; }
   counts_are 0 && [[ $(markers) == 0 ]]
 }
-check "killed with KILL: both gathers count none, and drop the marker" killed_hard
+check "killed with KILL: both gathers count one while pi runs, then none, and drop the marker" killed_hard
 reset
 exit $fail
