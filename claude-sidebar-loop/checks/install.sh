@@ -196,6 +196,15 @@ links_beside_another() { # $1 case
 }
 check "pi on the PATH: the extension is linked beside another tool's, which is unchanged" links_beside_another pi-host
 
+# whether host under HOME=$run/$1, with pi only in ~/.local/bin, links the extension
+links_with_pi_in_local_bin() { # $1 case
+  mkdir -p "$run/$1/.local/bin"
+  cp "$run/stubpi/pi" "$run/$1/.local/bin/pi"
+  ( PATH=$no_pi; ! command -v pi >/dev/null && install_in "$1" host ) &&
+    [[ $(readlink "$(extension_dir "$1")/agent-sidebar.ts") == "$repo/pi/agent-sidebar.ts" ]]
+}
+check "pi only in ~/.local/bin: the extension is linked" links_with_pi_in_local_bin pi-local-bin
+
 # whether host under HOME=$run/$1, with no pi on the PATH, puts nothing in pi's directory
 no_extension_without_pi() { # $1 case
   ( PATH=$no_pi; ! command -v pi >/dev/null && install_in "$1" host ) &&

@@ -31,10 +31,10 @@ the PATH.
 - `host-side`'s header, which says where a needed command is looked for
 
 **Acceptance criteria:**
-- [ ] `push` to a stub host whose `~/.pi/agent/extensions/agent-sidebar.ts`
+- [x] `push` to a stub host whose `~/.pi/agent/extensions/agent-sidebar.ts`
       is a link reports the host left untouched and changes none of its
       files (validated by: test)
-- [ ] `install.sh host` in a scratch home with `pi` only in `~/.local/bin`
+- [x] `install.sh host` in a scratch home with `pi` only in `~/.local/bin`
       links the pi extension (validated by: test)
 
 **Out of scope:**

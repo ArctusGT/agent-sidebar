@@ -280,6 +280,19 @@ check "a host with pi: the extension is pushed, as HEAD has it" test "$(cat "$(h
 check "its report says so" grep -qx "withpi: pushed ~/$ext/agent-sidebar.ts" "$run/withpi.out"
 check "another tool's extension there is as it was" test "$(cat "$(home_of withpi)/$ext/herdr-agent-state.ts")" = 'export default function () {}'
 check "and nothing else is in the directory" test "$(ls "$(home_of withpi)/$ext" | tr '\n' ' ')" = 'agent-sidebar.ts herdr-agent-state.ts '
+# a host whose pi extension is a link is left untouched, with pi found or not
+for case in linkedext-nopi linkedext-pi; do
+  mkdir -p "$run/hosts/$case/home/$ext" "$run/hosts/$case/home/dot"
+  echo 'own' >"$run/hosts/$case/home/dot/ext.ts"
+  ln -s "$run/hosts/$case/home/dot/ext.ts" "$run/hosts/$case/home/$ext/agent-sidebar.ts"
+done
+echo "$run/stubpi:$base_path" >"$run/hosts/linkedext-pi/path"
+for case in linkedext-nopi linkedext-pi; do
+  before=$(cd "$run/hosts/$case" && find . | sort; readlink "$run/hosts/$case/home/$ext/agent-sidebar.ts"; cat "$run/hosts/$case/home/dot/ext.ts")
+  push $case >"$run/$case.out" 2>&1
+  check "$case: the report says the host is left untouched" grep -qx "$case: left untouched" "$run/$case.out"
+  check "$case: none of its files changed" test "$(cd "$run/hosts/$case" && find . | sort; readlink "$run/hosts/$case/home/$ext/agent-sidebar.ts"; cat "$run/hosts/$case/home/dot/ext.ts")" = "$before"
+done
 check "a host without pi has no ~/.pi at all" test ! -e "$(home_of plain)/.pi"
 check "the stamp is the same with and without pi" test "$(cat "$(state_of withpi)/stamp")" = "$(cat "$(state_of plain)/stamp")"
 second_push_changes_nothing withpi >/dev/null 2>&1 && echo "ok    a second push to the host with pi changes nothing" || { echo "FAIL  a second push to the host with pi changes nothing"; fail=1; }

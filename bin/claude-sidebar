@@ -193,8 +193,9 @@
 #                     prerequisite the host lacks (jq, bash 5, tmux, curl) and
 #                     a host with no claude on its PATH, and still pushes. A
 #                     host where any of the scripts in ~/.local/bin, or
-#                     a skill, is a link, as its own install.sh host makes
-#                     them, is left untouched. The last line of the report is its summary.
+#                     a skill or the pi extension (pi found or not), is a
+#                     link, as its own install.sh host makes them, is left
+#                     untouched. The last line of the report is its summary.
 #                     With --tmux, as the picker's :connect runs it, the
 #                     report goes to ${TMPDIR:-/tmp}/claude-sidebar.log and
 #                     the summary to tmux's message line. What a push put on a
@@ -372,7 +373,7 @@ start_on() { # $1 ssh host, $2 directory
 # Each file is copied beside its target and renamed over it, so a hook running
 # meanwhile runs the old script or the new, and one already the same is not
 # touched. Nothing is touched where a script in ~/.local/bin, or a file under
-# ~/, is a link, which is a checkout's own; the stand-in xclip is left where the
+# ~/, or one that needs a command, is a link, which is a checkout's own; the stand-in xclip is left where the
 # host has a real one
 push_remote_script() {
   cat <<'REMOTE'
@@ -393,6 +394,15 @@ if [ -d "$stage/home" ]; then
     [ -L "$HOME/$rel" ] && linked="$linked ~/$rel"
   done <"$stage/homefiles"
 fi
+# a file that needs a command counts whether or not the host has the command
+for needs_dir in "$stage"/needs/*; do
+  [ -d "$needs_dir" ] || continue
+  (cd "$needs_dir" && find . -type f) >"$stage/needsfiles"
+  while IFS= read -r rel; do
+    rel=${rel#./}
+    [ -L "$HOME/$rel" ] && linked="$linked ~/$rel"
+  done <"$stage/needsfiles"
+done
 if [ -n "$linked" ]; then
   echo "~/.local/bin links into a checkout of its own:$linked"
   echo "left untouched"
@@ -441,18 +451,14 @@ if [ -d "$stage/home" ]; then
   done <"$stage/homefiles"
 fi
 # files that need a command, put only where the host has it on its PATH (or
-# in ~/.local/bin); a link there belongs to a checkout, as above. Another file
-# in the same directory is never touched
+# in ~/.local/bin); a link there was caught above. Another file in the same
+# directory is never touched
 for needs_dir in "$stage"/needs/*; do
   [ -d "$needs_dir" ] || continue
   PATH=$bin:$PATH command -v "${needs_dir##*/}" >/dev/null 2>&1 || continue
   (cd "$needs_dir" && find . -type f) >"$stage/needsfiles"
   while IFS= read -r rel; do
     rel=${rel#./}
-    if [ -L "$HOME/$rel" ]; then
-      echo "~/$rel is a link, left as it is"
-      continue
-    fi
     mkdir -p "$(dirname "$HOME/$rel")" || exit 1
     put "$needs_dir/$rel" "$HOME/$rel" "~/$rel"
   done <"$stage/needsfiles"
