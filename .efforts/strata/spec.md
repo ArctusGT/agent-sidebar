@@ -3,7 +3,7 @@
 **Baseline:** A build follows this spec. It changes only through a new `intent` run (realignment), which rewrites it in place; git keeps the earlier versions.
 
 **Objectives:**
-- A pi session on any host the sidebar reaches is listed, jumped to and given a clawd as a Claude session is, and every session row says which agent and provider it runs. Checked by a stub check, and by the Maintainer seeing a `[pi-strata]` session on the Mac in the Mac's sidebar
+- A pi session on any host the sidebar reaches is listed, jumped to and given a clawd as a Claude session is, and a pi session's row says which provider it runs, where a Claude row says nothing. Checked by a stub check, and by the Maintainer seeing a `[pi-strata]` session on the Mac in the Mac's sidebar
 - A Claude session can hand a question about a file to Strata, through pi running on the same host as that session, and only the answer reaches Claude. Checked by a stub check, and by the Maintainer with a canary string in a test repo on the Mac that never appears in Claude's transcript except where pi's answer quotes it, and again from a Claude session on linux-ws
 - While Strata works for a Claude session, the sidebar shows it as one of that session's subagents. Checked by a stub check of the session's subagent count during and after a run
 
@@ -48,9 +48,9 @@ directory where `pi` is on the PATH, and `push` on a remote host where `pi` is
 found, beside any other extension there. It records a pi session's state as
 the Claude hooks record a Claude session's, so a pi session in a tmux pane is
 listed with a clawd, its state, idle age and repo, jumped to, and cleared when
-its process is gone. Every session row carries a label: `[claude]`, or
-`[pi-<provider>]`, `[pi-strata]` for Strata. A one-shot pi run, or one outside
-tmux, is not a session.
+its process is gone. A pi session's row carries a label,
+`[pi-<provider>]`, `[pi-strata]` for Strata; Claude rows carry none. A
+one-shot pi run, or one outside tmux, is not a session.
 
 agent-sidebar ships a `strata` skill and command. Claude passes a path and a
 question, and runs the command as a background Bash command, so it is told when

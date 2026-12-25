@@ -187,13 +187,15 @@ its hosts file lists, under one heading per host, but for a session idle past
 the stale cutoff with nothing running, which leaves the sidebar for the top of
 the `M-Space` picker. A repo holding a hotkey also keeps it in its slot, behind
 any session of that repo that is not stale. Each entry
-shows Clawd, Claude Code's mascot, beside its number, repo, a dim agent label (`[claude]`, or `[pi-<provider>]`, `[pi-strata]` for Strata) after the repo, name, then state,
+shows Clawd, Claude Code's mascot, beside its number and repo, then name, then state,
 time in that state, a magenta `●` where its window carries `@claude_wait` (a
 turn ended or a question came while nobody looked; the sidebar is what
 shows it), the first six characters of its session id, dimmed (for a session
 another account runs, `@` and the account instead; see below), running subagents (`+N`) and, once its turn is over, the Bash
 tool commands still running under it (`$N`, a dev server or test run it
-started in the background). Clawd is orange and runs while the session
+started in the background). A pi session also shows a dim
+`[pi-<provider>]` label (`[pi-strata]` for Strata) after the repo, and a Claude
+session shows none. Clawd is orange and runs while the session
 works, yellow while it waits on you, looking about, stamping and
 waving every few seconds, and squatting too while its subagents work, and grey
 while it is idle, squatting over and over while its subagents still work, or

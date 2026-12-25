@@ -133,13 +133,14 @@ pub struct Session {
 }
 
 impl Session {
-    /// what the row says the session runs: `[claude]`, or `[pi-PROVIDER]`
-    /// for pi (`[pi]` where its provider is not known)
-    pub fn label(&self) -> String {
+    /// what the row says of a session that is not Claude Code's: `[pi-PROVIDER]`
+    /// for pi (`[pi]` where its provider is not known). A Claude session
+    /// carries none
+    pub fn label(&self) -> Option<String> {
         match (self.agent, self.provider.as_deref()) {
-            (Agent::Pi, Some(provider)) => format!("[pi-{provider}]"),
-            (Agent::Pi, None) => "[pi]".to_string(),
-            (Agent::Claude, _) => "[claude]".to_string(),
+            (Agent::Pi, Some(provider)) => Some(format!("[pi-{provider}]")),
+            (Agent::Pi, None) => Some("[pi]".to_string()),
+            (Agent::Claude, _) => None,
         }
     }
 
@@ -244,14 +245,14 @@ mod tests {
     }
 
     #[test]
-    fn a_row_is_labelled_for_its_agent_and_provider() {
-        assert_eq!(parse(WHOLE).unwrap().label(), "[claude]");
+    fn only_a_pi_row_is_labelled_with_its_provider() {
+        assert_eq!(parse(WHOLE).unwrap().label(), None);
         let pi = WHOLE.replace(r#""cwd""#, r#""agent":"pi","provider":"strata","cwd""#);
-        assert_eq!(parse(&pi).unwrap().label(), "[pi-strata]");
+        assert_eq!(parse(&pi).unwrap().label().as_deref(), Some("[pi-strata]"));
         let bare = WHOLE.replace(r#""cwd""#, r#""agent":"pi","provider":null,"cwd""#);
-        assert_eq!(parse(&bare).unwrap().label(), "[pi]");
+        assert_eq!(parse(&bare).unwrap().label().as_deref(), Some("[pi]"));
         let other = WHOLE.replace(r#""cwd""#, r#""agent":"other","cwd""#);
-        assert_eq!(parse(&other).unwrap().label(), "[claude]");
+        assert_eq!(parse(&other).unwrap().label(), None);
     }
 
     #[test]
