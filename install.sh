@@ -54,7 +54,7 @@ role=$1
 while read -r source name only_with; do
   case $source in '' | '#'*) continue ;; esac
   # a third word is a command the file is of no use without
-  [[ -z $only_with ]] || command -v "$only_with" >/dev/null || continue
+  if [[ -n $only_with ]] && ! command -v "$only_with" >/dev/null; then continue; fi
   # a name written `~/PATH` is PATH under HOME, the rest are in ~/.local/bin
   case $name in
     '~/'*) link "$HOME/${name#\~/}" "$repo/$source" ;;

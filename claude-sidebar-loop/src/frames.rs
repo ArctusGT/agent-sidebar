@@ -381,12 +381,9 @@ impl Entry {
         // claude-sessions gives no repo
         let repo = session.repo.as_deref().unwrap_or(&session.cwd);
         // dim after the repo, the agent and provider the session runs
-        let repo_text = format!(
-            " {} {tag}{} {DIM}{}\x1b[22m{dim}\n",
-            number_text.as_deref().unwrap_or(" "),
-            last_part(repo),
-            session.label()
-        );
+        let label = format!("{DIM}{}\x1b[22m{dim}", session.label());
+        let shown_number = number_text.as_deref().unwrap_or(" ");
+        let repo_text = format!(" {shown_number} {tag}{} {label}\n", last_part(repo));
         let name_text = format!(
             "   {}\n",
             session

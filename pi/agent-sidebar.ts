@@ -23,15 +23,36 @@ export default function (pi: any) {
   let turn = false;
   let waiting = false;
 
-  // rewrites the state file; `since` stays unless the derived state changes
+  // waiting while a prompt stands, else working while a run is open, else idle
+  function derivedState(): string {
+    if (waiting) return "waiting";
+    if (turn) return "working";
+    return "idle";
+  }
+
+  // when the file entered `state`: its `since` if it was already there, else now
+  function sinceOf(state: string): number {
+    try {
+      const old = JSON.parse(readFileSync(file!, "utf8"));
+      if (old.state === state) return old.since;
+    } catch {}
+    return Math.floor(Date.now() / 1000);
+  }
+
+  // writes `body` whole through a temp file, so a reader never sees half of it
+  function writeAtomically(body: object) {
+    mkdirSync(dir, { recursive: true });
+    const temp = `${file}.tmp.${process.pid}`;
+    writeFileSync(temp, JSON.stringify(body) + "\n");
+    renameSync(temp, file!);
+  }
+
+  // rewrites the state file; a failure is swallowed
   function record(ctx: any) {
     if (!file) return;
     try {
-      const state = waiting ? "waiting" : turn ? "working" : "idle";
-      const now = Math.floor(Date.now() / 1000);
-      let old: any = {};
-      try { old = JSON.parse(readFileSync(file, "utf8")); } catch {}
-      const body = {
+      const state = derivedState();
+      writeAtomically({
         session_id: sessionId,
         pid: process.pid,
         cwd: ctx.cwd,
@@ -41,12 +62,8 @@ export default function (pi: any) {
         waits: waiting ? ["main"] : [],
         turn,
         state,
-        since: old.state === state ? old.since : now,
-      };
-      mkdirSync(dir, { recursive: true });
-      const temp = `${file}.tmp.${process.pid}`;
-      writeFileSync(temp, JSON.stringify(body) + "\n");
-      renameSync(temp, file);
+        since: sinceOf(state),
+      });
     } catch {}
   }
 
