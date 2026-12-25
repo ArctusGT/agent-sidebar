@@ -23,7 +23,7 @@ instead, in a slice of its own.
   put it
 
 **Acceptance criteria:**
-- [ ] The Maintainer decides whether the link rule belongs in the spec
+- [x] The Maintainer decides whether the link rule belongs in the spec
       (validated by: maintainer)
 - [ ] The spec's description of where the extension goes matches
       `install.sh --help` and `claude-sidebar push --help` (validated by: maintainer)
