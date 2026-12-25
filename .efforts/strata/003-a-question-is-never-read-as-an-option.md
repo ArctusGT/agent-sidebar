@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** The `strata` command's question, or its caller's environment, can steer pi to a provider other than Strata, so a sensitive file could reach Anthropic through the route meant to keep it away
-**Status:** ready-for-agent
+**Status:** ready-for-closure
 **blocked-by:** []
 
 **Current behavior:**
