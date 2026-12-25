@@ -23,8 +23,8 @@ through this route.
 **Desired behavior:**
 - A question that pi would read as an option reaches pi as the question,
   after `--`
-- The provider and model pi runs with cannot be chosen by the command's
-  caller, through its arguments or its environment
+- The provider and model pi runs with cannot be chosen through the
+  command's arguments or variables of its own
 - A question that only contains a `-` past its first character is passed as
   it is
 
@@ -47,4 +47,6 @@ through this route.
 **Out of scope:**
 - A question starting with `@`, which pi reads as another file to attach:
   that file still goes only to Strata
+- pi's own configuration and environment (its agent directory, proxy
+  variables, its `models.json`), which reach pi whoever runs it
 - Choosing between Strata servers or models, which the spec leaves out

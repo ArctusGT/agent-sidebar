@@ -30,8 +30,8 @@
 # Environment: CLAUDE_CODE_SESSION_ID (set by Claude Code's Bash tool) names the
 # session that shows the subagent; unset, none is shown. Nothing else is read:
 # pi's provider (strata) and model (qwen4-35b-a3b-balanced) are fixed here and
-# named explicitly, so neither a pi default nor the caller can send the file to
-# another provider. The provider's endpoint, proxy and API key are pi's own
+# named explicitly, so neither the command's arguments nor variables of its own
+# choose them, and a pi default does not. The provider's endpoint, proxy and API key are pi's own
 # settings; this command sets and reads none. Writes only the result directory
 # and the session's subagent marker.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
