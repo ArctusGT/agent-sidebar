@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** `push` leaves a host untouched where one of its scripts or skills is a link into the host's own checkout, but where only the pi extension is a link it skips that file and pushes the rest; and `install.sh` and `push` look for pi in different places
-**Status:** ready-for-agent
+**Status:** ready-for-closure
 **blocked-by:** []
 
 **Current behavior:**
