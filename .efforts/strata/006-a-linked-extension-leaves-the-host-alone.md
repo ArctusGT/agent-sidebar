@@ -37,6 +37,10 @@ the PATH.
 - [x] `install.sh host` in a scratch home with `pi` only in `~/.local/bin`
       links the pi extension (validated by: test)
 
+**Note for the Maintainer:** `checks/push.sh`'s stub ssh writes `PATH=\$path`
+unquoted, so the check fails 61 cases under a PATH entry containing a space.
+It predates this slice and is not fixed here.
+
 **Out of scope:**
 - Asking before replacing a pushed host's files, or checking the host's
   version on connect

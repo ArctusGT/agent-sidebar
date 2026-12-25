@@ -289,11 +289,16 @@ for case in linkedext-nopi linkedext-pi; do
   ln -s "$run/hosts/$case/home/dot/ext.ts" "$run/hosts/$case/home/$ext/agent-sidebar.ts"
 done
 echo "$run/stubpi:$base_path" >"$run/hosts/linkedext-pi/path"
+# whether push to $1 reported it left untouched and its snapshot is still $before
+unchanged_by_push() {
+  grep -qx "$1: left untouched" "$run/$1.out" &&
+    [[ $(snapshot "$1" "$ext/agent-sidebar.ts") == "$before" ]]
+}
 for case in linkedext-nopi linkedext-pi; do
   before=$(snapshot "$case" "$ext/agent-sidebar.ts")
   push $case >"$run/$case.out" 2>&1
   check "$case: the report says the host is left untouched" grep -qx "$case: left untouched" "$run/$case.out"
-  check "$case: none of its files changed" test "$(snapshot "$case" "$ext/agent-sidebar.ts")" = "$before"
+  check "$case: push ran and none of its files changed" unchanged_by_push "$case"
 done
 check "a host without pi has no ~/.pi at all" test ! -e "$(home_of plain)/.pi"
 check "the stamp is the same with and without pi" test "$(cat "$(state_of withpi)/stamp")" = "$(cat "$(state_of plain)/stamp")"

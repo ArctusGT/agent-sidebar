@@ -403,7 +403,7 @@ while read -r _ rel; do
   [ -L "$HOME/$rel" ] && linked="$linked ~/$rel"
 done <"$stage/candidates"
 if [ -n "$linked" ]; then
-  echo "~/.local/bin links into a checkout of its own:$linked"
+  echo "links into a checkout of its own:$linked"
   echo "left untouched"
   exit 0
 fi
@@ -442,8 +442,8 @@ for file in "$stage"/bin/*; do
     put "$file" "$bin/xclip" "xclip, the stand-in: the host has none"
   fi
 done
-# a file that needs a command is put only where the host has it on its PATH or
-# in ~/.local/bin. Another file in the same directory is never touched
+# a file that needs a command is put only where the check below passes. Another
+# file in the same directory is never touched
 while read -r cmd rel; do
   from=$stage/home/$rel
   if [ "$cmd" != - ]; then
