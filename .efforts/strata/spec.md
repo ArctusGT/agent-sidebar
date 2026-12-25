@@ -58,5 +58,7 @@ the command ends. The command runs pi one-shot on the same host, with its
 Strata provider, reading the file there; only pi's answer is written to a
 result file, whose path the command prints. A failed run ends it nonzero, with
 the reason in the result file. While it runs it raises a subagent marker on the
-calling session, the nearest `claude` process above it, and clears it however
-the command ends.
+calling session, the one Claude Code names in `CLAUDE_CODE_SESSION_ID` (unset,
+the command runs with no marker), and clears it however the command ends. The
+marker holds the command's pid, so a killed command's marker is dropped by the
+gathers once the pid is gone.

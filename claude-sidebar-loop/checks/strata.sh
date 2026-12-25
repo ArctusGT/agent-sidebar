@@ -5,7 +5,7 @@
 # contents appear in the result only where the stub's answer quotes them; and
 # while it runs the calling session counts one subagent more in both gathers
 # (claude-sessions and `claude-sidebar-loop sessions`), none once it ends,
-# including when it is killed (TERM, HUP). Not INT: a command started in the
+# including when it is killed (TERM, HUP, KILL). Not INT: a command started in the
 # background by a non-interactive shell inherits INT ignored, which no trap can
 # undo, so only a terminal's Ctrl-C reaches it.
 #   strata.sh        (BINARY chooses the claude-sidebar-loop, as in lib.sh)
@@ -45,6 +45,7 @@ for a in "$@"; do [[ $a == @* ]] && file=${a#@}; done
 case $PI_MODE in
   answer) echo "the answer" ;;
   quote) echo "it says: $(cat "$file")" ;;
+  quote_err) echo "stderr says: $(cat "$file")" >&2; exit 1 ;;
   partial) echo "PARTIAL-ANSWER"; echo "died" >&2; exit 1 ;;
   fail) echo "401: missing or wrong API key" >&2; exit 1 ;;
   wait) : >"$PI_LOG.started"; while [[ ! -f $PI_LOG.go ]]; do sleep 0.1; done; echo done ;;
@@ -63,7 +64,7 @@ run_strata() { # $1.. arguments for strata; PI_PATH the directory that holds pi
       echo $$ >"$RUN/claude.pid"
       printf "{\"session_id\":\"$SESSION\",\"pid\":$$,\"cwd\":\"/r\",\"state\":\"idle\",\"since\":1}\n" \
         >"$XDG_STATE_HOME/claude-sessions/$SESSION.json"
-      PATH=$PI_PATH:$PATH CLAUDE_CODE_SESSION_ID=$SESSION strata "$@" >"$RUN/stdout" </dev/null 2>"$RUN/stderr"
+      PATH=$PI_PATH:$PATH CLAUDE_CODE_SESSION_ID=${NO_SESSION_ID-$SESSION} strata "$@" >"$RUN/stdout" </dev/null 2>"$RUN/stderr"
       echo $? >"$RUN/status"
       [[ -n $KEEP ]] && exec sleep 600' claude "$@" </dev/null
 }
@@ -92,6 +93,12 @@ check "a failing pi: the result file holds the status and pi's reason" \
 PI_MODE=partial run_strata "$run/data.txt" "q"
 check "a pi that fails after part of an answer: exits 1, the result holds the reason and none of the partial answer" \
   bash -c 'test "$(cat "$1/status")" = 1 && grep -q "^strata: pi exited" "$0" && grep -q died "$0" && ! grep -q PARTIAL "$0"' "$(cat "$run/stdout")" "$run"
+
+PI_MODE=quote_err run_strata "$run/data.txt" "q"
+check "a pi whose stderr quotes the file: the result holds it as is, under the reason line" \
+  bash -c 'test "$(sed -n 1p "$0")" = "strata: pi exited with status 1" && grep -q "^stderr says: the canary is $1" "$0"' "$(cat "$run/stdout")" "$canary"
+check "a pi whose stderr quotes the file: stdout is the path alone" \
+  bash -c 'test "$(wc -l <"$0/stdout" | tr -d " ")" = 1 && ! grep -q "$1" "$0/stdout"' "$run" "$canary"
 
 PI_PATH=/nonexistent PI_MODE=answer run_strata "$run/data.txt" "q"
 check "no pi on the PATH: exits 1" test "$(cat "$run/status")" = 1
@@ -158,4 +165,27 @@ for sig in TERM HUP; do
   check "killed with $sig: pi is stopped, the count is none, the marker is gone and the result says why" killed_with "$sig"
   reset
 done
+
+# no CLAUDE_CODE_SESSION_ID: it runs and answers, and raises no marker
+NO_SESSION_ID=1 PI_MODE=answer run_strata "$run/data.txt" "q"
+check "no CLAUDE_CODE_SESSION_ID: it runs and answers, with no marker" \
+  test "$(cat "$run/status"):$(result):$(markers)" = "0:the answer:0"
+reset
+
+# kill -9 cannot be trapped: the marker stays, holding a dead pid, and each
+# gather drops it
+killed_hard() {
+  KEEP=1 PI_MODE=hang run_strata "$run/data.txt" "q" &
+  appears "$run/pi.log.pid" || { echo "the stub pi never started" >&2; return 1; }
+  counts_are 1 || { echo "no subagent counted while it ran" >&2; return 1; }
+  local pi_pid
+  pi_pid=$(cat "$run/pi.log.pid")
+  kill -KILL "$(strata_of "$pi_pid")"
+  kill "$pi_pid"
+  sleep 0.3
+  [[ $(markers) == 1 ]] || { echo "no marker left to drop" >&2; return 1; }
+  counts_are 0 && [[ $(markers) == 0 ]]
+}
+check "killed with KILL: both gathers count none, and drop the marker" killed_hard
+reset
 exit $fail

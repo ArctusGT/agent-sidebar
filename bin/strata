@@ -4,18 +4,23 @@
 # a result file; prints that file's path and nothing else. The caller (a Claude
 # session) never reads the file at PATH. While it runs, the calling Claude
 # session, named by CLAUDE_CODE_SESSION_ID, shows one subagent more in the
-# sidebar, cleared however this ends (a SIGKILL cannot be caught).
+# sidebar, cleared however this ends. The marker holds this command's pid, so
+# after a SIGKILL, which no trap catches, the gathers drop it once the pid is gone.
 #   PATH      a file pi reads, as `@PATH`
 #   QUESTION  what to ask about it; not starting with `-`, which pi reads as a flag
 # Result file: ${TMPDIR:-/tmp}/strata.XXXXXX/answer.txt, in a directory only
 # the caller can open. On success it holds pi's stdout. On failure, or when a
 # TERM, INT or HUP ends the command, it holds the reason alone: this command's
-# own `strata:` line, then pi's stderr; pi's stdout never, as it may be partial.
+# own `strata:` line, then pi's stderr as pi printed it (which may quote the
+# file); pi's stdout never, as it may be partial.
 # Exit status:
 #   0  pi answered; the result file holds the answer
 #   1  no answer: pi not on the PATH, PATH unreadable, or pi exited nonzero
-#      (measured with pi 1.11.0 against Strata: a wrong API key prints
-#      `401: ... missing or wrong API key` and pi exits 1); the result file
+#      (measured on the Mac with pi 1.11.0 against Strata: `pi -p --provider
+#      strata --model qwen4-35b-a3b-balanced --api-key wrong-key "What is the
+#      canary in this file?" @/tmp/strata-probe.txt` printed `401:
+#      {"type":"authentication_error","message":"missing or wrong API key"}`
+#      and exited 1); the result file
 #      holds the reason, never a partial answer
 #  129, 130, 143  ended by HUP, INT or TERM; the result file holds the reason
 #   2  usage
@@ -42,7 +47,7 @@ pi_pid= # the running pi, while there is one
 # the marker event $1 (agent-on or agent-off) for the calling session
 marker() {
   [[ -n $session_id ]] || return 0
-  jq -nc --arg s "$session_id" --arg a "$agent_id" '{session_id: $s, agent_id: $a}' |
+  jq -nc --arg s "$session_id" --arg a "$agent_id" --argjson p "$$" '{session_id: $s, agent_id: $a, pid: $p}' |
     claude-session-state "$1" 2>/dev/null
 }
 

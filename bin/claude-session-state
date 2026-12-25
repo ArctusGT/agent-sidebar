@@ -13,7 +13,10 @@
 #                                  clears that actor's own wait; the main
 #                                  agent's, if one stood, also opens its turn
 #   stop       Stop                the main turn closes; clears the main agent's wait
-#   agent-on   SubagentStart       one more subagent marker
+#   agent-on   SubagentStart       one more subagent marker; an input `pid` is
+#                                  written into it, and the gathers drop the
+#                                  marker once that process is gone (`strata`
+#                                  sets one, Claude Code's own markers none)
 #   agent-off  SubagentStop        one marker fewer; clears that subagent's wait
 #                                  (a SubagentStop with no agent_id changes nothing)
 #   end        SessionEnd          the session's files are removed
@@ -127,7 +130,7 @@ case $1 in
   resume) wait_stands && update clear ;;
   stop) update stop ;;
   agent-on)
-    [[ $actor != main ]] && mkdir -p "$agents" && : >"$agents/$actor"
+    [[ $actor != main ]] && mkdir -p "$agents" && jq -r '.pid // empty' <<<"$input" >"$agents/$actor"
     ;;
   agent-off)
     [[ $actor != main ]] && rm -f "$agents/$actor"
