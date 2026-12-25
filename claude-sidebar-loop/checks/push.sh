@@ -52,7 +52,7 @@ push() { PATH=$run/bin:$PATH "$sidebar" push "$@"; } # HOST, its report in the c
 home_of() { echo "$run/hosts/$1/home"; }
 bin_of() { echo "$run/hosts/$1/home/.local/bin"; }
 state_of() { echo "$run/hosts/$1/home/.local/state/claude-sidebar"; }
-# every path on host $1, and where its link $2 (under the host's HOME) goes and what it holds
+# the tree of host $1, then the target of its file $2 under HOME (empty unless a link) and that file's bytes
 snapshot() { (cd "$run/hosts/$1" && find . | sort; readlink "home/$2"; cat "home/$2"); }
 names="claude-session-state claude-sessions claude-sidebar claude-statusline claude-tmux-status ask-strata"
 

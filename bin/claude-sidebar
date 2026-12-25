@@ -388,8 +388,8 @@ for file in "$stage"/bin/*; do
   name=${file##*/}
   [ "$name" = xclip ] || { [ -L "$bin/$name" ] && linked="$linked $name"; }
 done
-# the files that go under HOME, one per line: the command it needs (- for none),
-# then its path under HOME
+# every file that goes under HOME, one per line: the command it needs (- for
+# none), then its path under HOME
 : >"$stage/candidates"
 if [ -d "$stage/home" ]; then
   (cd "$stage/home" && find . -type f) | sed "s|^\./|- |" >>"$stage/candidates"
