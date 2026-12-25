@@ -72,12 +72,17 @@ one of them or in `~`, and `xclip`, a stand-in for Claude Code's image paste
 (below), which `push` leaves off a host with a real one, and removes where an
 earlier push left it. It also holds the `wrap` skill, at
 `~/.claude/skills/wrap/SKILL.md`, which the picker's `:wrap` types into a
-session so its agent reports what is left before it is closed. Where `pi` is
+session so its agent reports what is left before it is closed. It holds
+`strata` and its skill (`~/.claude/skills/strata/SKILL.md`) too: a Claude
+session hands a question about a file to the Strata model through pi on the same
+host, runs it in the background, and gets only the answer, written to a result
+file whose path `strata` prints (`strata --help` has the exit statuses). While
+it runs the session shows one subagent more. Where `pi` is
 found, it holds the pi extension too, `pi/agent-sidebar.ts`, put at
 `~/.pi/agent/extensions/agent-sidebar.ts` beside any other extension there,
 which it leaves alone.
 `claude-sidebar push --help` says the rest: the state a host keeps, and its
-`~/.claude/settings.json`. A host where any of the five scripts, the skill or the
+`~/.claude/settings.json`. A host where any of the scripts, a skill or the
 extension is a link, as its own `install.sh host` makes them, is left untouched.
 
 ## What a host's configuration wires in

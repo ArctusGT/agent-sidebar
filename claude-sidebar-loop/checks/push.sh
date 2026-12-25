@@ -52,7 +52,7 @@ push() { PATH=$run/bin:$PATH "$sidebar" push "$@"; } # HOST, its report in the c
 home_of() { echo "$run/hosts/$1/home"; }
 bin_of() { echo "$run/hosts/$1/home/.local/bin"; }
 state_of() { echo "$run/hosts/$1/home/.local/state/claude-sidebar"; }
-names="claude-session-state claude-sessions claude-sidebar claude-statusline claude-tmux-status"
+names="claude-session-state claude-sessions claude-sidebar claude-statusline claude-tmux-status strata"
 
 # the host holds exactly what was pushed from $2 (a checkout's HEAD): the five
 # scripts as files, identical to HEAD's, and xclip only if $3 is yes
@@ -78,8 +78,9 @@ check "the pushed claude-sessions runs on the host" test -z "$(HOME=$(home_of pl
 skill_of() { echo "$(home_of "$1")/.claude/skills/wrap/SKILL.md"; } # HOST
 check "the wrap skill is in the host's Claude skills directory, as HEAD has it" test "$(cat "$(skill_of plain)")" = "$(git -C "$run/co" show HEAD:skills/wrap/SKILL.md)"
 check "the report says it was pushed" grep -qx 'plain: pushed ~/.claude/skills/wrap/SKILL.md' "$run/plain.out"
-# the five scripts, xclip, the skill, settings.json, then the stamp and the commit
-check "nothing but the files and the state is left behind" test "$(cd "$(home_of plain)" && find . -type f | wc -l | tr -d " ")" = 10
+check "the strata skill is in the host's Claude skills directory, as HEAD has it" test "$(cat "$(home_of plain)/.claude/skills/strata/SKILL.md")" = "$(git -C "$run/co" show HEAD:skills/strata/SKILL.md)"
+# the six scripts, xclip, the two skills, settings.json, then the stamp and the commit
+check "nothing but the files and the state is left behind" test "$(cd "$(home_of plain)" && find . -type f | wc -l | tr -d " ")" = 12
 
 # a second push from the same commit writes nothing
 second_push_changes_nothing() { # $1 host
@@ -178,7 +179,7 @@ mkdir -p "$run/loose/bin"
 cp "$sidebar" "$run/loose/bin/"
 check "push from outside a checkout names that and exits 1" grep -q 'no checkout of agent-sidebar' <("$run/loose/bin/claude-sidebar" push somehost 2>&1)
 check "push with no host prints usage and exits 2" test "$("$sidebar" push 2>/dev/null; echo $?)" = 2
-check "push --help lists the files it puts on a host" grep -q 'claude-tmux-status, claude-sidebar and' <("$sidebar" push --help)
+check "push --help lists the files it puts on a host" grep -q 'claude-tmux-status, claude-sidebar, strata and' <("$sidebar" push --help)
 # settings.json: written where the host has none. Its hooks, run as Claude Code
 # runs them on the host, record a new session in the host's state files
 settings_of() { echo "$(home_of "$1")/.claude/settings.json"; }

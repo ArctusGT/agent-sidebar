@@ -164,14 +164,16 @@
 #                     so the host needs no checkout and no install.sh. Puts in
 #                     ~/.local/bin, each replaced whole, beside and renamed,
 #                     claude-sessions, claude-session-state, claude-statusline,
-#                     claude-tmux-status, claude-sidebar and, only where the
+#                     claude-tmux-status, claude-sidebar, strata and, only where the
 #                     host has no xclip of its own on its PATH, xclip, the
 #                     stand-in for Claude Code's image paste, which a push
 #                     removes where an earlier push left it and the host now
 #                     has a real xclip. Also puts the `wrap` skill that the
 #                     picker's :wrap types, at ~/.claude/skills/wrap/SKILL.md
 #                     (a name in host-side under `~/`), which the stamp covers
-#                     as it does the scripts. Where `pi` is on the host's PATH
+#                     as it does the scripts, and the `strata` skill, at
+#                     ~/.claude/skills/strata/SKILL.md, for the `strata`
+#                     command. Where `pi` is on the host's PATH
 #                     (or in ~/.local/bin) it also puts the pi extension that
 #                     lists pi's sessions at
 #                     ~/.pi/agent/extensions/agent-sidebar.ts, beside any other
@@ -196,8 +198,8 @@
 #                     (host-side lists the scripts: install.sh reads it too.) Names a
 #                     prerequisite the host lacks (jq, bash 5, tmux, curl) and
 #                     a host with no claude on its PATH, and still pushes. A
-#                     host where any of the five scripts in ~/.local/bin, or
-#                     the skill, is a link, as its own install.sh host makes
+#                     host where any of the scripts in ~/.local/bin, or
+#                     a skill, is a link, as its own install.sh host makes
 #                     them, is left untouched. The last line of the report is its summary.
 #                     With --tmux, as the picker's :connect runs it, the
 #                     report goes to ${TMPDIR:-/tmp}/claude-sidebar.log and

@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# Check `strata` against a stub `pi`: it writes the stub's answer to the result
+# file, prints only that path and exits 0; a failing stub, a missing pi and an
+# unreadable file exit 1 with the reason in the result file; the file's
+# contents appear in the result only where the stub's answer quotes them; and
+# while it runs the calling session counts one subagent more in both gathers
+# (claude-sessions and `claude-sidebar-loop sessions`), none once it ends,
+# including when it is killed (TERM, HUP). Not INT: a command started in the
+# background by a non-interactive shell inherits INT ignored, which no trap can
+# undo, so only a terminal's Ctrl-C reaches it.
+#   strata.sh        (BINARY chooses the claude-sidebar-loop, as in lib.sh)
+# The calling session is a stub: a copy of bash named `claude`, which writes
+# the session's state file with its own pid and runs `strata` below it. No real
+# pi, Claude or Strata is started: PATH is cut of any real pi. Works in a
+# scratch directory under ${TMPDIR:-/tmp}, which it removes; changes nothing
+# else.
+usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
+[[ $1 == --help ]] && { usage; exit 0; }
+(( $# == 0 )) || { usage >&2; exit 2; }
+source "$(dirname "$0")/lib.sh"
+scratch nosuchserver
+PATH=$(path_without pi)
+trap 'kill $live $(cat "$run/claude.pid" 2>/dev/null) 2>/dev/null; rm -rf "$run"' EXIT
+
+mkdir -p "$run/claude-bin" "$run/pi-bin"
+cp "$(command -v bash)" "$run/claude-bin/claude"
+ln -s "$repo/bin/strata" "$run/bin/strata"
+ln -s "$repo/bin/claude-session-state" "$run/bin/claude-session-state"
+
+canary=BLUE-HERON-42
+echo "the canary is $canary" >"$run/data.txt"
+sid=11111111-2222-3333-4444-555555555555
+
+# a stub pi: logs its arguments and the length of its stdin, then does
+# $PI_MODE: answer (an answer that does not quote the file), quote (one that
+# does), fail (a reason on stderr, exit 1), wait (answers once $PI_LOG.go
+# exists) or hang (records its pid and sleeps)
+cat >"$run/pi-bin/pi" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$@" >"$PI_LOG"
+wc -c </dev/stdin >>"$PI_LOG"
+file=
+for a in "$@"; do [[ $a == @* ]] && file=${a#@}; done
+case $PI_MODE in
+  answer) echo "the answer" ;;
+  quote) echo "it says: $(cat "$file")" ;;
+  fail) echo "401: missing or wrong API key" >&2; exit 1 ;;
+  wait) : >"$PI_LOG.started"; while [[ ! -f $PI_LOG.go ]]; do sleep 0.1; done; echo done ;;
+  hang) echo $$ >"$PI_LOG.pid"; exec sleep 600 ;;
+esac
+STUB
+chmod +x "$run/pi-bin/pi"
+
+# strata run by the stub session `claude`, which writes the session's state
+# file, runs `strata "$@"` with its stdout and status kept in $run/stdout and
+# $run/status, and then, where KEEP is set, stays alive as a process
+session() { # $1.. arguments for strata; PI_PATH the directory that holds pi
+  rm -f "$run/status" "$run/stdout"
+  PI_PATH=${PI_PATH-$run/pi-bin} PI_LOG=$run/pi.log SESSION=$sid RUN=$run \
+    in_scratch "$run/claude-bin/claude" -c '
+      echo $$ >"$RUN/claude.pid"
+      printf "{\"session_id\":\"$SESSION\",\"pid\":$$,\"cwd\":\"/r\",\"state\":\"idle\",\"since\":1}\n" \
+        >"$XDG_STATE_HOME/claude-sessions/$SESSION.json"
+      PATH=$PI_PATH:$PATH strata "$@" >"$RUN/stdout" </dev/null 2>"$RUN/stderr"
+      echo $? >"$RUN/status"
+      [[ -n $KEEP ]] && exec sleep 600' claude "$@" </dev/null
+}
+result() { cat "$(cat "$run/stdout")"; }
+
+PI_MODE=answer session "$run/data.txt" "what is the canary?"
+check "an answer: exits 0" test "$(cat "$run/status")" = 0
+check "an answer: the result file holds the stub's answer" test "$(result)" = "the answer"
+check "an answer: stdout is the result path alone" test "$(wc -l <"$run/stdout" | tr -d ' ')" = 1 -a -f "$(cat "$run/stdout")"
+check "an answer: the file's contents appear nowhere in what it printed or in the result" \
+  bash -c '! grep -rq "$0" "$1/stdout" "$1/stderr" "$(dirname "$(cat "$1/stdout")")"' "$canary" "$run"
+check "an answer: pi runs one-shot with the Strata provider and model, the question and the file" \
+  test "$(sed -n 1,7p "$run/pi.log" | tr '\n' ' ')" = "-p --provider strata --model qwen4-35b-a3b-balanced what is the canary? @$run/data.txt "
+check "an answer: pi's stdin is empty" test "$(tail -1 "$run/pi.log" | tr -d ' ')" = 0
+resultdir=$(dirname "$(cat "$run/stdout")")
+check "an answer: the result directory is private" test "$(stat -c %a "$resultdir" 2>/dev/null || stat -f %Lp "$resultdir")" = 700
+
+PI_MODE=quote session "$run/data.txt" "quote it"
+check "a quoting answer: the result holds the contents where the answer quotes them" test "$(result)" = "it says: the canary is $canary"
+
+PI_MODE=fail session "$run/data.txt" "what is the canary?"
+check "a failing pi: exits 1" test "$(cat "$run/status")" = 1
+check "a failing pi: the result file holds the status and pi's reason" \
+  bash -c 'grep -q "pi exited with status 1" "$0" && grep -q "missing or wrong API key" "$0"' "$(cat "$run/stdout")"
+
+PI_PATH=/nonexistent PI_MODE=answer session "$run/data.txt" "q"
+check "no pi on the PATH: exits 1" test "$(cat "$run/status")" = 1
+check "no pi on the PATH: the result file says so" grep -q "pi is not on the PATH" "$(cat "$run/stdout")"
+
+PI_MODE=answer session "$run/nosuchfile" "q"
+check "an unreadable file: exits 1, reason in the result file" \
+  bash -c 'test "$(cat "$0/status")" = 1 && grep -q "not a readable file" "$(cat "$0/stdout")"' "$run"
+
+in_scratch "$repo/bin/strata" --help </dev/null >"$run/help" 2>&1
+check "--help names the arguments, the result file and the exit statuses" \
+  bash -c 'grep -q "PATH  *a file" "$0" && grep -q "QUESTION" "$0" && grep -q "answer.txt" "$0" &&
+    grep -q "^  0  pi answered" "$0" && grep -q "^  1  no answer" "$0" && grep -q "^  2  usage" "$0"' "$run/help"
+in_scratch "$repo/bin/strata" onlyone </dev/null >/dev/null 2>&1
+check "one argument: exits 2" test $? = 2
+
+# the subagent count of session $sid, in each gather
+count() { # $1.. a gather command
+  in_scratch "$@" </dev/null 2>/dev/null | jq -r --arg s "$sid" 'select(.session_id == $s) | .subagents'
+}
+counts_are() { # $1 expected count, from each gather
+  [[ $(count "$repo/bin/claude-sessions") == "$1" && $(count "$BINARY" sessions) == "$1" ]]
+}
+markers() { ls "$run/state/claude-sessions/$sid.agents" 2>/dev/null | wc -l | tr -d ' '; }
+# waits up to ten seconds for file $1
+appears() { local i; for i in $(seq 100); do [[ -e $1 ]] && return 0; sleep 0.1; done; return 1; }
+# stops the stub session, so the next run starts from none
+reset() {
+  kill "$(cat "$run/claude.pid")" 2>/dev/null
+  rm -rf "$run/state/claude-sessions/$sid"* "$run"/pi.log.*
+}
+
+KEEP=1 PI_MODE=wait session "$run/data.txt" "q" &
+appears "$run/pi.log.started" || echo "the stub pi never started" >&2
+check "while pi runs: both gathers count one subagent" counts_are 1
+touch "$run/pi.log.go"
+appears "$run/status" || echo "strata never ended" >&2
+check "after it ends: the run exited 0 with its answer" test "$(cat "$run/status"):$(result)" = "0:done"
+check "after it ends: both gathers count none" counts_are 0
+check "after it ends: no marker file remains" test "$(markers)" = 0
+reset
+
+# $1 the signal sent to strata while its stub pi hangs
+killed_with() {
+  KEEP=1 PI_MODE=hang session "$run/data.txt" "q" &
+  appears "$run/pi.log.pid" || { echo "the stub pi never started" >&2; return 1; }
+  counts_are 1 || { echo "no subagent counted while it ran" >&2; return 1; }
+  local pi_pid strata_pid
+  pi_pid=$(cat "$run/pi.log.pid")
+  strata_pid=$(ps -o ppid= -p "$pi_pid" | tr -d ' ')
+  kill -"$1" "$strata_pid"
+  appears "$run/status" || { echo "strata outlived the signal" >&2; return 1; }
+  sleep 0.3
+  ! kill -0 "$pi_pid" 2>/dev/null && counts_are 0 && [[ $(markers) == 0 ]]
+}
+for sig in TERM HUP; do
+  check "killed with $sig: pi is stopped, the count is none and the marker is gone" killed_with "$sig"
+  reset
+done
+exit $fail

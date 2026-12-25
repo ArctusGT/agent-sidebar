@@ -16,7 +16,7 @@ run=$(mktemp -d "${TMPDIR:-/tmp}/chkinstall.XXXXXX")
 trap 'rm -rf "$run"' EXIT
 export CARGO_HOME=${CARGO_HOME:-$HOME/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}
 
-host_links="claude-session-state claude-sessions claude-sidebar claude-statusline claude-tmux-status xclip"
+host_links="claude-session-state claude-sessions claude-sidebar claude-statusline claude-tmux-status strata xclip"
 workstation_links="$host_links ssh-tmux ssh-tmux-clipboard tmux-frame tmux-mirror"
 
 # install.sh $2.. under HOME=$run/$1, its output in $run/$1.out; the git
@@ -59,7 +59,8 @@ loop_installed() { # $1 case
 # whether HOME=$run/$1's Claude skills directory holds the wrap skill as a link
 # to its file in this checkout
 skill_linked() { # $1 case
-  [[ $(readlink "$run/$1/.claude/skills/wrap/SKILL.md") == "$repo/skills/wrap/SKILL.md" ]]
+  [[ $(readlink "$run/$1/.claude/skills/wrap/SKILL.md") == "$repo/skills/wrap/SKILL.md" &&
+     $(readlink "$run/$1/.claude/skills/strata/SKILL.md") == "$repo/skills/strata/SKILL.md" ]]
 }
 
 frame_config_linked() { # $1 case
@@ -69,7 +70,7 @@ frame_config_linked() { # $1 case
 install_in host host
 check "host: exits 0" test $? -eq 0
 check "host: links its scripts and xclip, nothing else" links_exactly host "$host_links"
-check "host: links the wrap skill into the Claude skills directory" skill_linked host
+check "host: links the wrap and strata skills into the Claude skills directory" skill_linked host
 check "host: builds and installs no loop" test ! -e "$run/host/.local/bin/claude-sidebar-loop"
 check "host: leaves the frame's config out" test ! -e "$run/host/.tmux-frame.conf" -a ! -L "$run/host/.tmux-frame.conf"
 check "host: points the checkout's hooks at dev/githooks" hooks_set host
@@ -77,7 +78,7 @@ check "host: points the checkout's hooks at dev/githooks" hooks_set host
 install_in ws workstation
 check "workstation: exits 0" test $? -eq 0
 check "workstation: links the host's links and the frame's scripts, nothing else" links_exactly ws "$workstation_links" claude-sidebar-loop
-check "workstation: links the wrap skill into the Claude skills directory" skill_linked ws
+check "workstation: links the wrap and strata skills into the Claude skills directory" skill_linked ws
 check "workstation: installs the loop" loop_installed ws
 check "workstation: links the frame's config" frame_config_linked ws
 check "workstation: points the checkout's hooks at dev/githooks" hooks_set ws

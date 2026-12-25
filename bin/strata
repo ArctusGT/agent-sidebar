@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# strata PATH QUESTION: hand a question about a file to the Strata model, through pi on this host.
+# Runs `pi -p` once, with the file as its input, and writes only pi's answer to
+# a result file; prints that file's path and nothing else. The caller (a Claude
+# session) never reads the file at PATH. While it runs, the calling Claude
+# session, the nearest `claude` process above this command, shows one subagent
+# more in the sidebar, cleared however this ends (a SIGKILL cannot be caught).
+#   PATH      a file pi reads, as `@PATH`
+#   QUESTION  what to ask about it; not starting with `-`, which pi reads as a flag
+# Result file: ${TMPDIR:-/tmp}/strata.XXXXXX/answer.txt, in a directory only
+# the caller can open. On success it holds pi's stdout. On failure it holds
+# the reason: this command's own line, then what pi printed.
+# Exit status:
+#   0  pi answered; the result file holds the answer
+#   1  no answer: pi not on the PATH, PATH unreadable, or pi exited nonzero
+#      (measured with pi 1.11.0 against Strata: a wrong API key prints
+#      `401: ... missing or wrong API key` and pi exits 1); the result file
+#      holds the reason, never a partial answer
+#   2  usage
+# Environment: STRATA_PROVIDER (default strata) and STRATA_MODEL (default
+# qwen4-35b-a3b-balanced) choose pi's provider and model, named explicitly so a
+# pi default can never send the file to another provider. The provider's
+# endpoint, proxy and API key are pi's own settings; this command sets and
+# reads none. Writes only the result directory and the session's subagent marker.
+usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
+[[ $1 == --help ]] && { usage; exit 0; }
+(( $# == 2 )) || { usage >&2; exit 2; }
+file=$1 question=$2
+provider=${STRATA_PROVIDER:-strata}
+model=${STRATA_MODEL:-qwen4-35b-a3b-balanced}
+
+result_dir=$(mktemp -d "${TMPDIR:-/tmp}/strata.XXXXXX") || exit 1
+result=$result_dir/answer.txt
+agent_id=strata-$$
+state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/claude-sessions
+pi_pid= session=
+
+# The calling session's id: the state file whose pid is the nearest ancestor
+# named claude, as claude-session-state finds it. Empty outside a Claude session.
+calling_session() {
+  local pid=$PPID comm
+  while ((pid > 1)); do
+    comm=$(ps -o comm= -p "$pid") || return
+    if [[ ${comm##*/} == claude || ${comm##*/} =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      jq -r --argjson p "$pid" 'select(.pid == $p) | .session_id' "$state_dir"/*.json 2>/dev/null | head -n 1
+      return
+    fi
+    pid=$(ps -o ppid= -p "$pid" | tr -d ' ')
+  done
+}
+
+# the marker event $1 (agent-on or agent-off) for the calling session
+marker() {
+  [[ -n $session ]] || return 0
+  jq -nc --arg s "$session" --arg a "$agent_id" '{session_id: $s, agent_id: $a}' |
+    claude-session-state "$1" 2>/dev/null
+}
+
+# however this ends: stop pi if it still runs, clear the marker, print the path
+finish() {
+  [[ -n $pi_pid ]] && kill "$pi_pid" 2>/dev/null
+  marker agent-off
+  rm -f "$result_dir/out" "$result_dir/err"
+  echo "$result"
+}
+# a signal ends the command with the status the shell gives it
+trap finish EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
+trap 'exit 129' HUP
+
+fail() { # $1 reason; the rest, pi's own output files
+  { echo "strata: $1"; shift; cat "$@" 2>/dev/null; } >"$result"
+  exit 1
+}
+
+command -v pi >/dev/null || fail "pi is not on the PATH"
+[[ -r $file && -f $file ]] || fail "$file is not a readable file"
+
+if command -v claude-session-state >/dev/null; then
+  session=$(calling_session)
+  marker agent-on
+fi
+
+# in the background, waited for, so a signal reaches the trap while pi runs;
+# stdin closed, which pi would otherwise read as part of the prompt
+pi -p --provider "$provider" --model "$model" "$question" "@$file" \
+  </dev/null >"$result_dir/out" 2>"$result_dir/err" &
+pi_pid=$!
+wait "$pi_pid"
+status=$?
+pi_pid=
+if ((status == 0)); then
+  mv "$result_dir/out" "$result"
+else
+  fail "pi exited with status $status" "$result_dir/out" "$result_dir/err"
+fi

@@ -59,16 +59,16 @@ agent at all.
       set to the model-host endpoint and key, `pi -p` answers a question about
       a file given to it, through the tailnet proxy; its exit status with a
       wrong key is measured and recorded in the command's `--help`
-- [ ] `strata --help` names its arguments, the result file and its exit
+- [x] `strata --help` names its arguments, the result file and its exit
       statuses
-- [ ] A check with a stub `pi`: the command writes the stub's answer to the
+- [x] A check with a stub `pi`: the command writes the stub's answer to the
       result file and exits 0
-- [ ] The same check with a stub `pi` that fails, and with no `pi` on the
+- [x] The same check with a stub `pi` that fails, and with no `pi` on the
       PATH: the command exits nonzero with the reason in the result file
-- [ ] The same check: while the stub runs, the calling stub session counts
+- [x] The same check: while the stub runs, the calling stub session counts
       one subagent more, and none once the command ends, including when it
       is killed
-- [ ] The same check: the file's contents appear in the result file only
+- [x] The same check: the file's contents appear in the result file only
       where the stub's answer quotes them, and the command prints nothing
       of them
 - [ ] **Maintainer:** On the Mac, a test repo standing in for sensitive data
