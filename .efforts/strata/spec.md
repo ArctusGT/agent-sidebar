@@ -61,5 +61,5 @@ the reason in the result file, followed by pi's stderr as pi printed it. While
 it runs it raises a subagent marker on the calling session, the one Claude Code
 names in `CLAUDE_CODE_SESSION_ID` (unset, the command runs with no marker), and
 clears it however the command ends. The marker holds pi's pid, so a SIGKILL,
-which no trap catches, leaves the marker until pi ends, when the gathers drop
-it.
+which no trap catches, leaves the marker until pi ends, when the gathers
+drop it.
