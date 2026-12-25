@@ -56,7 +56,7 @@ agent at all.
 - Which session called: `CLAUDE_CODE_SESSION_ID`, which Claude Code's Bash tool sets (measured equal to the hooks' session id), in place of walking up to the nearest `claude` process
 
 **Acceptance criteria:**
-- [ ] **Maintainer:** On the Mac, with pi installed and its Strata provider
+- [x] **Maintainer:** On the Mac, with pi installed and its Strata provider
       set to the model-host endpoint and key, `pi -p` answers a question about
       a file given to it, through the tailnet proxy; its exit status with a
       wrong key is measured and recorded in the command's `--help`, with
@@ -75,7 +75,7 @@ agent at all.
       where the stub's answer quotes them, or, on a failed run, where pi's
       stderr (passed through as pi printed it, by the Maintainer's decision)
       does; the command prints nothing of them
-- [ ] **Maintainer:** On the Mac, a test repo standing in for sensitive data
+- [x] **Maintainer:** On the Mac, a test repo standing in for sensitive data
       holds a file with a canary string. A Claude session there hands a
       question about that file to Strata, shows a subagent while it runs,
       and reports the answer when the background command ends; the canary
