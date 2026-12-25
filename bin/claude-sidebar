@@ -171,11 +171,12 @@
 #                     has a real xclip. Also puts the `wrap` skill that the
 #                     picker's :wrap types, at ~/.claude/skills/wrap/SKILL.md
 #                     (a name in host-side under `~/`), which the stamp covers
-#                     as it does the scripts. Where `pi` is on the host's PATH (or in
-#                     ~/.local/bin) it also puts the pi extension that lists
-#                     pi's sessions, at ~/.pi/agent/extensions/agent-sidebar.ts,
-#                     beside any other extension there, which it never touches;
-#                     a host without pi gets none. Also puts in
+#                     as it does the scripts. Where `pi` is on the host's PATH
+#                     (or in ~/.local/bin) it also puts the pi extension that
+#                     lists pi's sessions at
+#                     ~/.pi/agent/extensions/agent-sidebar.ts, beside any other
+#                     extension there, which it never touches; a host without pi
+#                     gets none. Also puts in
 #                     ${XDG_STATE_HOME:-~/.local/state}/claude-sidebar the
 #                     stamp, a hash of those files and host-settings.json at
 #                     HEAD (the same for every host pushed from one commit),
@@ -446,10 +447,10 @@ fi
 # files that need a command, put only where the host has it on its PATH (or
 # in ~/.local/bin); a link there belongs to a checkout, as above. Another file
 # in the same directory is never touched
-for dir in "$stage"/needs/*; do
-  [ -d "$dir" ] || continue
-  PATH=$bin:$PATH command -v "${dir##*/}" >/dev/null 2>&1 || continue
-  (cd "$dir" && find . -type f) >"$stage/needsfiles"
+for needs_dir in "$stage"/needs/*; do
+  [ -d "$needs_dir" ] || continue
+  PATH=$bin:$PATH command -v "${needs_dir##*/}" >/dev/null 2>&1 || continue
+  (cd "$needs_dir" && find . -type f) >"$stage/needsfiles"
   while IFS= read -r rel; do
     rel=${rel#./}
     if [ -L "$HOME/$rel" ]; then
@@ -457,7 +458,7 @@ for dir in "$stage"/needs/*; do
       continue
     fi
     mkdir -p "$(dirname "$HOME/$rel")" || exit 1
-    put "$dir/$rel" "$HOME/$rel" "~/$rel"
+    put "$needs_dir/$rel" "$HOME/$rel" "~/$rel"
   done <"$stage/needsfiles"
 done
 settings=$HOME/.claude/settings.json

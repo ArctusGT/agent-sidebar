@@ -27,9 +27,9 @@ driver=$here/pi-driver.mjs
 pid=
 
 t new-session -d -s base 'sleep 3600'
-pane() { t new-window -d -P -F '#{pane_id}' -t base 'sleep 3600'; }
-pi_pane=$(pane)
-claude_pane=$(pane)
+new_pane() { t new-window -d -P -F '#{pane_id}' -t base 'sleep 3600'; }
+pi_pane=$(new_pane)
+claude_pane=$(new_pane)
 state claude-1 "$claude_pane" idle /r/claude-repo
 # Claude Code keeps records, which name the Claude session and not the pi one:
 # liveness by the records must not take the pi session for ended
@@ -46,35 +46,35 @@ event() { # $1 event line
   echo "$1" >&"${DRV[1]}"
   read -r -t 10 -u "${DRV[0]}" _
 }
-# `session_id state agent provider` of each session, by session id
-listed() { # $1.. a gather command
+# `session_id state agent provider tmux_pane` of each session, sorted by session id
+listing_of() { # $1.. a gather command
   in_scratch "$@" </dev/null 2>/dev/null |
     jq -r '"\(.session_id) \(.state) \(.agent // "-") \(.provider // "-") \(.tmux_pane)"' | sort
 }
-both() { # $1 description, $2 expected lines
-  check "claude-sessions: $1" test "$(listed "$repo/bin/claude-sessions")" = "$2"
-  check "claude-sidebar-loop sessions: $1" test "$(listed "$BINARY" sessions)" = "$2"
+both_listings() { # $1 description, $2 expected lines
+  check "claude-sessions: $1" test "$(listing_of "$repo/bin/claude-sessions")" = "$2"
+  check "claude-sidebar-loop sessions: $1" test "$(listing_of "$BINARY" sessions)" = "$2"
 }
 claude_line="claude-1 idle - - $claude_pane"
 
 start_pi "$pi_pane" pi-1 strata
 event session_start
-both "a pi session at start is idle, next to the Claude one" "$claude_line
+both_listings "a pi session at start is idle, next to the Claude one" "$claude_line
 pi-1 idle pi strata $pi_pane"
 event agent_start
-both "working from agent_start" "$claude_line
+both_listings "working from agent_start" "$claude_line
 pi-1 working pi strata $pi_pane"
 event ui_prompt_start
-both "waiting while a prompt is shown" "$claude_line
+both_listings "waiting while a prompt is shown" "$claude_line
 pi-1 waiting pi strata $pi_pane"
 event ui_prompt_end
-both "working again once the prompt is answered" "$claude_line
+both_listings "working again once the prompt is answered" "$claude_line
 pi-1 working pi strata $pi_pane"
 event agent_end
-both "agent_end is not the idle signal" "$claude_line
+both_listings "agent_end is not the idle signal" "$claude_line
 pi-1 working pi strata $pi_pane"
 event agent_settled
-both "idle once pi settles" "$claude_line
+both_listings "idle once pi settles" "$claude_line
 pi-1 idle pi strata $pi_pane"
 
 # the file is the Claude hooks' shape, with the pi fields beside it
@@ -90,23 +90,23 @@ check "claude-sidebar rows lists the pi session's pane to jump to" grep -q "^	$p
 
 # a model of another provider changes the label
 event "model_select local"
-check "a changed provider is the label" test "$(listed "$BINARY" sessions | grep -c ' pi local ')" = 1
+check "a changed provider is the label" test "$(listing_of "$BINARY" sessions | grep -c ' pi local ')" = 1
 check "claude-sidebar rows says [pi-local]" grep -q '\[pi-local\]' < <(in_scratch "$SIDEBAR" rows </dev/null 2>/dev/null | tr '\0' '\n')
 
 # the session ends: pi's shutdown removes the file
 event session_shutdown
 check "session_shutdown removes the state file" test ! -e "$run/state/claude-sessions/pi-1.json"
-both "an ended session is not listed" "$claude_line"
+both_listings "an ended session is not listed" "$claude_line"
 kill "$pid" 2>/dev/null; { wait "$DRV_PID"; } 2>/dev/null
 
 # a process killed without a shutdown: its pid is gone, and the listing
 # removes the file
 start_pi "$pi_pane" pi-2 strata
 event session_start
-check "a second pi session is listed" test "$(listed "$BINARY" sessions | grep -c '^pi-2 ')" = 1
+check "a second pi session is listed" test "$(listing_of "$BINARY" sessions | grep -c '^pi-2 ')" = 1
 kill -9 "$pid"; { wait "$DRV_PID"; } 2>/dev/null
 check "its file is still there before anything reads it" test -e "$run/state/claude-sessions/pi-2.json"
-both "a pi session whose pid is gone is not listed" "$claude_line"
+both_listings "a pi session whose pid is gone is not listed" "$claude_line"
 check "and its file is removed" test ! -e "$run/state/claude-sessions/pi-2.json"
 check "the Claude session's file is not" test -e "$run/state/claude-sessions/claude-1.json"
 

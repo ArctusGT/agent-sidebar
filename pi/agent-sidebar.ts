@@ -15,7 +15,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const dir = join(process.env.XDG_STATE_HOME || join(homedir(), ".local/state"), "claude-sessions");
+const stateDir = join(process.env.XDG_STATE_HOME || join(homedir(), ".local/state"), "claude-sessions");
 
 export default function (pi: any) {
   let file: string | undefined;
@@ -41,14 +41,14 @@ export default function (pi: any) {
 
   // writes `body` whole through a temp file, so a reader never sees half of it
   function writeAtomically(body: object) {
-    mkdirSync(dir, { recursive: true });
+    mkdirSync(stateDir, { recursive: true });
     const temp = `${file}.tmp.${process.pid}`;
     writeFileSync(temp, JSON.stringify(body) + "\n");
     renameSync(temp, file!);
   }
 
   // rewrites the state file; a failure is swallowed
-  function record(ctx: any) {
+  function writeState(ctx: any) {
     if (!file) return;
     try {
       const state = derivedState();
@@ -59,6 +59,7 @@ export default function (pi: any) {
         tmux_pane: process.env.TMUX_PANE,
         agent: "pi",
         provider: ctx.model?.provider ?? null,
+        // the shape the Claude hooks write: the waiting actor is `main`
         waits: waiting ? ["main"] : [],
         turn,
         state,
@@ -70,18 +71,18 @@ export default function (pi: any) {
   pi.on("session_start", (_event: any, ctx: any) => {
     if (ctx.mode !== "tui" || !process.env.TMUX_PANE) return;
     sessionId = ctx.sessionManager.getSessionId();
-    file = join(dir, `${sessionId}.json`);
+    file = join(stateDir, `${sessionId}.json`);
     turn = false;
     waiting = false;
-    record(ctx);
+    writeState(ctx);
   });
   pi.on("session_shutdown", () => {
     if (file) try { rmSync(file, { force: true }); } catch {}
     file = undefined;
   });
-  pi.on("agent_start", (_event: any, ctx: any) => { turn = true; record(ctx); });
-  pi.on("agent_settled", (_event: any, ctx: any) => { turn = false; record(ctx); });
-  pi.on("ui_prompt_start", (_event: any, ctx: any) => { waiting = true; record(ctx); });
-  pi.on("ui_prompt_end", (_event: any, ctx: any) => { waiting = false; record(ctx); });
-  pi.on("model_select", (_event: any, ctx: any) => record(ctx));
+  pi.on("agent_start", (_event: any, ctx: any) => { turn = true; writeState(ctx); });
+  pi.on("agent_settled", (_event: any, ctx: any) => { turn = false; writeState(ctx); });
+  pi.on("ui_prompt_start", (_event: any, ctx: any) => { waiting = true; writeState(ctx); });
+  pi.on("ui_prompt_end", (_event: any, ctx: any) => { waiting = false; writeState(ctx); });
+  pi.on("model_select", (_event: any, ctx: any) => writeState(ctx));
 }
