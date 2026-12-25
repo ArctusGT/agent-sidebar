@@ -150,7 +150,7 @@ mod tests {
             desktop: false,
             unseen: false,
             active: false,
-            agent: None,
+            agent: crate::session::Agent::Claude,
             provider: None,
         }
     }

@@ -1167,13 +1167,12 @@ mod tests {
 
     /// an item's number, repo and the last word of its first display line
     fn summary(item: &[String]) -> String {
-        // the last word of the repo line, less the agent label after it
-        let word = item[7]
-            .lines()
-            .next()
-            .unwrap()
+        // the repo line, less the label every session of these hosts carries
+        let line = item[7].lines().next().unwrap();
+        let word = line
+            .strip_suffix(" [claude]")
+            .unwrap_or(line)
             .split_whitespace()
-            .filter(|word| !word.starts_with('['))
             .last();
         format!("{}|{}|{}", item[4], item[6], word.unwrap_or_default())
     }

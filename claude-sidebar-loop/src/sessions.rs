@@ -13,6 +13,7 @@
 
 use crate::gather;
 use crate::json::{self, Value};
+use crate::session::Agent;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -449,7 +450,7 @@ fn live_sessions(
 /// else its state file's. A pi session has no record, so lives by its state
 /// file's
 fn liveness_pid<'a>(state: &'a Value, id: &str, records: &'a Records) -> &'a Value {
-    if records.is_empty() || state.get("agent").as_str() == Some("pi") {
+    if records.is_empty() || Agent::of(state).lives_by_own_pid() {
         state.get("pid")
     } else {
         records.get(id).map_or(&Value::Null, |r| &r.pid)

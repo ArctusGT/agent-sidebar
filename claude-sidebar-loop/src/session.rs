@@ -33,6 +33,31 @@ impl State {
     }
 }
 
+/// the agent a session runs, from the `agent` its state file records: pi's
+/// extension writes `pi`; Claude Code's hooks write none, and anything else is
+/// taken for Claude too
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Agent {
+    Claude,
+    Pi,
+}
+
+impl Agent {
+    /// the agent a state object (or session JSON) names
+    pub fn of(object: &Value) -> Agent {
+        match object.get("agent").as_str() {
+            Some("pi") => Agent::Pi,
+            _ => Agent::Claude,
+        }
+    }
+
+    /// whether a session of this agent is live while the pid in its own state
+    /// file is: pi has no Claude Code record naming it
+    pub fn lives_by_own_pid(self) -> bool {
+        self == Agent::Pi
+    }
+}
+
 /// a number as the sidebar shows it: the text jq prints for it (`42.50`
 /// stays `42.50`), and its value
 #[derive(Clone, Debug, PartialEq)]
@@ -101,9 +126,8 @@ pub struct Session {
     /// its pane's window is the active one of its tmux session, the one last
     /// used there. False where the host's output has no such field
     pub active: bool,
-    /// `pi` for a pi session, which its extension records; none for Claude
-    /// Code, or a host whose state files predate it
-    pub agent: Option<String>,
+    /// Claude Code, or pi where its extension recorded it
+    pub agent: Agent,
     /// the model provider of a pi session, `strata` for Strata
     pub provider: Option<String>,
 }
@@ -112,10 +136,10 @@ impl Session {
     /// what the row says the session runs: `[claude]`, or `[pi-PROVIDER]`
     /// for pi (`[pi]` where its provider is not known)
     pub fn label(&self) -> String {
-        match (self.agent.as_deref(), self.provider.as_deref()) {
-            (Some("pi"), Some(provider)) => format!("[pi-{provider}]"),
-            (Some("pi"), None) => "[pi]".to_string(),
-            _ => "[claude]".to_string(),
+        match (self.agent, self.provider.as_deref()) {
+            (Agent::Pi, Some(provider)) => format!("[pi-{provider}]"),
+            (Agent::Pi, None) => "[pi]".to_string(),
+            (Agent::Claude, _) => "[claude]".to_string(),
         }
     }
 
@@ -165,7 +189,7 @@ impl Session {
             desktop: field("entrypoint").as_str() == Some("claude-desktop"),
             unseen: matches!(field("unseen"), Value::Bool(true)),
             active: matches!(field("active"), Value::Bool(true)),
-            agent: optional_text("agent")?,
+            agent: Agent::of(object),
             provider: optional_text("provider")?,
         })
     }
@@ -226,6 +250,8 @@ mod tests {
         assert_eq!(parse(&pi).unwrap().label(), "[pi-strata]");
         let bare = WHOLE.replace(r#""cwd""#, r#""agent":"pi","provider":null,"cwd""#);
         assert_eq!(parse(&bare).unwrap().label(), "[pi]");
+        let other = WHOLE.replace(r#""cwd""#, r#""agent":"other","cwd""#);
+        assert_eq!(parse(&other).unwrap().label(), "[claude]");
     }
 
     #[test]
