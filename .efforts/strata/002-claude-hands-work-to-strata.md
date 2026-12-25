@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A Claude session hands a question about a file to the Strata model through pi on the same host, run in the background as its subagent, so data Claude may not see is read by our own model and only the answer reaches Claude
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** []
 
 **Current behavior:**
@@ -81,7 +81,7 @@ agent at all.
       and reports the answer when the background command ends; the canary
       appears nowhere in the session's transcript except where pi's answer
       quotes it
-- [ ] **Maintainer:** The same from a Claude session on linux-ws, with pi
+- [x] **Maintainer:** The same from a Claude session on linux-ws, with pi
       there pointed at the model-host endpoint
 
 **Out of scope:**
