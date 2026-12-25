@@ -187,7 +187,7 @@ its hosts file lists, under one heading per host, but for a session idle past
 the stale cutoff with nothing running, which leaves the sidebar for the top of
 the `M-Space` picker. A repo holding a hotkey also keeps it in its slot, behind
 any session of that repo that is not stale. Each entry
-shows Clawd, Claude Code's mascot, beside its number, repo, a dim agent label (`[claude]`, or `[pi-<provider>]`, `[pi-strata]` for Strata) after the repo, name, then state,
+shows Clawd, Claude Code's mascot, beside its number, repo, for a pi session a dim `[pi-<provider>]` label (`[pi-strata]` for Strata) after the repo, none for a Claude session, name, then state,
 time in that state, a magenta `●` where its window carries `@claude_wait` (a
 turn ended or a question came while nobody looked; the sidebar is what
 shows it), the first six characters of its session id, dimmed (for a session

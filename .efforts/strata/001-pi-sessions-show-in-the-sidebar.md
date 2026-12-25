@@ -1,7 +1,7 @@
 ## pi sessions show in the sidebar
 
 **Category:** enhancement
-**Summary:** A pi session is listed, jumped to and given a clawd like a Claude session, labelled by its agent and provider, so work on a local model is seen beside Claude's and a session open in the wrong project is noticed
+**Summary:** A pi session is listed, jumped to and given a clawd like a Claude session, labelled by its provider where it is pi, so work on a local model is seen beside Claude's and a session open in the wrong project is noticed
 **Status:** ready-for-human
 **blocked-by:** []
 
@@ -24,9 +24,9 @@ waiting and idle apart.
 - Its state follows pi: working from the start of an agent run until pi
   settles, waiting while pi shows a prompt for the user's answer, idle
   otherwise
-- Every session row carries a label for its agent and provider:
-  `[claude]` for Claude Code, and `[pi-<provider>]` for pi, `[pi-strata]`
-  where its provider is Strata
+- A pi session's row carries a label for its provider, `[pi-<provider>]`,
+  `[pi-strata]` where its provider is Strata; a Claude session's row carries
+  none
 - A pi session is jumped to, from the sidebar and the picker, as a Claude
   session is
 - A pi session that ends, or whose process is gone, leaves the sidebar as a
@@ -51,7 +51,7 @@ waiting and idle apart.
 
 **Acceptance criteria:**
 - [x] A check with a stub pi state file lists the session with
-      `[pi-strata]`, and a stub Claude session with `[claude]`
+      `[pi-strata]`, and a stub Claude session with no label
 - [x] A stub pi session moving through start, agent start, a prompt shown,
       the prompt answered and settled shows working, waiting, working and
       idle in turn
