@@ -52,13 +52,14 @@ its process is gone. A pi session's row carries a label,
 `[pi-<provider>]`, `[pi-strata]` for Strata; Claude rows carry none. A
 one-shot pi run, or one outside tmux, is not a session.
 
-agent-sidebar ships a `strata` skill and command. Claude passes a path and a
-question, and runs the command as a background Bash command, so it is told when
-the command ends. The command runs pi one-shot on the same host, with its
-Strata provider, reading the file there; only pi's answer is written to a
-result file, whose path the command prints. A failed run ends it nonzero, with
-the reason in the result file, followed by pi's stderr as pi printed it. While it runs it raises a subagent marker on the
-calling session, the one Claude Code names in `CLAUDE_CODE_SESSION_ID` (unset,
-the command runs with no marker), and clears it however the command ends. The
-marker holds pi's pid, so a SIGKILL, which no trap catches, leaves the marker
-until pi ends, when the gathers drop it.
+agent-sidebar ships a `strata` skill and an `ask-strata` command. Claude passes
+a path and a question, and runs the command as a background Bash command, so it
+is told when the command ends. The command runs pi one-shot on the same host,
+with its Strata provider, reading the file there; only pi's answer is written to
+a result file, whose path the command prints. A failed run ends it nonzero, with
+the reason in the result file, followed by pi's stderr as pi printed it. While
+it runs it raises a subagent marker on the calling session, the one Claude Code
+names in `CLAUDE_CODE_SESSION_ID` (unset, the command runs with no marker), and
+clears it however the command ends. The marker holds pi's pid, so a SIGKILL,
+which no trap catches, leaves the marker until pi ends, when the gathers
+drop it.

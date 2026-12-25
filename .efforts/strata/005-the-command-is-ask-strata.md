@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** The command that hands a file question to Strata is named `strata`, which another program already uses on linux-ws, so the skill there would run that program with the file's path
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** []
 
 **Current behavior:**
@@ -30,13 +30,13 @@ other program's handling of a file path is unknown.
 - `skills/strata/SKILL.md`
 
 **Acceptance criteria:**
-- [ ] `ask-strata --help` and the stub-pi cases in `checks/strata.sh` pass
+- [x] `ask-strata --help` and the stub-pi cases in `checks/strata.sh` pass
       under the new name (validated by: test)
-- [ ] `install.sh` in a scratch home links `ask-strata` and leaves a
+- [x] `install.sh` in a scratch home links `ask-strata` and leaves a
       `strata` link pointing elsewhere untouched (validated by: test)
-- [ ] `push` to a stub host copies `ask-strata` and leaves a `strata` there
+- [x] `push` to a stub host copies `ask-strata` and leaves a `strata` there
       untouched (validated by: test)
-- [ ] The skill names `ask-strata` and no `strata` command (validated by:
+- [x] The skill names `ask-strata` and no `strata` command (validated by:
       test)
 - [ ] **Maintainer:** On linux-ws, after pulling and running `install.sh`,
       `command -v ask-strata` finds this repo's command and

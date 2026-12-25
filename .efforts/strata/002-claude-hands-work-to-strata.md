@@ -22,7 +22,7 @@ agent at all.
 - A `strata` skill tells Claude when and how to hand work over: a path to
   a file and a question about it. Claude chooses the path and the question
   and never reads the file
-- A `strata` command takes the path and the question, runs pi one-shot on
+- An `ask-strata` command takes the path and the question, runs pi one-shot on
   the same host with its Strata provider and the file as input, and writes
   only pi's answer to a result file, whose path it prints
 - The skill has Claude run the command as a background Bash command, so
@@ -62,7 +62,7 @@ agent at all.
       wrong key is measured and recorded in the command's `--help`, with
       which stream, stdout or stderr, carries pi's 401 line, since the
       failure path relies on stderr
-- [x] `strata --help` names its arguments, the result file and its exit
+- [x] `ask-strata --help` names its arguments, the result file and its exit
       statuses
 - [x] A check with a stub `pi`: the command writes the stub's answer to the
       result file and exits 0

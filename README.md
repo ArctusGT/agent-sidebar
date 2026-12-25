@@ -73,11 +73,11 @@ one of them or in `~`, and `xclip`, a stand-in for Claude Code's image paste
 earlier push left it. It also holds the `wrap` skill, at
 `~/.claude/skills/wrap/SKILL.md`, which the picker's `:wrap` types into a
 session so its agent reports what is left before it is closed. It holds
-`strata` and its skill (`~/.claude/skills/strata/SKILL.md`) too: a Claude
+`ask-strata` and its skill (`~/.claude/skills/strata/SKILL.md`) too: a Claude
 session hands a question about a file to the Strata model through pi on the same
 host, runs it in the background, and gets only the answer, written to a result
-file whose path `strata` prints (on a failed run the file holds the reason and
-pi's stderr as pi printed it; `strata --help` has the exit statuses). While
+file whose path `ask-strata` prints (on a failed run the file holds the reason and
+pi's stderr as pi printed it; `ask-strata --help` has the exit statuses). While
 it runs the session shows one subagent more. Where `pi` is
 found, it holds the pi extension too, `pi/agent-sidebar.ts`, put at
 `~/.pi/agent/extensions/agent-sidebar.ts` beside any other extension there,

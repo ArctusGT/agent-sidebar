@@ -164,7 +164,7 @@
 #                     so the host needs no checkout and no install.sh. Puts in
 #                     ~/.local/bin, each replaced whole, beside and renamed,
 #                     claude-sessions, claude-session-state, claude-statusline,
-#                     claude-tmux-status, claude-sidebar, strata and, only where the
+#                     claude-tmux-status, claude-sidebar, ask-strata and, only where the
 #                     host has no xclip of its own on its PATH, xclip, the
 #                     stand-in for Claude Code's image paste, which a push
 #                     removes where an earlier push left it and the host now
@@ -172,7 +172,7 @@
 #                     picker's :wrap types, at ~/.claude/skills/wrap/SKILL.md
 #                     (a name in host-side under `~/`), which the stamp covers
 #                     as it does the scripts, and the `strata` skill, at
-#                     ~/.claude/skills/strata/SKILL.md, for the `strata`
+#                     ~/.claude/skills/strata/SKILL.md, for the `ask-strata`
 #                     command. Where `pi` is on the host's PATH
 #                     (or in ~/.local/bin) it also puts the pi extension that
 #                     lists pi's sessions at
