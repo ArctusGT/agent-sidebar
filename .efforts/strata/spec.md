@@ -34,9 +34,9 @@
 - Strata is served by a container on model-host as the Maintainer's tailnet node `model-server`, at `https://model-server.example.ts.net/v1`, OpenAI-compatible and behind an API key. Proof: `/v1/models` there answered `missing or wrong API key`, from linux-ws and from the Mac, this session
 - The Mac reaches the Maintainer's tailnet only through its userspace `tailscaled`, whose HTTP proxy is `localhost:1056` and SOCKS5 proxy `localhost:1055`. Proof: the launchd job's arguments, and `curl -x http://localhost:1056` reaching `model-server`, this session
 - pi on the Mac reaches Strata through that proxy, set as pi's own `httpProxy` setting. Proof: pi 1.11.0, installed by Homebrew on the Mac, answered `pi -p --provider strata --model qwen4-35b-a3b-balanced "What is the canary in this file?" @/tmp/strata-probe.txt` with the canary and exit 0, measured by the Maintainer
-- pi 1.10.0 on linux-ws has a Strata provider, still pointed at the old `http://127.0.0.1:8080/v1`. Proof: its `models.json`, read over ssh this session
+- pi on linux-ws reaches Strata directly over the tailnet, with no proxy, its key read by `!secret-tool lookup service strata` while the desktop keyring is unlocked. Proof: pi 1.11.0, from the distribution's package, answered the same canary question with exit 0, measured by the Maintainer; pi 1.10.0 there sent no key Strata accepted, though curl with the same key was answered 200
 - pi's extension events tell working, waiting and idle apart: `agent_start` to `agent_settled` working, `ui_prompt_start` to `ui_prompt_end` waiting. Proof: herdr's `herdr-agent-state.ts` on linux-ws reports pi's state from `session_start`, `agent_start` and `agent_settled`; pi's extension docs list the prompt events. The prompt events as the waiting signal are unproven, settled by a stub pi session showing a prompt
-- `pi -p` answers one-shot on stdout and exits nonzero when the run fails. Proof: on the Mac, pi 1.11.0 answered against Strata with exit 0, and with `--api-key wrong-key` printed `401: {"type":"authentication_error","message":"missing or wrong API key"}` and exited 1, measured by the Maintainer. Where that line goes, stdout or stderr, is unmeasured
+- `pi -p` answers one-shot on stdout and exits nonzero when the run fails. Proof: on the Mac, pi 1.11.0 answered against Strata with exit 0, and with `--api-key wrong-key` printed `401: {"type":"authentication_error","message":"missing or wrong API key"}` and exited 1, measured by the Maintainer. That line goes to stderr: with `2>/dev/null` only the exit status showed, measured by the Maintainer
 - pi is kept over Hermes Agent: it already ran against Strata on linux-ws, its events fit the sidebar, and it carries no memory or messaging machinery for sensitive data to persist in. Proof: the Maintainer's decision, on a comparison of both tools' docs this session
 
 **Nice-to-haves:**
@@ -49,13 +49,15 @@ found, beside any other extension there. It records a pi session's state as
 the Claude hooks record a Claude session's, so a pi session in a tmux pane is
 listed with a clawd, its state, idle age and repo, jumped to, and cleared when
 its process is gone. A pi session's row carries a label,
-`[pi-<provider>]`, `[pi-strata]` for Strata; Claude rows carry none. A
+`[pi-<provider>]`, `[pi-strata]` for Strata, or `[pi]` where the provider
+is not known; Claude rows carry none. A
 one-shot pi run, or one outside tmux, is not a session.
 
 agent-sidebar ships a `strata` skill and an `ask-strata` command. Claude passes
 a path and a question, and runs the command as a background Bash command, so it
 is told when the command ends. The command runs pi one-shot on the same host,
-with its Strata provider, reading the file there; only pi's answer is written to
+with its Strata provider, reading the file there, and passes the question after
+`--` so pi never reads it as an option; only pi's answer is written to
 a result file, whose path the command prints. A failed run ends it nonzero, with
 the reason in the result file, followed by pi's stderr as pi printed it. While
 it runs it raises a subagent marker on the calling session, the one Claude Code
