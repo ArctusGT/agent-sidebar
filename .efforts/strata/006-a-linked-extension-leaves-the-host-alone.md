@@ -38,8 +38,8 @@ the PATH.
       links the pi extension (validated by: test)
 
 **Note for the Maintainer:** `checks/push.sh`'s stub ssh writes `PATH=\$path`
-unquoted, so the check fails 61 cases under a PATH entry containing a space.
-It predates this slice and is not fixed here.
+unquoted (`checks/push.sh:46`), so `push.sh` fails when a PATH entry contains
+a space. It is not fixed here.
 
 **Out of scope:**
 - Asking before replacing a pushed host's files, or checking the host's

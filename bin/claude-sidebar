@@ -386,7 +386,7 @@ tar -x -C "$stage" || { echo "could not unpack what was sent"; exit 1; }
 linked=
 for file in "$stage"/bin/*; do
   name=${file##*/}
-  [ "$name" = xclip ] || { [ -L "$bin/$name" ] && linked="$linked $name"; }
+  [ "$name" = xclip ] || { [ -L "$bin/$name" ] && linked="$linked ~/.local/bin/$name"; }
 done
 # every file that goes under HOME, one per line: the command it needs (- for
 # none), then its path under HOME
