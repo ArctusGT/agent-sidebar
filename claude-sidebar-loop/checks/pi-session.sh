@@ -3,7 +3,7 @@
 # pi extension: the extension, driven by pi's events, writes the state file;
 # `claude-sessions`, `claude-sidebar-loop sessions` and `claude-sidebar rows`
 # list it with its pane and label `[pi-strata]`, beside a Claude session
-# labelled `[claude]`. Then that its state goes working, waiting, working and
+# with no label. Then that its state goes working, waiting, working and
 # idle with pi's events (agent_start, ui_prompt_start, ui_prompt_end,
 # agent_settled), that a changed model provider changes the label, that a
 # session whose pid is gone leaves the listing and its file is removed, and that
@@ -85,7 +85,7 @@ check "the state file holds a pid, a cwd, a pane and an age" test \
 # the rows: a label on each, the pi session's pane to jump to
 rows=$(in_scratch "$SIDEBAR" rows </dev/null 2>/dev/null | tr '\0' '\n' | sed $'s/\x1b\\[[0-9;]*m//g')
 check "claude-sidebar rows labels the pi session [pi-strata]" grep -q 'pi-repo .*\[pi-strata\]' <<<"$rows"
-check "claude-sidebar rows labels the Claude session [claude]" grep -q 'claude-repo .*\[claude\]' <<<"$rows"
+check "claude-sidebar rows gives the Claude session no label" grep -q 'claude-repo$' <<<"$rows"
 check "claude-sidebar rows lists the pi session's pane to jump to" grep -q "^	$pi_pane	" <<<"$rows"
 
 # a model of another provider changes the label
