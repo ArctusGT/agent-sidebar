@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check `strata` against a stub `pi`: it writes the stub's answer to the result
-# file, prints only that path and exits 0; a failing stub, a missing pi and an
-# unreadable file exit 1 with the reason in the result file; the file's
+# file, prints only that path and exits 0; a failing stub, a missing pi, an
+# unreadable file and a question starting with `-` (pi never run) exit 1 with the reason in the result file; the file's
 # contents appear in the result only where the stub's answer quotes them; and
 # while it runs the calling session counts one subagent more in both gathers
 # (claude-sessions and `claude-sidebar-loop sessions`), none once it ends,
@@ -99,6 +99,22 @@ check "a pi whose stderr quotes the file: the result holds it as is, under the r
   bash -c 'test "$(sed -n 1p "$0")" = "strata: pi exited with status 1" && grep -q "^stderr says: the canary is $1" "$0"' "$(cat "$run/stdout")" "$canary"
 check "a pi whose stderr quotes the file: stdout is the path alone" \
   bash -c 'test "$(wc -l <"$0/stdout" | tr -d " ")" = 1 && ! grep -q "$1" "$0/stdout"' "$run" "$canary"
+
+# a question starting with -: refused, the stub never runs
+rm -f "$run/pi.log"
+PI_MODE=answer run_strata "$run/data.txt" "--provider=anthropic"
+check "a question starting with '-': exits 1, the result file gives the reason, pi never runs" \
+  bash -c 'test "$(cat "$1/status")" = 1 && grep -q "^strata: the question starts with" "$0" && test ! -e "$1/pi.log"' "$(cat "$run/stdout")" "$run"
+
+# the caller's environment cannot change the provider or model
+STRATA_PROVIDER=anthropic STRATA_MODEL=other PI_MODE=answer run_strata "$run/data.txt" "q"
+check "STRATA_PROVIDER and STRATA_MODEL set: pi's arguments are unchanged" \
+  test "$(sed -n 1,7p "$run/pi.log" | tr '\n' ' ')" = "-p --provider strata --model qwen4-35b-a3b-balanced q @$run/data.txt "
+
+# a - past the first character is just text
+PI_MODE=answer run_strata "$run/data.txt" "is x-ray -v a flag?"
+check "a question with a '-' inside: reaches pi unchanged, exit 0" \
+  test "$(cat "$run/status"):$(sed -n 6p "$run/pi.log")" = "0:is x-ray -v a flag?"
 
 PI_PATH=/nonexistent PI_MODE=answer run_strata "$run/data.txt" "q"
 check "no pi on the PATH: exits 1" test "$(cat "$run/status")" = 1

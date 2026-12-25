@@ -37,12 +37,12 @@ through this route.
   the route that needs no measurement
 
 **Acceptance criteria:**
-- [ ] With a stub `pi`, a question starting with `-` exits nonzero, names
+- [x] With a stub `pi`, a question starting with `-` exits nonzero, names
       the reason in the result file, and the stub is never run
       (validated by: test)
-- [ ] With a stub `pi`, `STRATA_PROVIDER` and `STRATA_MODEL` set in the
+- [x] With a stub `pi`, `STRATA_PROVIDER` and `STRATA_MODEL` set in the
       environment change nothing in pi's arguments (validated by: test)
-- [ ] With a stub `pi`, a question with a `-` inside it reaches pi
+- [x] With a stub `pi`, a question with a `-` inside it reaches pi
       unchanged (validated by: test)
 
 **Out of scope:**

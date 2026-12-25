@@ -8,7 +8,7 @@
 # itself, so after a SIGKILL of this command, which no trap catches, it lasts
 # while pi runs and the gathers drop it once pi is gone.
 #   PATH      a file pi reads, as `@PATH`
-#   QUESTION  what to ask about it; not starting with `-`, which pi reads as a flag
+#   QUESTION  what to ask about it; one starting with `-` is refused, as pi would read it as a flag
 # Result file: ${TMPDIR:-/tmp}/strata.XXXXXX/answer.txt, in a directory only
 # the caller can open. On success it holds pi's stdout. On failure, or when a
 # TERM, INT or HUP ends the command, it holds the reason: this command's
@@ -16,7 +16,8 @@
 # file); pi's stdout never, as it may be partial.
 # Exit status:
 #   0  pi answered; the result file holds the answer
-#   1  no answer: pi not on the PATH, PATH unreadable, or pi exited nonzero
+#   1  no answer: QUESTION starts with `-`, pi not on the PATH, PATH unreadable,
+#      or pi exited nonzero
 #      (measured on the Mac with pi 1.11.0 against Strata, the file made by
 #      `echo "The canary is BLUE-HERON-42." > /tmp/strata-probe.txt`: `pi -p
 #      --provider strata --model qwen4-35b-a3b-balanced --api-key wrong-key "What is the
@@ -27,18 +28,18 @@
 #  129, 130, 143  ended by HUP, INT or TERM; the result file holds the reason
 #   2  usage
 # Environment: CLAUDE_CODE_SESSION_ID (set by Claude Code's Bash tool) names the
-# session that shows the subagent; unset, none is shown. STRATA_PROVIDER
-# (default strata) and STRATA_MODEL (default qwen4-35b-a3b-balanced) choose
-# pi's provider and model, named explicitly so a pi default can never send the
-# file to another provider. The provider's
+# session that shows the subagent; unset, none is shown. Nothing else is read:
+# pi's provider (strata) and model (qwen4-35b-a3b-balanced) are fixed here and
+# named explicitly, so neither a pi default nor the caller can send the file to
+# another provider. The provider's
 # endpoint, proxy and API key are pi's own settings; this command sets and
 # reads none. Writes only the result directory and the session's subagent marker.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
 (( $# == 2 )) || { usage >&2; exit 2; }
 file=$1 question=$2
-provider=${STRATA_PROVIDER:-strata}
-model=${STRATA_MODEL:-qwen4-35b-a3b-balanced}
+provider=strata
+model=qwen4-35b-a3b-balanced
 
 result_dir=$(mktemp -d "${TMPDIR:-/tmp}/strata.XXXXXX") || exit 1
 result=$result_dir/answer.txt
@@ -75,6 +76,7 @@ trap 'fail "killed by TERM" 143 "$result_dir/err"' TERM
 trap 'fail "killed by INT" 130 "$result_dir/err"' INT
 trap 'fail "killed by HUP" 129 "$result_dir/err"' HUP
 
+[[ $question != -* ]] || fail "the question starts with '-', which pi would read as an option" 1
 command -v pi >/dev/null || fail "pi is not on the PATH" 1
 [[ -r $file && -f $file ]] || fail "$file is not a readable file" 1
 
