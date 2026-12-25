@@ -16,7 +16,7 @@ run=$(mktemp -d "${TMPDIR:-/tmp}/chkinstall.XXXXXX")
 trap 'rm -rf "$run"' EXIT
 export CARGO_HOME=${CARGO_HOME:-$HOME/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}
 
-host_links="claude-session-state claude-sessions claude-sidebar claude-statusline claude-tmux-status strata xclip"
+host_links="claude-session-state claude-sessions claude-sidebar claude-statusline claude-tmux-status ask-strata xclip"
 workstation_links="$host_links ssh-tmux ssh-tmux-clipboard tmux-frame tmux-mirror"
 
 # install.sh $2.. under HOME=$run/$1, its output in $run/$1.out; the git
@@ -132,6 +132,17 @@ accepts_absolute_hooks() { # $1 case
     [[ $(git config --file "$run/$1.gitconfig" core.hooksPath) == "$repo/dev/githooks" ]]
 }
 check "a core.hooksPath naming dev/githooks by its absolute path is accepted" accepts_absolute_hooks absolute-hooks
+
+# whether host under HOME=$run/$1, with ~/.local/bin/strata already a link to
+# another program (as on linux-ws), links ask-strata and leaves strata as it was
+leaves_other_strata() { # $1 case
+  local bin=$run/$1/.local/bin
+  mkdir -p "$bin"
+  ln -s /usr/bin/true "$bin/strata"
+  install_in "$1" host &&
+    [[ $(readlink "$bin/ask-strata") == "$repo/bin/ask-strata" && $(readlink "$bin/strata") == /usr/bin/true ]]
+}
+check "a strata link to another program is left alone, ask-strata is linked beside it" leaves_other_strata other-strata
 
 # whether a second argument is refused with usage, exit 2, and HOME left empty
 refuses_extra_argument() { # $1 case

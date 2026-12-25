@@ -10,12 +10,12 @@
 #   install.sh host          a remote whose sessions a workstation's sidebar
 #                            lists and opens: claude-sessions,
 #                            claude-session-state, claude-statusline,
-#                            claude-tmux-status, claude-sidebar, strata and
+#                            claude-tmux-status, claude-sidebar, ask-strata and
 #                            ~/.local/bin/xclip, a stand-in answering
 #                            Claude Code's image paste from the workstation,
 #                            and the wrap skill the picker's :wrap types, as
 #                            ~/.claude/skills/wrap/SKILL.md, and the strata
-#                            skill that has a Claude session use `strata`, as
+#                            skill that has a Claude session use `ask-strata`, as
 #                            ~/.claude/skills/strata/SKILL.md
 #                            and, where pi is on the PATH, the pi extension that
 #                            lists its sessions, as

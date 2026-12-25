@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# strata PATH QUESTION: hand a question about a file to the Strata model, through pi on this host.
+# ask-strata PATH QUESTION: hand a question about a file to the Strata model, through pi on this host.
 # Runs `pi -p` once, with the file as its input, and writes only pi's answer to
 # a result file; prints that file's path and nothing else. The caller (a Claude
 # session) never reads the file at PATH. While it runs, the calling Claude
@@ -13,7 +13,7 @@
 # Result file: ${TMPDIR:-/tmp}/strata.XXXXXX/answer.txt, in a directory only
 # the caller can open. On success it holds pi's stdout. On failure, or when a
 # TERM, INT or HUP ends the command, it holds the reason: this command's
-# own `strata:` line, then pi's stderr as pi printed it (which may quote the
+# own `ask-strata:` line, then pi's stderr as pi printed it (which may quote the
 # file); pi's stdout never, as it may be partial.
 # Exit status:
 #   0  pi answered; the result file holds the answer
@@ -43,7 +43,7 @@ model=qwen4-35b-a3b-balanced
 
 result_dir=$(mktemp -d "${TMPDIR:-/tmp}/strata.XXXXXX") || exit 1
 result=$result_dir/answer.txt
-agent_id=strata-$$
+agent_id=ask-strata-$$
 session_id=${CLAUDE_CODE_SESSION_ID:-}
 pi_pid= # the running pi, while there is one
 
@@ -69,7 +69,7 @@ trap finish EXIT
 fail() { # $1 reason, $2 exit status, $3.. files whose text follows the reason
   local reason=$1 status=$2
   shift 2
-  { echo "strata: $reason"; cat "$@" 2>/dev/null; } >"$result"
+  { echo "ask-strata: $reason"; cat "$@" 2>/dev/null; } >"$result"
   exit "$status"
 }
 trap 'fail "killed by TERM" 143 "$result_dir/err"' TERM

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check `strata` against a stub `pi`: it writes the stub's answer to the result
+# Check `ask-strata` against a stub `pi`: it writes the stub's answer to the result
 # file, prints only that path and exits 0; a failing stub, a missing pi and an
 # unreadable file exit 1 with the reason in the result file; the file's
 # contents appear in the result only where the stub's answer quotes them; and
@@ -25,7 +25,7 @@ trap 'kill $live $(cat "$run/claude.pid" 2>/dev/null) 2>/dev/null; rm -rf "$run"
 
 mkdir -p "$run/claude-bin" "$run/pi-bin"
 cp "$(command -v bash)" "$run/claude-bin/claude"
-ln -s "$repo/bin/strata" "$run/bin/strata"
+ln -s "$repo/bin/ask-strata" "$run/bin/ask-strata"
 ln -s "$repo/bin/claude-session-state" "$run/bin/claude-session-state"
 
 canary=BLUE-HERON-42
@@ -64,7 +64,7 @@ run_strata() { # $1.. arguments for strata; PI_PATH the directory that holds pi
       echo $$ >"$RUN/claude.pid"
       printf "{\"session_id\":\"$SESSION\",\"pid\":$$,\"cwd\":\"/r\",\"state\":\"idle\",\"since\":1}\n" \
         >"$XDG_STATE_HOME/claude-sessions/$SESSION.json"
-      PATH=$PI_PATH:$PATH CLAUDE_CODE_SESSION_ID=${NO_SESSION_ID-$SESSION} strata "$@" >"$RUN/stdout" </dev/null 2>"$RUN/stderr"
+      PATH=$PI_PATH:$PATH CLAUDE_CODE_SESSION_ID=${NO_SESSION_ID-$SESSION} ask-strata "$@" >"$RUN/stdout" </dev/null 2>"$RUN/stderr"
       echo $? >"$RUN/status"
       [[ -n $KEEP ]] && exec sleep 600' claude "$@" </dev/null
 }
@@ -92,11 +92,11 @@ check "a failing pi: the result file holds the status and pi's reason" \
 
 PI_MODE=partial run_strata "$run/data.txt" "q"
 check "a pi that fails after part of an answer: exits 1, the result holds the reason and none of the partial answer" \
-  bash -c 'test "$(cat "$1/status")" = 1 && grep -q "^strata: pi exited" "$0" && grep -q died "$0" && ! grep -q PARTIAL "$0"' "$(cat "$run/stdout")" "$run"
+  bash -c 'test "$(cat "$1/status")" = 1 && grep -q "^ask-strata: pi exited" "$0" && grep -q died "$0" && ! grep -q PARTIAL "$0"' "$(cat "$run/stdout")" "$run"
 
 PI_MODE=quote_err run_strata "$run/data.txt" "q"
 check "a pi whose stderr quotes the file: the result holds it as is, under the reason line" \
-  bash -c 'test "$(sed -n 1p "$0")" = "strata: pi exited with status 1" && grep -q "^stderr says: the canary is $1" "$0"' "$(cat "$run/stdout")" "$canary"
+  bash -c 'test "$(sed -n 1p "$0")" = "ask-strata: pi exited with status 1" && grep -q "^stderr says: the canary is $1" "$0"' "$(cat "$run/stdout")" "$canary"
 check "a pi whose stderr quotes the file: stdout is the path alone" \
   bash -c 'test "$(wc -l <"$0/stdout" | tr -d " ")" = 1 && ! grep -q "$1" "$0/stdout"' "$run" "$canary"
 
@@ -124,12 +124,16 @@ PI_MODE=answer run_strata "$run/nosuchfile" "q"
 check "an unreadable file: exits 1, reason in the result file" \
   bash -c 'test "$(cat "$0/status")" = 1 && grep -q "not a readable file" "$(cat "$0/stdout")"' "$run"
 
-in_scratch "$repo/bin/strata" --help </dev/null >"$run/help" 2>&1
+in_scratch "$repo/bin/ask-strata" --help </dev/null >"$run/help" 2>&1
 check "--help names the arguments, the result file and the exit statuses" \
   bash -c 'grep -q "PATH  *a file" "$0" && grep -q "QUESTION" "$0" && grep -q "answer.txt" "$0" &&
     grep -q "^  0  pi answered" "$0" && grep -q "^  1  no answer" "$0" && grep -q "^  2  usage" "$0"' "$run/help"
-in_scratch "$repo/bin/strata" onlyone </dev/null >/dev/null 2>&1
+in_scratch "$repo/bin/ask-strata" onlyone </dev/null >/dev/null 2>&1
 check "one argument: exits 2" test $? = 2
+
+# the skill runs ask-strata and names no command `strata`
+check "the skill names ask-strata" grep -q 'ask-strata PATH' "$repo/skills/strata/SKILL.md"
+check "the skill names no strata command" bash -c '! grep -Eq "(^|[^-a-z])strata (PATH|--help)" "$0"' "$repo/skills/strata/SKILL.md"
 
 # the subagent count of session $session_id, in each gather
 count() { # $1.. a gather command
@@ -151,7 +155,7 @@ KEEP=1 PI_MODE=wait run_strata "$run/data.txt" "q" &
 appears "$run/pi.log.started" || echo "the stub pi never started" >&2
 check "while pi runs: both gathers count one subagent" counts_are 1
 touch "$run/pi.log.go"
-appears "$run/status" || echo "strata never ended" >&2
+appears "$run/status" || echo "ask-strata never ended" >&2
 check "after it ends: the run exited 0 with its answer" test "$(cat "$run/status"):$(result)" = "0:done"
 check "after it ends: both gathers count none" counts_are 0
 check "after it ends: no marker file remains" test "$(markers)" = 0
@@ -164,7 +168,7 @@ strata_of() { ps -o ppid= -p "$1" | tr -d ' '; }
 ended_cleanly() { # $1 pi's pid, $2 the signal
   sleep 0.3
   ! kill -0 "$1" 2>/dev/null && counts_are 0 && [[ $(markers) == 0 ]] &&
-    grep -q "^strata: killed by $2" "$(cat "$run/stdout")"
+    grep -q "^ask-strata: killed by $2" "$(cat "$run/stdout")"
 }
 # $1 the signal sent to strata while its stub pi hangs
 killed_with() {

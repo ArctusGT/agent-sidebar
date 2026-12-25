@@ -14,7 +14,7 @@
 #                                  agent's, if one stood, also opens its turn
 #   stop       Stop                the main turn closes; clears the main agent's wait
 #   agent-on   SubagentStart       one more subagent marker; an input `run_pid`,
-#                                  a field only `strata` sends, is written into
+#                                  a field only `ask-strata` sends, is written into
 #                                  it, and the gathers drop the marker once that
 #                                  process is gone (Claude Code's own markers
 #                                  carry none, whatever its payload holds)

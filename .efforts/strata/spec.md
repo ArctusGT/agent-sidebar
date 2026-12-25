@@ -52,7 +52,7 @@ its process is gone. A pi session's row carries a label,
 `[pi-<provider>]`, `[pi-strata]` for Strata; Claude rows carry none. A
 one-shot pi run, or one outside tmux, is not a session.
 
-agent-sidebar ships a `strata` skill and command. Claude passes a path and a
+agent-sidebar ships a `strata` skill and an `ask-strata` command. Claude passes a path and a
 question, and runs the command as a background Bash command, so it is told when
 the command ends. The command runs pi one-shot on the same host, with its
 Strata provider, reading the file there; only pi's answer is written to a

@@ -12,6 +12,6 @@ bin/claude-tmux-status claude-tmux-status
 bin/claude-sidebar claude-sidebar
 bin/xclip-from-workstation xclip
 skills/wrap/SKILL.md ~/.claude/skills/wrap/SKILL.md
-bin/strata strata
+bin/ask-strata ask-strata
 skills/strata/SKILL.md ~/.claude/skills/strata/SKILL.md
 pi/agent-sidebar.ts ~/.pi/agent/extensions/agent-sidebar.ts pi

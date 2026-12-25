@@ -22,7 +22,7 @@
 # shows it; false for no pane) and `active` (true where that window is the
 # active one of its tmux session, the one last used there; false for no
 # pane). Removes a subagent marker whose recorded pid is gone: Claude Code's
-# hooks leave markers with no pid, and `strata` one holding pi's. Removes the
+# hooks leave markers with no pid, and `ask-strata` one holding pi's. Removes the
 # files of a session whose
 # process is gone, which is how a killed session is cleared. Where Claude
 # Code keeps its own records, a session is live only while one of them, with
