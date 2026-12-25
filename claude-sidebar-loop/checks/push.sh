@@ -52,6 +52,8 @@ push() { PATH=$run/bin:$PATH "$sidebar" push "$@"; } # HOST, its report in the c
 home_of() { echo "$run/hosts/$1/home"; }
 bin_of() { echo "$run/hosts/$1/home/.local/bin"; }
 state_of() { echo "$run/hosts/$1/home/.local/state/claude-sidebar"; }
+# every path on host $1, and where its link $2 (under the host's HOME) goes and what it holds
+snapshot() { (cd "$run/hosts/$1" && find . | sort; readlink "home/$2"; cat "home/$2"); }
 names="claude-session-state claude-sessions claude-sidebar claude-statusline claude-tmux-status ask-strata"
 
 # the host holds exactly what was pushed from $2 (a checkout's HEAD): the six
@@ -169,10 +171,10 @@ check "a host with no claude on its PATH is named" grep -qx 'noclaude: pushed, n
 mkdir -p "$run/hosts/linked/home"
 HOME=$run/hosts/linked/home GIT_CONFIG=$run/linked.gitconfig "$repo/install.sh" host >"$run/install.out" 2>&1
 check "install.sh host linked its scripts for the next case" test -L "$run/hosts/linked/home/.local/bin/claude-sessions"
-before=$(cd "$run/hosts/linked" && find . | sort; readlink "$run/hosts/linked/home/.local/bin/claude-sessions")
+before=$(snapshot linked .local/bin/claude-sessions)
 push linked >"$run/linked.out" 2>&1
 check "a host with links is left untouched, and the report says so" grep -qx 'linked: left untouched' "$run/linked.out"
-check "its links are as they were and nothing was created" test "$(cd "$run/hosts/linked" && find . | sort; readlink "$run/hosts/linked/home/.local/bin/claude-sessions")" = "$before"
+check "its links are as they were and nothing was created" test "$(snapshot linked .local/bin/claude-sessions)" = "$before"
 
 # --tmux: the report to the log, the summary to tmux's message line
 printf '#!/bin/sh\necho "$@" >>"%s/messages"\n' "$run" >"$run/bin/tmux"
@@ -288,10 +290,10 @@ for case in linkedext-nopi linkedext-pi; do
 done
 echo "$run/stubpi:$base_path" >"$run/hosts/linkedext-pi/path"
 for case in linkedext-nopi linkedext-pi; do
-  before=$(cd "$run/hosts/$case" && find . | sort; readlink "$run/hosts/$case/home/$ext/agent-sidebar.ts"; cat "$run/hosts/$case/home/dot/ext.ts")
+  before=$(snapshot "$case" "$ext/agent-sidebar.ts")
   push $case >"$run/$case.out" 2>&1
   check "$case: the report says the host is left untouched" grep -qx "$case: left untouched" "$run/$case.out"
-  check "$case: none of its files changed" test "$(cd "$run/hosts/$case" && find . | sort; readlink "$run/hosts/$case/home/$ext/agent-sidebar.ts"; cat "$run/hosts/$case/home/dot/ext.ts")" = "$before"
+  check "$case: none of its files changed" test "$(snapshot "$case" "$ext/agent-sidebar.ts")" = "$before"
 done
 check "a host without pi has no ~/.pi at all" test ! -e "$(home_of plain)/.pi"
 check "the stamp is the same with and without pi" test "$(cat "$(state_of withpi)/stamp")" = "$(cat "$(state_of plain)/stamp")"

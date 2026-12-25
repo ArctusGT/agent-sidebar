@@ -195,7 +195,8 @@
 #                     host where any of the scripts in ~/.local/bin, a skill,
 #                     or a file that needs a command (the pi extension is
 #                     one), is a link, as its own install.sh host makes them,
-#                     is left untouched, whether or not it has the command. The last line of the report is its summary.
+#                     is left untouched, whether or not it has the
+#                     command. The last line of the report is its summary.
 #                     With --tmux, as the picker's :connect runs it, the
 #                     report goes to ${TMPDIR:-/tmp}/claude-sidebar.log and
 #                     the summary to tmux's message line. What a push put on a
@@ -398,7 +399,7 @@ for needs_dir in "$stage"/needs/*; do
   (cd "$needs_dir" && find . -type f) | sed "s|^\./|${needs_dir##*/} |" >>"$stage/candidates"
 done
 # a link counts whether or not the host has the command a file needs
-while read -r cmd rel; do
+while read -r _ rel; do
   [ -L "$HOME/$rel" ] && linked="$linked ~/$rel"
 done <"$stage/candidates"
 if [ -n "$linked" ]; then
@@ -444,9 +445,8 @@ done
 # a file that needs a command is put only where the host has it on its PATH or
 # in ~/.local/bin. Another file in the same directory is never touched
 while read -r cmd rel; do
-  if [ "$cmd" = - ]; then
-    from=$stage/home/$rel
-  else
+  from=$stage/home/$rel
+  if [ "$cmd" != - ]; then
     PATH=$bin:$PATH command -v "$cmd" >/dev/null 2>&1 || continue
     from=$stage/needs/$cmd/$rel
   fi
