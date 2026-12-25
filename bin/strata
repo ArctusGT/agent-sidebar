@@ -3,21 +3,24 @@
 # Runs `pi -p` once, with the file as its input, and writes only pi's answer to
 # a result file; prints that file's path and nothing else. The caller (a Claude
 # session) never reads the file at PATH. While it runs, the calling Claude
-# session, the nearest `claude` process above this command, shows one subagent
-# more in the sidebar, cleared however this ends (a SIGKILL cannot be caught).
+# session, named by CLAUDE_CODE_SESSION_ID, shows one subagent more in the
+# sidebar, cleared however this ends (a SIGKILL cannot be caught).
 #   PATH      a file pi reads, as `@PATH`
 #   QUESTION  what to ask about it; not starting with `-`, which pi reads as a flag
 # Result file: ${TMPDIR:-/tmp}/strata.XXXXXX/answer.txt, in a directory only
-# the caller can open. On success it holds pi's stdout. On failure it holds
-# the reason: this command's own line, then what pi printed.
+# the caller can open. On success it holds pi's stdout. On failure, or when a
+# TERM, INT or HUP ends the command, it holds the reason alone: this command's
+# own `strata:` line, then pi's stderr; pi's stdout never, as it may be partial.
 # Exit status:
 #   0  pi answered; the result file holds the answer
 #   1  no answer: pi not on the PATH, PATH unreadable, or pi exited nonzero
 #      (measured with pi 1.11.0 against Strata: a wrong API key prints
 #      `401: ... missing or wrong API key` and pi exits 1); the result file
 #      holds the reason, never a partial answer
+#  129, 130, 143  ended by HUP, INT or TERM; the result file holds the reason
 #   2  usage
-# Environment: STRATA_PROVIDER (default strata) and STRATA_MODEL (default
+# Environment: CLAUDE_CODE_SESSION_ID (set by Claude Code's Bash tool) names the
+# session that shows the subagent; unset, none is shown. STRATA_PROVIDER (default strata) and STRATA_MODEL (default
 # qwen4-35b-a3b-balanced) choose pi's provider and model, named explicitly so a
 # pi default can never send the file to another provider. The provider's
 # endpoint, proxy and API key are pi's own settings; this command sets and
@@ -32,22 +35,7 @@ model=${STRATA_MODEL:-qwen4-35b-a3b-balanced}
 result_dir=$(mktemp -d "${TMPDIR:-/tmp}/strata.XXXXXX") || exit 1
 result=$result_dir/answer.txt
 agent_id=strata-$$
-state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/claude-sessions
-pi_pid= session=
-
-# The calling session's id: the state file whose pid is the nearest ancestor
-# named claude, as claude-session-state finds it. Empty outside a Claude session.
-calling_session() {
-  local pid=$PPID comm
-  while ((pid > 1)); do
-    comm=$(ps -o comm= -p "$pid") || return
-    if [[ ${comm##*/} == claude || ${comm##*/} =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-      jq -r --argjson p "$pid" 'select(.pid == $p) | .session_id' "$state_dir"/*.json 2>/dev/null | head -n 1
-      return
-    fi
-    pid=$(ps -o ppid= -p "$pid" | tr -d ' ')
-  done
-}
+pi_pid= session=${CLAUDE_CODE_SESSION_ID:-}
 
 # the marker event $1 (agent-on or agent-off) for the calling session
 marker() {
@@ -63,24 +51,22 @@ finish() {
   rm -f "$result_dir/out" "$result_dir/err"
   echo "$result"
 }
-# a signal ends the command with the status the shell gives it
 trap finish EXIT
-trap 'exit 143' TERM
-trap 'exit 130' INT
-trap 'exit 129' HUP
 
-fail() { # $1 reason; the rest, pi's own output files
-  { echo "strata: $1"; shift; cat "$@" 2>/dev/null; } >"$result"
-  exit 1
+fail() { # $1 reason, $2 exit status, $3.. files whose text follows the reason
+  local reason=$1 status=$2
+  shift 2
+  { echo "strata: $reason"; cat "$@" 2>/dev/null; } >"$result"
+  exit "$status"
 }
+trap 'fail "killed by TERM" 143 "$result_dir/err"' TERM
+trap 'fail "killed by INT" 130 "$result_dir/err"' INT
+trap 'fail "killed by HUP" 129 "$result_dir/err"' HUP
 
-command -v pi >/dev/null || fail "pi is not on the PATH"
-[[ -r $file && -f $file ]] || fail "$file is not a readable file"
+command -v pi >/dev/null || fail "pi is not on the PATH" 1
+[[ -r $file && -f $file ]] || fail "$file is not a readable file" 1
 
-if command -v claude-session-state >/dev/null; then
-  session=$(calling_session)
-  marker agent-on
-fi
+command -v claude-session-state >/dev/null && marker agent-on
 
 # in the background, waited for, so a signal reaches the trap while pi runs;
 # stdin closed, which pi would otherwise read as part of the prompt
@@ -93,5 +79,5 @@ pi_pid=
 if ((status == 0)); then
   mv "$result_dir/out" "$result"
 else
-  fail "pi exited with status $status" "$result_dir/out" "$result_dir/err"
+  fail "pi exited with status $status" 1 "$result_dir/err"
 fi

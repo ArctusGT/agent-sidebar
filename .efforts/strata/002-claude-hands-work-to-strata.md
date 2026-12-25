@@ -50,9 +50,7 @@ agent at all.
 - The subagent markers `claude-session-state` keeps per session, through
   its `agent-on` and `agent-off` events keyed by `session_id` and
   `agent_id`, which the command raises and clears for its run
-- Which session called: the nearest `claude` process above the command,
-  as `claude-session-state` finds it, and the state file whose pid is that
-  process
+- Which session called: `CLAUDE_CODE_SESSION_ID`, which Claude Code's Bash tool sets (measured equal to the hooks' session id), in place of walking up to the nearest `claude` process
 
 **Acceptance criteria:**
 - [ ] **Maintainer:** On the Mac, with pi installed and its Strata provider
