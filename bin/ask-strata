@@ -20,9 +20,10 @@
 #   0  pi answered; the result file holds the answer
 #   1  no answer: pi not on the PATH, PATH unreadable, or pi exited nonzero
 #      (measured on the Mac with pi 1.11.0 against Strata, the file made by
-#      `echo "The canary is BLUE-HERON-42." > /tmp/strata-probe.txt`: `pi -p
-#      --provider strata --model qwen4-35b-a3b-balanced --api-key wrong-key "What is the
-#      canary in this file?" @/tmp/strata-probe.txt` printed `401:
+#      `echo "The canary is BLUE-HERON-42." > /tmp/strata-probe.txt`:
+#      `pi -p --provider strata --model qwen4-35b-a3b-balanced
+#      --api-key wrong-key "What is the canary in this file?"
+#      @/tmp/strata-probe.txt` printed `401:
 #      {"type":"authentication_error","message":"missing or wrong API key"}`
 #      on stderr, gone with `2>/dev/null`, and exited 1); the result file
 #      holds the reason, never a partial answer
