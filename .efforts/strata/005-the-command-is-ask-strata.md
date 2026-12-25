@@ -38,7 +38,7 @@ other program's handling of a file path is unknown.
       untouched (validated by: test)
 - [x] The skill names `ask-strata` and no `strata` command (validated by:
       test)
-- [ ] **Maintainer:** On linux-ws, after pulling and running `install.sh`,
+- [x] **Maintainer:** On linux-ws, after pulling and running `install.sh`,
       `command -v ask-strata` finds this repo's command and
       `~/.local/bin/strata` still points into `~/.local/share/strata/`
 
