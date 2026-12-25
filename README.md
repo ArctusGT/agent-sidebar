@@ -1,8 +1,8 @@
 # agent-sidebar
 
 For whoever builds, checks or runs the Claude sessions sidebar: a tmux frame
-listing the Claude sessions in recent use on this host and on each remote host
-it reaches, with the rest in its Option-Space (`M-Space`) picker.
+listing the Claude and pi sessions in recent use on this host and on each
+remote host it reaches, with the rest in its Option-Space (`M-Space`) picker.
 
 ## Build and check
 
@@ -72,10 +72,13 @@ one of them or in `~`, and `xclip`, a stand-in for Claude Code's image paste
 (below), which `push` leaves off a host with a real one, and removes where an
 earlier push left it. It also holds the `wrap` skill, at
 `~/.claude/skills/wrap/SKILL.md`, which the picker's `:wrap` types into a
-session so its agent reports what is left before it is closed.
+session so its agent reports what is left before it is closed. Where `pi` is
+found, it holds the pi extension too, `pi/agent-sidebar.ts`, put at
+`~/.pi/agent/extensions/agent-sidebar.ts` beside any other extension there,
+which it leaves alone.
 `claude-sidebar push --help` says the rest: the state a host keeps, and its
-`~/.claude/settings.json`. A host where any of the five scripts, or the skill,
-is a link, as its own `install.sh host` makes them, is left untouched.
+`~/.claude/settings.json`. A host where any of the five scripts, the skill or the
+extension is a link, as its own `install.sh host` makes them, is left untouched.
 
 ## What a host's configuration wires in
 
@@ -88,6 +91,10 @@ each a command under `~/.local/bin/` (`claude-session-state --help` says what
 each event does). They are listed in `host-settings.json`; `push --help` says
 when it becomes the host's `settings.json`. A host with settings of its own gets
 those hooks added by hand.
+
+**pi** (`~/.pi/agent/extensions/agent-sidebar.ts`): the extension that records
+each pi session's state, as the Claude hooks do, put only where `pi` is found.
+A pi run outside tmux, or a one-shot `pi -p`, is not a session.
 
 **The usual tmux**, the one the frame's right pane attaches to:
 
@@ -175,12 +182,12 @@ each connection and the sshd line is not needed.
 
 ## The sidebar
 
-The sidebar lists every Claude session on the workstation and on each host
+The sidebar lists every Claude and pi session on the workstation and on each host
 its hosts file lists, under one heading per host, but for a session idle past
 the stale cutoff with nothing running, which leaves the sidebar for the top of
 the `M-Space` picker. A repo holding a hotkey also keeps it in its slot, behind
 any session of that repo that is not stale. Each entry
-shows Clawd, Claude Code's mascot, beside its number, repo, name, then state,
+shows Clawd, Claude Code's mascot, beside its number, repo, a dim agent label (`[claude]`, or `[pi-<provider>]`, `[pi-strata]` for Strata) after the repo, name, then state,
 time in that state, a magenta `●` where its window carries `@claude_wait` (a
 turn ended or a question came while nobody looked; the sidebar is what
 shows it), the first six characters of its session id, dimmed (for a session

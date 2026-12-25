@@ -380,11 +380,10 @@ impl Entry {
         // the repo the entry is grouped by, its cwd from a host whose
         // claude-sessions gives no repo
         let repo = session.repo.as_deref().unwrap_or(&session.cwd);
-        let repo_text = format!(
-            " {} {tag}{}\n",
-            number_text.as_deref().unwrap_or(" "),
-            last_part(repo)
-        );
+        // dim after the repo, the agent and provider the session runs
+        let label = format!("{DIM}{}\x1b[22m{dim}", session.label());
+        let shown_number = number_text.as_deref().unwrap_or(" ");
+        let repo_text = format!(" {shown_number} {tag}{} {label}\n", last_part(repo));
         let name_text = format!(
             "   {}\n",
             session
@@ -1165,7 +1164,13 @@ mod tests {
 
     /// an item's number, repo and the last word of its first display line
     fn summary(item: &[String]) -> String {
-        let word = item[7].lines().next().unwrap().split_whitespace().last();
+        // the repo line, less the label every session of these hosts carries
+        let line = item[7].lines().next().unwrap();
+        let word = line
+            .strip_suffix(" [claude]")
+            .unwrap_or(line)
+            .split_whitespace()
+            .last();
         format!("{}|{}|{}", item[4], item[6], word.unwrap_or_default())
     }
 

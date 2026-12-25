@@ -161,4 +161,34 @@ installs_without_cargo() {
 }
 check "host: with PATH lacking cargo, installs: it builds nothing" installs_without_cargo
 
+# the pi extension: linked where pi is on the PATH, beside an extension another
+# tool put there, which stays as it was; none where pi is not
+no_pi=$(path_without pi)
+mkdir -p "$run/stubpi"
+printf '#!/bin/sh\nexit 0\n' >"$run/stubpi/pi"
+chmod +x "$run/stubpi/pi"
+extension_dir() { echo "$run/$1/.pi/agent/extensions"; } # $1 case
+
+# whether host under HOME=$run/$1, with pi on the PATH and another tool's
+# extension already in pi's extensions directory, links ours there and leaves
+# the other one's bytes as they were
+links_beside_another() { # $1 case
+  local dir
+  dir=$(extension_dir "$1")
+  mkdir -p "$dir"
+  echo 'export default function () {}' >"$dir/herdr-agent-state.ts"
+  ( PATH=$run/stubpi:$no_pi; install_in "$1" host ) &&
+    [[ $(readlink "$dir/agent-sidebar.ts") == "$repo/pi/agent-sidebar.ts" ]] &&
+    [[ $(cat "$dir/herdr-agent-state.ts") == 'export default function () {}' ]] &&
+    [[ $(ls "$dir" | tr '\n' ' ') == 'agent-sidebar.ts herdr-agent-state.ts ' ]]
+}
+check "pi on the PATH: the extension is linked beside another tool's, which is unchanged" links_beside_another pi-host
+
+# whether host under HOME=$run/$1, with no pi on the PATH, puts nothing in pi's directory
+no_extension_without_pi() { # $1 case
+  ( PATH=$no_pi; ! command -v pi >/dev/null && install_in "$1" host ) &&
+    [[ ! -e $run/$1/.pi ]]
+}
+check "no pi on the PATH: nothing goes under ~/.pi" no_extension_without_pi no-pi-host
+
 exit $fail

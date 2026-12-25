@@ -30,7 +30,8 @@ sidebar=$run/co/bin/claude-sidebar
 
 # a stub ssh: the host named is a HOME of its own, with the PATH in its `path`
 # file (else the one that has no xclip), run through sh as ssh's remote would
-base_path=$(path_without xclip)
+# neither a real xclip nor pi, which the stub hosts then add as the case needs
+base_path=$(PATH=$(path_without xclip) path_without pi)
 cat >"$run/bin/ssh" <<STUB
 #!/bin/sh
 while [ "\${1#-}" != "\$1" ]; do
@@ -258,4 +259,20 @@ echo '{"hooks": {}}' >"$(settings_of ownfile)"
 push ownfile >"$run/stale-settings.out" 2>&1
 check "a stale copy of the sidebar's settings.json is kept, and reported as differing" grep -q "ownfile: settings.json: it differs from host-settings.json at HEAD, left as it is; push --settings" "$run/stale-settings.out"
 check "and is as it was" test "$(cat "$(settings_of ownfile)")" = '{"hooks": {}}'
+# the pi extension goes only where pi is on the host's PATH, beside another
+# tool's extension, which is left as it was
+ext=.pi/agent/extensions
+mkdir -p "$run/stubpi" "$run/hosts/withpi/home/$ext"
+printf '#!/bin/sh\nexit 0\n' >"$run/stubpi/pi"
+chmod +x "$run/stubpi/pi"
+echo "$run/stubpi:$base_path" >"$run/hosts/withpi/path"
+echo 'export default function () {}' >"$run/hosts/withpi/home/$ext/herdr-agent-state.ts"
+push withpi >"$run/withpi.out" 2>&1
+check "a host with pi: the extension is pushed, as HEAD has it" test "$(cat "$(home_of withpi)/$ext/agent-sidebar.ts")" = "$(git -C "$run/co" show HEAD:pi/agent-sidebar.ts)"
+check "its report says so" grep -qx "withpi: pushed ~/$ext/agent-sidebar.ts" "$run/withpi.out"
+check "another tool's extension there is as it was" test "$(cat "$(home_of withpi)/$ext/herdr-agent-state.ts")" = 'export default function () {}'
+check "and nothing else is in the directory" test "$(ls "$(home_of withpi)/$ext" | tr '\n' ' ')" = 'agent-sidebar.ts herdr-agent-state.ts '
+check "a host without pi has no ~/.pi at all" test ! -e "$(home_of plain)/.pi"
+check "the stamp is the same with and without pi" test "$(cat "$(state_of withpi)/stamp")" = "$(cat "$(state_of plain)/stamp")"
+second_push_changes_nothing withpi >/dev/null 2>&1 && echo "ok    a second push to the host with pi changes nothing" || { echo "FAIL  a second push to the host with pi changes nothing"; fail=1; }
 exit $fail
