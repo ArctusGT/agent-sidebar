@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A Claude session hands a question about a file to the Strata model through pi on the same host, run in the background as its subagent, so data Claude may not see is read by our own model and only the answer reaches Claude
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** []
 
 **Current behavior:**
