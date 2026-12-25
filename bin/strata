@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# strata PATH QUESTION: hand a question about a file to the Strata model, through pi on this host.
+# Runs `pi -p` once, with the file as its input, and writes only pi's answer to
+# a result file; prints that file's path and nothing else. The caller (a Claude
+# session) never reads the file at PATH. While it runs, the calling Claude
+# session, named by CLAUDE_CODE_SESSION_ID, shows one subagent more in the
+# sidebar, cleared however this ends. The marker holds pi's pid, the run
+# itself, so after a SIGKILL of this command, which no trap catches, it lasts
+# while pi runs and the gathers drop it once pi is gone.
+#   PATH      a file pi reads, as `@PATH`
+#   QUESTION  what to ask about it; not starting with `-`, which pi reads as a flag
+# Result file: ${TMPDIR:-/tmp}/strata.XXXXXX/answer.txt, in a directory only
+# the caller can open. On success it holds pi's stdout. On failure, or when a
+# TERM, INT or HUP ends the command, it holds the reason: this command's
+# own `strata:` line, then pi's stderr as pi printed it (which may quote the
+# file); pi's stdout never, as it may be partial.
+# Exit status:
+#   0  pi answered; the result file holds the answer
+#   1  no answer: pi not on the PATH, PATH unreadable, or pi exited nonzero
+#      (measured on the Mac with pi 1.11.0 against Strata, the file made by
+#      `echo "The canary is BLUE-HERON-42." > /tmp/strata-probe.txt`: `pi -p
+#      --provider strata --model qwen4-35b-a3b-balanced --api-key wrong-key "What is the
+#      canary in this file?" @/tmp/strata-probe.txt` printed `401:
+#      {"type":"authentication_error","message":"missing or wrong API key"}`
+#      and exited 1); the result file
+#      holds the reason, never a partial answer
+#  129, 130, 143  ended by HUP, INT or TERM; the result file holds the reason
+#   2  usage
+# Environment: CLAUDE_CODE_SESSION_ID (set by Claude Code's Bash tool) names the
+# session that shows the subagent; unset, none is shown. STRATA_PROVIDER
+# (default strata) and STRATA_MODEL (default qwen4-35b-a3b-balanced) choose
+# pi's provider and model, named explicitly so a pi default can never send the
+# file to another provider. The provider's
+# endpoint, proxy and API key are pi's own settings; this command sets and
+# reads none. Writes only the result directory and the session's subagent marker.
+usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
+[[ $1 == --help ]] && { usage; exit 0; }
+(( $# == 2 )) || { usage >&2; exit 2; }
+file=$1 question=$2
+provider=${STRATA_PROVIDER:-strata}
+model=${STRATA_MODEL:-qwen4-35b-a3b-balanced}
+
+result_dir=$(mktemp -d "${TMPDIR:-/tmp}/strata.XXXXXX") || exit 1
+result=$result_dir/answer.txt
+agent_id=strata-$$
+session_id=${CLAUDE_CODE_SESSION_ID:-}
+pi_pid= # the running pi, while there is one
+
+# the marker event $1 (agent-on or agent-off) for the calling session; $2 the
+# pid of the run, which the gathers watch to drop the marker if this command
+# dies without clearing it
+marker() { # $1 event, $2 pid (agent-on only)
+  [[ -n $session_id ]] || return 0
+  jq -nc --arg s "$session_id" --arg a "$agent_id" --arg p "${2:-}" \
+    '{session_id: $s, agent_id: $a} + (if $p == "" then {} else {run_pid: ($p | tonumber)} end)' |
+    claude-session-state "$1" 2>/dev/null
+}
+
+# however this ends: stop pi if it still runs, clear the marker, print the path
+finish() {
+  [[ -n $pi_pid ]] && kill "$pi_pid" 2>/dev/null
+  marker agent-off
+  rm -f "$result_dir/out" "$result_dir/err"
+  echo "$result"
+}
+trap finish EXIT
+
+fail() { # $1 reason, $2 exit status, $3.. files whose text follows the reason
+  local reason=$1 status=$2
+  shift 2
+  { echo "strata: $reason"; cat "$@" 2>/dev/null; } >"$result"
+  exit "$status"
+}
+trap 'fail "killed by TERM" 143 "$result_dir/err"' TERM
+trap 'fail "killed by INT" 130 "$result_dir/err"' INT
+trap 'fail "killed by HUP" 129 "$result_dir/err"' HUP
+
+command -v pi >/dev/null || fail "pi is not on the PATH" 1
+[[ -r $file && -f $file ]] || fail "$file is not a readable file" 1
+
+# in the background, waited for, so a signal reaches the trap while pi runs;
+# stdin closed, which pi would otherwise read as part of the prompt
+pi -p --provider "$provider" --model "$model" "$question" "@$file" \
+  </dev/null >"$result_dir/out" 2>"$result_dir/err" &
+pi_pid=$!
+marker agent-on "$pi_pid"
+wait "$pi_pid"
+status=$?
+pi_pid=
+if ((status == 0)); then
+  mv "$result_dir/out" "$result"
+else
+  fail "pi exited with status $status" 1 "$result_dir/err"
+fi

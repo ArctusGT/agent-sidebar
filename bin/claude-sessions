@@ -21,7 +21,9 @@
 # when a turn ends or a question comes while no client but an ssh-tmux relay's
 # shows it; false for no pane) and `active` (true where that window is the
 # active one of its tmux session, the one last used there; false for no
-# pane). Removes the files of a session whose
+# pane). Removes a subagent marker whose recorded pid is gone: Claude Code's
+# hooks leave markers with no pid, and `strata` one holding pi's. Removes the
+# files of a session whose
 # process is gone, which is how a killed session is cleared. Where Claude
 # Code keeps its own records, a session is live only while one of them, with
 # a live pid, names it. A pi session, whose state file the pi
@@ -191,9 +193,16 @@ stopped() { # $1 session id, $2 marker
 }
 
 # session $1's count of running subagents: its markers less the stopped ones
+# and less those whose recorded pid is gone, which are removed. A marker with
+# no pid is Claude Code's own
 running_subagents() { # $1 session id
-  local marker count=0
+  local marker pid count=0
   for marker in "$dir/$1.agents"/*; do
+    pid=$(<"$marker")
+    if [[ -n $pid ]] && ! kill -0 "$pid" 2>/dev/null; then
+      rm -f "$marker"
+      continue
+    fi
     stopped "$1" "${marker##*/}" || count=$((count + 1))
   done
   echo "$count"

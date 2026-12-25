@@ -583,12 +583,21 @@ fn shell_parent(line: &str) -> Option<String> {
 }
 
 /// session `id`'s running subagents: the files in its `.agents`, less
-/// dotfiles and less the stopped ones
+/// dotfiles, less the stopped ones and less those whose recorded pid is gone,
+/// which are removed. A marker with no pid is Claude Code's own
 fn subagents(dir: &Path, id: &str, home: &Path) -> usize {
     fs::read_dir(dir.join(format!("{id}.agents"))).map_or(0, |entries| {
         entries
             .flatten()
             .filter(|e| !e.file_name().as_encoded_bytes().starts_with(b"."))
+            .filter(|e| {
+                let pid = fs::read_to_string(e.path()).unwrap_or_default();
+                let gone = !pid.trim().is_empty() && !alive(&Value::String(pid.trim().to_string()));
+                if gone {
+                    remove(&e.path());
+                }
+                !gone
+            })
             .filter(|e| !stopped(home, id, &e.file_name().to_string_lossy()))
             .count()
     })
