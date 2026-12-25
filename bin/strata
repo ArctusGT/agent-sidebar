@@ -8,7 +8,9 @@
 # itself, so after a SIGKILL of this command, which no trap catches, it lasts
 # while pi runs and the gathers drop it once pi is gone.
 #   PATH      a file pi reads, as `@PATH`
-#   QUESTION  what to ask about it; one starting with `-` is refused, as pi would read it as a flag
+#   QUESTION  what to ask about it; passed after `--`, so pi never reads it as an option
+#             (pi 1.11.0's argument parser, dist/cli/args.js, takes every argument after
+#             `--` as a message, except one starting with `@`, which it attaches as a file)
 # Result file: ${TMPDIR:-/tmp}/strata.XXXXXX/answer.txt, in a directory only
 # the caller can open. On success it holds pi's stdout. On failure, or when a
 # TERM, INT or HUP ends the command, it holds the reason: this command's
@@ -16,8 +18,7 @@
 # file); pi's stdout never, as it may be partial.
 # Exit status:
 #   0  pi answered; the result file holds the answer
-#   1  no answer: QUESTION starts with `-`, pi not on the PATH, PATH unreadable,
-#      or pi exited nonzero
+#   1  no answer: pi not on the PATH, PATH unreadable, or pi exited nonzero
 #      (measured on the Mac with pi 1.11.0 against Strata, the file made by
 #      `echo "The canary is BLUE-HERON-42." > /tmp/strata-probe.txt`: `pi -p
 #      --provider strata --model qwen4-35b-a3b-balanced --api-key wrong-key "What is the
@@ -76,13 +77,12 @@ trap 'fail "killed by TERM" 143 "$result_dir/err"' TERM
 trap 'fail "killed by INT" 130 "$result_dir/err"' INT
 trap 'fail "killed by HUP" 129 "$result_dir/err"' HUP
 
-[[ $question != -* ]] || fail "the question starts with '-', which pi would read as an option" 1
 command -v pi >/dev/null || fail "pi is not on the PATH" 1
 [[ -r $file && -f $file ]] || fail "$file is not a readable file" 1
 
 # in the background, waited for, so a signal reaches the trap while pi runs;
 # stdin closed, which pi would otherwise read as part of the prompt
-pi -p --provider "$provider" --model "$model" "$question" "@$file" \
+pi -p --provider "$provider" --model "$model" -- "$question" "@$file" \
   </dev/null >"$result_dir/out" 2>"$result_dir/err" &
 pi_pid=$!
 marker agent-on "$pi_pid"
