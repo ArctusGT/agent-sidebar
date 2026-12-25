@@ -111,7 +111,7 @@ shell_parent_pids=$(ps -A -o ppid= -o args= 2>/dev/null |
 session_pids() {
   # jq given no files reads the caller's stdin
   ((${#state_files[@]})) || return 0
-  # a pi session lives by its own pid, as the loop's Agent::lives_by_own_pid has it
+  # a pi session lives by its own pid, as the loop's liveness rule has it
   jq -r --argjson records "$records" '(input_filename | sub(".*/"; "") | rtrimstr(".json")) as $sid
     | [$sid, (if $records == {} or .agent == "pi" then .pid else $records[$sid].pid end // ""),
        $records[$sid].cwd // .cwd // "", (.turn // false)]
