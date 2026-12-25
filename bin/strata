@@ -35,7 +35,8 @@ model=${STRATA_MODEL:-qwen4-35b-a3b-balanced}
 result_dir=$(mktemp -d "${TMPDIR:-/tmp}/strata.XXXXXX") || exit 1
 result=$result_dir/answer.txt
 agent_id=strata-$$
-pi_pid= session=${CLAUDE_CODE_SESSION_ID:-}
+session=${CLAUDE_CODE_SESSION_ID:-}
+pi_pid= # the running pi, while there is one
 
 # the marker event $1 (agent-on or agent-off) for the calling session
 marker() {
@@ -66,7 +67,7 @@ trap 'fail "killed by HUP" 129 "$result_dir/err"' HUP
 command -v pi >/dev/null || fail "pi is not on the PATH" 1
 [[ -r $file && -f $file ]] || fail "$file is not a readable file" 1
 
-command -v claude-session-state >/dev/null && marker agent-on
+marker agent-on
 
 # in the background, waited for, so a signal reaches the trap while pi runs;
 # stdin closed, which pi would otherwise read as part of the prompt

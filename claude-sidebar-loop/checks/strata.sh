@@ -134,19 +134,25 @@ check "after it ends: both gathers count none" counts_are 0
 check "after it ends: no marker file remains" test "$(markers)" = 0
 reset
 
+# the pid of the strata that runs pi $1: pi's parent
+strata_of() { ps -o ppid= -p "$1" | tr -d ' '; }
+# whether, once strata ended on signal $2, pi $1 is stopped, no subagent is
+# counted, no marker remains and the result file says which signal
+ended_cleanly() { # $1 pi's pid, $2 the signal
+  sleep 0.3
+  ! kill -0 "$1" 2>/dev/null && counts_are 0 && [[ $(markers) == 0 ]] &&
+    grep -q "^strata: killed by $2" "$(cat "$run/stdout")"
+}
 # $1 the signal sent to strata while its stub pi hangs
 killed_with() {
   KEEP=1 PI_MODE=hang session "$run/data.txt" "q" &
   appears "$run/pi.log.pid" || { echo "the stub pi never started" >&2; return 1; }
   counts_are 1 || { echo "no subagent counted while it ran" >&2; return 1; }
-  local pi_pid strata_pid
+  local pi_pid
   pi_pid=$(cat "$run/pi.log.pid")
-  strata_pid=$(ps -o ppid= -p "$pi_pid" | tr -d ' ')
-  kill -"$1" "$strata_pid"
+  kill -"$1" "$(strata_of "$pi_pid")"
   appears "$run/status" || { echo "strata outlived the signal" >&2; return 1; }
-  sleep 0.3
-  ! kill -0 "$pi_pid" 2>/dev/null && counts_are 0 && [[ $(markers) == 0 ]] &&
-    grep -q "^strata: killed by $1" "$(cat "$run/stdout")"
+  ended_cleanly "$pi_pid" "$1"
 }
 for sig in TERM HUP; do
   check "killed with $sig: pi is stopped, the count is none, the marker is gone and the result says why" killed_with "$sig"
