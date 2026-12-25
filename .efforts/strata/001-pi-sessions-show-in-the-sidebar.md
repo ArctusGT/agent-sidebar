@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A pi session is listed, jumped to and given a clawd like a Claude session, labelled by its provider where it is pi, so work on a local model is seen beside Claude's and a session open in the wrong project is noticed
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** []
 
 **Current behavior:**
@@ -61,7 +61,7 @@ waiting and idle apart.
       pi's extensions directory, and to one without `pi` does not
 - [x] An extension already in that directory is left unchanged by `push`
       and `install.sh`
-- [ ] **Maintainer:** A pi session on the Mac, working against Strata on
+- [x] **Maintainer:** A pi session on the Mac, working against Strata on
       model-host through the tailnet proxy, shows in the Mac's sidebar as
       `[pi-strata]` with a clawd that runs while it works and stands when it
       settles, and jumping to it shows its pane
