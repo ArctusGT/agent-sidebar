@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** The `strata` command's question, or its caller's environment, can steer pi to a provider other than Strata, so a sensitive file could reach Anthropic through the route meant to keep it away
-**Status:** ready-for-agent
+**Status:** ready-for-closure
 **blocked-by:** []
 
 **Current behavior:**
@@ -21,31 +21,32 @@ spec's Unwanted: the contents of a file handed to Strata reaching Anthropic
 through this route.
 
 **Desired behavior:**
-- A question that pi would read as an option is refused before pi runs:
-  the command exits nonzero, with the reason in the result file, and pi is
-  never started
-- The provider and model pi runs with cannot be chosen by the command's
-  caller, through its arguments or its environment
+- A question that pi would read as an option reaches pi as the question,
+  after `--`
+- The provider and model pi runs with cannot be chosen through the
+  command's arguments or variables of its own
 - A question that only contains a `-` past its first character is passed as
   it is
 
 **Key interfaces:**
 - `strata PATH QUESTION`, its argument checks, and its `--help`
 - The `strata` skill, which tells Claude how to word a question
-- pi's command line, `pi -p --provider … --model … "<question>" "@<path>"`;
-  whether pi accepts `--` to end its options is unmeasured, so refusing is
-  the route that needs no measurement
+- pi's command line, `pi -p --provider … --model … -- "<question>" "@<path>"`;
+  pi 1.11.0's parser (`dist/cli/args.js`) takes every argument after `--` as
+  a message, except one starting with `@`, which it reads as a file
 
 **Acceptance criteria:**
-- [ ] With a stub `pi`, a question starting with `-` exits nonzero, names
-      the reason in the result file, and the stub is never run
+- [x] With a stub `pi`, a question starting with `-` reaches pi as the
+      question, after `--`
       (validated by: test)
-- [ ] With a stub `pi`, `STRATA_PROVIDER` and `STRATA_MODEL` set in the
+- [x] With a stub `pi`, `STRATA_PROVIDER` and `STRATA_MODEL` set in the
       environment change nothing in pi's arguments (validated by: test)
-- [ ] With a stub `pi`, a question with a `-` inside it reaches pi
+- [x] With a stub `pi`, a question with a `-` inside it reaches pi
       unchanged (validated by: test)
 
 **Out of scope:**
 - A question starting with `@`, which pi reads as another file to attach:
   that file still goes only to Strata
+- pi's own configuration and environment (its agent directory, proxy
+  variables, its `models.json`), which reach pi whoever runs it
 - Choosing between Strata servers or models, which the spec leaves out

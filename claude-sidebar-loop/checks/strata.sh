@@ -5,9 +5,9 @@
 # contents appear in the result only where the stub's answer quotes them; and
 # while it runs the calling session counts one subagent more in both gathers
 # (claude-sessions and `claude-sidebar-loop sessions`), none once it ends,
-# including when it is killed (TERM, HUP, KILL). Not INT: a command started in the
-# background by a non-interactive shell inherits INT ignored, which no trap can
-# undo, so only a terminal's Ctrl-C reaches it.
+# including when it is killed (TERM, HUP, KILL). Not INT: a command started in
+# the background by a non-interactive shell inherits INT ignored, which no trap
+# can undo, so only a terminal's Ctrl-C reaches it.
 #   strata.sh        (BINARY chooses the claude-sidebar-loop, as in lib.sh)
 # The calling session is a stub: a copy of bash named `claude`, which writes
 # the session's state file with its own pid and runs `strata` below it with
@@ -77,7 +77,7 @@ check "an answer: stdout is the result path alone" test "$(wc -l <"$run/stdout" 
 check "an answer: the file's contents appear nowhere in what it printed or in the result" \
   bash -c '! grep -rq "$0" "$1/stdout" "$1/stderr" "$(dirname "$(cat "$1/stdout")")"' "$canary" "$run"
 check "an answer: pi runs one-shot with the Strata provider and model, the question and the file" \
-  test "$(sed -n 1,7p "$run/pi.log" | tr '\n' ' ')" = "-p --provider strata --model qwen4-35b-a3b-balanced what is the canary? @$run/data.txt "
+  test "$(sed -n 1,8p "$run/pi.log" | tr '\n' ' ')" = "-p --provider strata --model qwen4-35b-a3b-balanced -- what is the canary? @$run/data.txt "
 check "an answer: pi's stdin is empty" test "$(tail -1 "$run/pi.log" | tr -d ' ')" = 0
 result_dir=$(dirname "$(cat "$run/stdout")")
 check "an answer: the result directory is private" test "$(stat -c %a "$result_dir" 2>/dev/null || stat -f %Lp "$result_dir")" = 700
@@ -99,6 +99,22 @@ check "a pi whose stderr quotes the file: the result holds it as is, under the r
   bash -c 'test "$(sed -n 1p "$0")" = "strata: pi exited with status 1" && grep -q "^stderr says: the canary is $1" "$0"' "$(cat "$run/stdout")" "$canary"
 check "a pi whose stderr quotes the file: stdout is the path alone" \
   bash -c 'test "$(wc -l <"$0/stdout" | tr -d " ")" = 1 && ! grep -q "$1" "$0/stdout"' "$run" "$canary"
+
+# a question starting with -: pi gets it as a message, after --
+PI_MODE=answer run_strata "$run/data.txt" "--provider=anthropic"
+check "a question starting with '-': reaches pi as the question after '--', exit 0" \
+  test "$(cat "$run/status"):$(sed -n 1,8p "$run/pi.log" | tr '\n' ' ')" = \
+    "0:-p --provider strata --model qwen4-35b-a3b-balanced -- --provider=anthropic @$run/data.txt "
+
+# the caller's environment cannot change the provider or model
+STRATA_PROVIDER=anthropic STRATA_MODEL=other PI_MODE=answer run_strata "$run/data.txt" "q"
+check "STRATA_PROVIDER and STRATA_MODEL set: pi's arguments are unchanged" \
+  test "$(sed -n 1,8p "$run/pi.log" | tr '\n' ' ')" = "-p --provider strata --model qwen4-35b-a3b-balanced -- q @$run/data.txt "
+
+# a - past the first character is just text
+PI_MODE=answer run_strata "$run/data.txt" "is x-ray -v a flag?"
+check "a question with a '-' inside: reaches pi unchanged, exit 0" \
+  test "$(cat "$run/status"):$(sed -n 7p "$run/pi.log")" = "0:is x-ray -v a flag?"
 
 PI_PATH=/nonexistent PI_MODE=answer run_strata "$run/data.txt" "q"
 check "no pi on the PATH: exits 1" test "$(cat "$run/status")" = 1
