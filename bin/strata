@@ -20,9 +20,10 @@
 #  129, 130, 143  ended by HUP, INT or TERM; the result file holds the reason
 #   2  usage
 # Environment: CLAUDE_CODE_SESSION_ID (set by Claude Code's Bash tool) names the
-# session that shows the subagent; unset, none is shown. STRATA_PROVIDER (default strata) and STRATA_MODEL (default
-# qwen4-35b-a3b-balanced) choose pi's provider and model, named explicitly so a
-# pi default can never send the file to another provider. The provider's
+# session that shows the subagent; unset, none is shown. STRATA_PROVIDER
+# (default strata) and STRATA_MODEL (default qwen4-35b-a3b-balanced) choose
+# pi's provider and model, named explicitly so a pi default can never send the
+# file to another provider. The provider's
 # endpoint, proxy and API key are pi's own settings; this command sets and
 # reads none. Writes only the result directory and the session's subagent marker.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
@@ -35,13 +36,13 @@ model=${STRATA_MODEL:-qwen4-35b-a3b-balanced}
 result_dir=$(mktemp -d "${TMPDIR:-/tmp}/strata.XXXXXX") || exit 1
 result=$result_dir/answer.txt
 agent_id=strata-$$
-session=${CLAUDE_CODE_SESSION_ID:-}
+session_id=${CLAUDE_CODE_SESSION_ID:-}
 pi_pid= # the running pi, while there is one
 
 # the marker event $1 (agent-on or agent-off) for the calling session
 marker() {
-  [[ -n $session ]] || return 0
-  jq -nc --arg s "$session" --arg a "$agent_id" '{session_id: $s, agent_id: $a}' |
+  [[ -n $session_id ]] || return 0
+  jq -nc --arg s "$session_id" --arg a "$agent_id" '{session_id: $s, agent_id: $a}' |
     claude-session-state "$1" 2>/dev/null
 }
 

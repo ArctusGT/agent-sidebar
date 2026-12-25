@@ -54,7 +54,7 @@ bin_of() { echo "$run/hosts/$1/home/.local/bin"; }
 state_of() { echo "$run/hosts/$1/home/.local/state/claude-sidebar"; }
 names="claude-session-state claude-sessions claude-sidebar claude-statusline claude-tmux-status strata"
 
-# the host holds exactly what was pushed from $2 (a checkout's HEAD): the five
+# the host holds exactly what was pushed from $2 (a checkout's HEAD): the six
 # scripts as files, identical to HEAD's, and xclip only if $3 is yes
 has_pushed() { # $1 host, $2 checkout, $3 xclip yes or no
   local name want=$names bin
@@ -70,7 +70,7 @@ has_pushed() { # $1 host, $2 checkout, $3 xclip yes or no
 
 push plain >"$run/plain.out" 2>&1
 check "a host with nothing installed: exits 0 and ends in a summary" grep -qx 'plain: pushed' "$run/plain.out"
-check "its ~/.local/bin holds the five scripts and the xclip stand-in, as files from HEAD" has_pushed plain "$run/co" yes
+check "its ~/.local/bin holds the six scripts and the xclip stand-in, as files from HEAD" has_pushed plain "$run/co" yes
 check "the report says the stand-in landed" grep -q 'xclip, the stand-in' "$run/plain.out"
 check "the commit is recorded" test "$(cat "$(state_of plain)/commit")" = "$(git -C "$run/co" rev-parse HEAD)"
 check "the stamp is recorded" test -s "$(state_of plain)/stamp"

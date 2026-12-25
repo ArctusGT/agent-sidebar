@@ -30,7 +30,7 @@ ln -s "$repo/bin/claude-session-state" "$run/bin/claude-session-state"
 
 canary=BLUE-HERON-42
 echo "the canary is $canary" >"$run/data.txt"
-sid=11111111-2222-3333-4444-555555555555
+session_id=11111111-2222-3333-4444-555555555555
 
 # a stub pi: logs its arguments and the length of its stdin, then does
 # $PI_MODE: partial (half an answer on stdout, then exit 1), answer (an answer that does not quote the file), quote (one that
@@ -56,9 +56,9 @@ chmod +x "$run/pi-bin/pi"
 # strata run by the stub session `claude`, which writes the session's state
 # file, runs `strata "$@"` with its stdout and status kept in $run/stdout and
 # $run/status, and then, where KEEP is set, stays alive as a process
-session() { # $1.. arguments for strata; PI_PATH the directory that holds pi
+run_strata() { # $1.. arguments for strata; PI_PATH the directory that holds pi
   rm -f "$run/status" "$run/stdout"
-  PI_PATH=${PI_PATH-$run/pi-bin} PI_LOG=$run/pi.log SESSION=$sid RUN=$run \
+  PI_PATH=${PI_PATH-$run/pi-bin} PI_LOG=$run/pi.log SESSION=$session_id RUN=$run \
     in_scratch "$run/claude-bin/claude" -c '
       echo $$ >"$RUN/claude.pid"
       printf "{\"session_id\":\"$SESSION\",\"pid\":$$,\"cwd\":\"/r\",\"state\":\"idle\",\"since\":1}\n" \
@@ -69,7 +69,7 @@ session() { # $1.. arguments for strata; PI_PATH the directory that holds pi
 }
 result() { cat "$(cat "$run/stdout")"; }
 
-PI_MODE=answer session "$run/data.txt" "what is the canary?"
+PI_MODE=answer run_strata "$run/data.txt" "what is the canary?"
 check "an answer: exits 0" test "$(cat "$run/status")" = 0
 check "an answer: the result file holds the stub's answer" test "$(result)" = "the answer"
 check "an answer: stdout is the result path alone" test "$(wc -l <"$run/stdout" | tr -d ' ')" = 1 -a -f "$(cat "$run/stdout")"
@@ -78,26 +78,26 @@ check "an answer: the file's contents appear nowhere in what it printed or in th
 check "an answer: pi runs one-shot with the Strata provider and model, the question and the file" \
   test "$(sed -n 1,7p "$run/pi.log" | tr '\n' ' ')" = "-p --provider strata --model qwen4-35b-a3b-balanced what is the canary? @$run/data.txt "
 check "an answer: pi's stdin is empty" test "$(tail -1 "$run/pi.log" | tr -d ' ')" = 0
-resultdir=$(dirname "$(cat "$run/stdout")")
-check "an answer: the result directory is private" test "$(stat -c %a "$resultdir" 2>/dev/null || stat -f %Lp "$resultdir")" = 700
+result_dir=$(dirname "$(cat "$run/stdout")")
+check "an answer: the result directory is private" test "$(stat -c %a "$result_dir" 2>/dev/null || stat -f %Lp "$result_dir")" = 700
 
-PI_MODE=quote session "$run/data.txt" "quote it"
+PI_MODE=quote run_strata "$run/data.txt" "quote it"
 check "a quoting answer: the result holds the contents where the answer quotes them" test "$(result)" = "it says: the canary is $canary"
 
-PI_MODE=fail session "$run/data.txt" "what is the canary?"
+PI_MODE=fail run_strata "$run/data.txt" "what is the canary?"
 check "a failing pi: exits 1" test "$(cat "$run/status")" = 1
 check "a failing pi: the result file holds the status and pi's reason" \
   bash -c 'grep -q "pi exited with status 1" "$0" && grep -q "missing or wrong API key" "$0"' "$(cat "$run/stdout")"
 
-PI_MODE=partial session "$run/data.txt" "q"
+PI_MODE=partial run_strata "$run/data.txt" "q"
 check "a pi that fails after part of an answer: exits 1, the result holds the reason and none of the partial answer" \
   bash -c 'test "$(cat "$1/status")" = 1 && grep -q "^strata: pi exited" "$0" && grep -q died "$0" && ! grep -q PARTIAL "$0"' "$(cat "$run/stdout")" "$run"
 
-PI_PATH=/nonexistent PI_MODE=answer session "$run/data.txt" "q"
+PI_PATH=/nonexistent PI_MODE=answer run_strata "$run/data.txt" "q"
 check "no pi on the PATH: exits 1" test "$(cat "$run/status")" = 1
 check "no pi on the PATH: the result file says so" grep -q "pi is not on the PATH" "$(cat "$run/stdout")"
 
-PI_MODE=answer session "$run/nosuchfile" "q"
+PI_MODE=answer run_strata "$run/nosuchfile" "q"
 check "an unreadable file: exits 1, reason in the result file" \
   bash -c 'test "$(cat "$0/status")" = 1 && grep -q "not a readable file" "$(cat "$0/stdout")"' "$run"
 
@@ -108,23 +108,23 @@ check "--help names the arguments, the result file and the exit statuses" \
 in_scratch "$repo/bin/strata" onlyone </dev/null >/dev/null 2>&1
 check "one argument: exits 2" test $? = 2
 
-# the subagent count of session $sid, in each gather
+# the subagent count of session $session_id, in each gather
 count() { # $1.. a gather command
-  in_scratch "$@" </dev/null 2>/dev/null | jq -r --arg s "$sid" 'select(.session_id == $s) | .subagents'
+  in_scratch "$@" </dev/null 2>/dev/null | jq -r --arg s "$session_id" 'select(.session_id == $s) | .subagents'
 }
 counts_are() { # $1 expected count, from each gather
   [[ $(count "$repo/bin/claude-sessions") == "$1" && $(count "$BINARY" sessions) == "$1" ]]
 }
-markers() { ls "$run/state/claude-sessions/$sid.agents" 2>/dev/null | wc -l | tr -d ' '; }
+markers() { ls "$run/state/claude-sessions/$session_id.agents" 2>/dev/null | wc -l | tr -d ' '; }
 # waits up to ten seconds for file $1
 appears() { local i; for i in $(seq 100); do [[ -e $1 ]] && return 0; sleep 0.1; done; return 1; }
 # stops the stub session, so the next run starts from none
 reset() {
   kill "$(cat "$run/claude.pid")" 2>/dev/null
-  rm -rf "$run/state/claude-sessions/$sid"* "$run"/pi.log.*
+  rm -rf "$run/state/claude-sessions/$session_id"* "$run"/pi.log.*
 }
 
-KEEP=1 PI_MODE=wait session "$run/data.txt" "q" &
+KEEP=1 PI_MODE=wait run_strata "$run/data.txt" "q" &
 appears "$run/pi.log.started" || echo "the stub pi never started" >&2
 check "while pi runs: both gathers count one subagent" counts_are 1
 touch "$run/pi.log.go"
@@ -145,7 +145,7 @@ ended_cleanly() { # $1 pi's pid, $2 the signal
 }
 # $1 the signal sent to strata while its stub pi hangs
 killed_with() {
-  KEEP=1 PI_MODE=hang session "$run/data.txt" "q" &
+  KEEP=1 PI_MODE=hang run_strata "$run/data.txt" "q" &
   appears "$run/pi.log.pid" || { echo "the stub pi never started" >&2; return 1; }
   counts_are 1 || { echo "no subagent counted while it ran" >&2; return 1; }
   local pi_pid
