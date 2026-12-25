@@ -8,19 +8,12 @@
 # points this checkout's git at dev/githooks (core.hooksPath), which git never
 # takes up from a pull: post-merge there removes an agent's worktree once merged.
 #   install.sh host          a remote whose sessions a workstation's sidebar
-#                            lists and opens: claude-sessions,
-#                            claude-session-state, claude-statusline,
-#                            claude-tmux-status, claude-sidebar, ask-strata and
-#                            ~/.local/bin/xclip, a stand-in answering
-#                            Claude Code's image paste from the workstation,
-#                            and the wrap skill the picker's :wrap types, as
-#                            ~/.claude/skills/wrap/SKILL.md, and the strata
-#                            skill that has a Claude session use `ask-strata`, as
-#                            ~/.claude/skills/strata/SKILL.md
-#                            and, where pi is on the PATH, the pi extension that
-#                            lists its sessions, as
-#                            ~/.pi/agent/extensions/agent-sidebar.ts, beside
-#                            any other extension there
+#                            lists and opens: what `host-side` lists, each at
+#                            the name it gives, xclip among them, a stand-in
+#                            answering Claude Code's image paste from the
+#                            workstation; a line there naming a command (the
+#                            pi extension names pi) is linked only where that
+#                            command is on the PATH
 #   install.sh workstation   the host's part and the loop, plus ssh-tmux,
 #                            ssh-tmux-clipboard, tmux-frame, tmux-mirror and
 #                            tmux/tmux-frame.conf as ~/.tmux-frame.conf

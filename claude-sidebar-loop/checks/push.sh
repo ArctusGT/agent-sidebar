@@ -186,7 +186,7 @@ mkdir -p "$run/loose/bin"
 cp "$sidebar" "$run/loose/bin/"
 check "push from outside a checkout names that and exits 1" grep -q 'no checkout of agent-sidebar' <("$run/loose/bin/claude-sidebar" push somehost 2>&1)
 check "push with no host prints usage and exits 2" test "$("$sidebar" push 2>/dev/null; echo $?)" = 2
-check "push --help lists the files it puts on a host" grep -q 'claude-tmux-status, claude-sidebar, ask-strata and' <("$sidebar" push --help)
+check "push --help says it puts what host-side lists" grep -q 'each file `host-side` lists' <("$sidebar" push --help)
 # settings.json: written where the host has none. Its hooks, run as Claude Code
 # runs them on the host, record a new session in the host's state files
 settings_of() { echo "$(home_of "$1")/.claude/settings.json"; }

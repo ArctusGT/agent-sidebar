@@ -162,23 +162,17 @@
 #                     checkout (never its working tree: a file changed since
 #                     is named as not pushed), over the sidebar's ssh master,
 #                     so the host needs no checkout and no install.sh. Puts in
-#                     ~/.local/bin, each replaced whole, beside and renamed,
-#                     claude-sessions, claude-session-state, claude-statusline,
-#                     claude-tmux-status, claude-sidebar, ask-strata and, only where the
-#                     host has no xclip of its own on its PATH, xclip, the
-#                     stand-in for Claude Code's image paste, which a push
-#                     removes where an earlier push left it and the host now
-#                     has a real xclip. Also puts the `wrap` skill that the
-#                     picker's :wrap types, at ~/.claude/skills/wrap/SKILL.md
-#                     (a name in host-side under `~/`), which the stamp covers
-#                     as it does the scripts, and the `strata` skill, at
-#                     ~/.claude/skills/strata/SKILL.md, for the `ask-strata`
-#                     command. Where `pi` is on the host's PATH
-#                     (or in ~/.local/bin) it also puts the pi extension that
-#                     lists pi's sessions at
-#                     ~/.pi/agent/extensions/agent-sidebar.ts, beside any other
-#                     extension there, which it never touches; a host without pi
-#                     gets none. Also puts in
+#                     each file `host-side` lists, at the name it gives (in
+#                     ~/.local/bin, or under HOME for a `~/` name), each
+#                     replaced whole, beside and renamed, and the stamp covers
+#                     them all. A line there naming a command (the pi
+#                     extension names pi) is put only where that command is on
+#                     the host's PATH or in ~/.local/bin; a file beside it in
+#                     that directory, such as another pi extension, is never
+#                     touched. xclip, the stand-in for Claude Code's image
+#                     paste, is put only where the host has no xclip of its
+#                     own on its PATH, and removed where an earlier push left
+#                     it and the host now has a real one. Also puts in
 #                     ${XDG_STATE_HOME:-~/.local/state}/claude-sidebar the
 #                     stamp, a hash of those files and host-settings.json at
 #                     HEAD (the same for every host pushed from one commit),
