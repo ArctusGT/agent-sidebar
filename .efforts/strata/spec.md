@@ -49,8 +49,8 @@ found, beside any other extension there. It records a pi session's state as
 the Claude hooks record a Claude session's, so a pi session in a tmux pane is
 listed with a clawd, its state, idle age and repo, jumped to, and cleared when
 its process is gone. A pi session's row carries a label,
-`[pi-<provider>]`, `[pi-strata]` for Strata; Claude rows carry none. A one-shot pi run, or one outside
-tmux, is not a session.
+`[pi-<provider>]`, `[pi-strata]` for Strata; Claude rows carry none. A
+one-shot pi run, or one outside tmux, is not a session.
 
 agent-sidebar ships a `strata` skill and command. Claude passes a path and a
 question, and runs the command as a background Bash command, so it is told when
