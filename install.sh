@@ -49,8 +49,7 @@ role=$1
 while read -r source name only_with; do
   case $source in '' | '#'*) continue ;; esac
   # a third word is a command the file is of no use without; not named `needs`,
-  # which is the list of prerequisites below
-  # (on the PATH or in ~/.local/bin, where `push` looks too)
+  # which is the list of prerequisites below; where it is looked for is in host-side
   if [[ -n $only_with ]] && ! PATH=$bin:$PATH command -v "$only_with" >/dev/null; then continue; fi
   # a name written `~/PATH` is PATH under HOME, the rest are in ~/.local/bin
   case $name in

@@ -192,10 +192,10 @@
 #                     (host-side lists the scripts: install.sh reads it too.) Names a
 #                     prerequisite the host lacks (jq, bash 5, tmux, curl) and
 #                     a host with no claude on its PATH, and still pushes. A
-#                     host where any of the scripts in ~/.local/bin, or
-#                     a skill or the pi extension (pi found or not), is a
-#                     link, as its own install.sh host makes them, is left
-#                     untouched. The last line of the report is its summary.
+#                     host where any of the scripts in ~/.local/bin, a skill,
+#                     or a file that needs a command (the pi extension is
+#                     one), is a link, as its own install.sh host makes them,
+#                     is left untouched, whether or not it has the command. The last line of the report is its summary.
 #                     With --tmux, as the picker's :connect runs it, the
 #                     report goes to ${TMPDIR:-/tmp}/claude-sidebar.log and
 #                     the summary to tmux's message line. What a push put on a
@@ -372,9 +372,9 @@ start_on() { # $1 ssh host, $2 directory
 # Prints a line per file and, last, the summary.
 # Each file is copied beside its target and renamed over it, so a hook running
 # meanwhile runs the old script or the new, and one already the same is not
-# touched. Nothing is touched where a script in ~/.local/bin, or a file under
-# ~/, or one that needs a command, is a link, which is a checkout's own; the stand-in xclip is left where the
-# host has a real one
+# touched. Nothing is touched where a script in ~/.local/bin or a file under ~/
+# is a link, which is a checkout's own, whether or not the host has the command
+# the file needs; the stand-in xclip is left where the host has a real one
 push_remote_script() {
   cat <<'REMOTE'
 bin=$HOME/.local/bin
@@ -387,22 +387,20 @@ for file in "$stage"/bin/*; do
   name=${file##*/}
   [ "$name" = xclip ] || { [ -L "$bin/$name" ] && linked="$linked $name"; }
 done
+# the files that go under HOME, one per line: the command it needs (- for none),
+# then its path under HOME
+: >"$stage/candidates"
 if [ -d "$stage/home" ]; then
-  (cd "$stage/home" && find . -type f) >"$stage/homefiles"
-  while IFS= read -r rel; do
-    rel=${rel#./}
-    [ -L "$HOME/$rel" ] && linked="$linked ~/$rel"
-  done <"$stage/homefiles"
+  (cd "$stage/home" && find . -type f) | sed "s|^\./|- |" >>"$stage/candidates"
 fi
-# a file that needs a command counts whether or not the host has the command
 for needs_dir in "$stage"/needs/*; do
   [ -d "$needs_dir" ] || continue
-  (cd "$needs_dir" && find . -type f) >"$stage/needsfiles"
-  while IFS= read -r rel; do
-    rel=${rel#./}
-    [ -L "$HOME/$rel" ] && linked="$linked ~/$rel"
-  done <"$stage/needsfiles"
+  (cd "$needs_dir" && find . -type f) | sed "s|^\./|${needs_dir##*/} |" >>"$stage/candidates"
 done
+# a link counts whether or not the host has the command a file needs
+while read -r cmd rel; do
+  [ -L "$HOME/$rel" ] && linked="$linked ~/$rel"
+done <"$stage/candidates"
 if [ -n "$linked" ]; then
   echo "~/.local/bin links into a checkout of its own:$linked"
   echo "left untouched"
@@ -443,26 +441,18 @@ for file in "$stage"/bin/*; do
     put "$file" "$bin/xclip" "xclip, the stand-in: the host has none"
   fi
 done
-if [ -d "$stage/home" ]; then
-  while IFS= read -r rel; do
-    rel=${rel#./}
-    mkdir -p "$(dirname "$HOME/$rel")" || exit 1
-    put "$stage/home/$rel" "$HOME/$rel" "~/$rel"
-  done <"$stage/homefiles"
-fi
-# files that need a command, put only where the host has it on its PATH (or
-# in ~/.local/bin); a link there was caught above. Another file in the same
-# directory is never touched
-for needs_dir in "$stage"/needs/*; do
-  [ -d "$needs_dir" ] || continue
-  PATH=$bin:$PATH command -v "${needs_dir##*/}" >/dev/null 2>&1 || continue
-  (cd "$needs_dir" && find . -type f) >"$stage/needsfiles"
-  while IFS= read -r rel; do
-    rel=${rel#./}
-    mkdir -p "$(dirname "$HOME/$rel")" || exit 1
-    put "$needs_dir/$rel" "$HOME/$rel" "~/$rel"
-  done <"$stage/needsfiles"
-done
+# a file that needs a command is put only where the host has it on its PATH or
+# in ~/.local/bin. Another file in the same directory is never touched
+while read -r cmd rel; do
+  if [ "$cmd" = - ]; then
+    from=$stage/home/$rel
+  else
+    PATH=$bin:$PATH command -v "$cmd" >/dev/null 2>&1 || continue
+    from=$stage/needs/$cmd/$rel
+  fi
+  mkdir -p "$(dirname "$HOME/$rel")" || exit 1
+  put "$from" "$HOME/$rel" "~/$rel"
+done <"$stage/candidates"
 settings=$HOME/.claude/settings.json
 if [ -e "$settings" ] || [ -L "$settings" ]; then has_own=1; else has_own=0; fi
 if [ $has_own = 0 ]; then
