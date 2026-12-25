@@ -8,9 +8,8 @@
 # itself, so after a SIGKILL of this command, which no trap catches, it lasts
 # while pi runs and the gathers drop it once pi is gone.
 #   PATH      a file pi reads, as `@PATH`
-#   QUESTION  what to ask about it; passed after `--`, so pi never reads it as an option
-#             (pi 1.11.0's argument parser, dist/cli/args.js, takes every argument after
-#             `--` as a message, except one starting with `@`, which it attaches as a file)
+#   QUESTION  what to ask about it; passed after `--`, so pi never reads it as an
+#             option. One starting with `@` is still read by pi as a file path.
 # Result file: ${TMPDIR:-/tmp}/strata.XXXXXX/answer.txt, in a directory only
 # the caller can open. On success it holds pi's stdout. On failure, or when a
 # TERM, INT or HUP ends the command, it holds the reason: this command's
@@ -32,9 +31,9 @@
 # session that shows the subagent; unset, none is shown. Nothing else is read:
 # pi's provider (strata) and model (qwen4-35b-a3b-balanced) are fixed here and
 # named explicitly, so neither a pi default nor the caller can send the file to
-# another provider. The provider's
-# endpoint, proxy and API key are pi's own settings; this command sets and
-# reads none. Writes only the result directory and the session's subagent marker.
+# another provider. The provider's endpoint, proxy and API key are pi's own
+# settings; this command sets and reads none. Writes only the result directory
+# and the session's subagent marker.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
 (( $# == 2 )) || { usage >&2; exit 2; }
@@ -81,7 +80,8 @@ command -v pi >/dev/null || fail "pi is not on the PATH" 1
 [[ -r $file && -f $file ]] || fail "$file is not a readable file" 1
 
 # in the background, waited for, so a signal reaches the trap while pi runs;
-# stdin closed, which pi would otherwise read as part of the prompt
+# stdin closed, which pi would otherwise read as part of the prompt; `--` ends
+# pi's options, so the question after it is never read as one
 pi -p --provider "$provider" --model "$model" -- "$question" "@$file" \
   </dev/null >"$result_dir/out" 2>"$result_dir/err" &
 pi_pid=$!

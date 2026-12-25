@@ -5,9 +5,9 @@
 # contents appear in the result only where the stub's answer quotes them; and
 # while it runs the calling session counts one subagent more in both gathers
 # (claude-sessions and `claude-sidebar-loop sessions`), none once it ends,
-# including when it is killed (TERM, HUP, KILL). Not INT: a command started
-# in the background by a non-interactive shell inherits INT ignored, which no trap can
-# undo, so only a terminal's Ctrl-C reaches it.
+# including when it is killed (TERM, HUP, KILL). Not INT: a command started in
+# the background by a non-interactive shell inherits INT ignored, which no trap
+# can undo, so only a terminal's Ctrl-C reaches it.
 #   strata.sh        (BINARY chooses the claude-sidebar-loop, as in lib.sh)
 # The calling session is a stub: a copy of bash named `claude`, which writes
 # the session's state file with its own pid and runs `strata` below it with
