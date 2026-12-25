@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** The command that hands a file question to Strata is named `strata`, which another program already uses on linux-ws, so the skill there would run that program with the file's path
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** []
 
 **Current behavior:**
