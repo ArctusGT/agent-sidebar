@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** The strata spec still describes where the pi extension goes as it stood before 006
-**Status:** ready-for-human
+**Status:** ready-for-closure
 
 **Current behavior:**
 The spec's "Behaviour to build" says `install.sh` puts the pi extension where
@@ -25,7 +25,7 @@ instead, in a slice of its own.
 **Acceptance criteria:**
 - [x] The Maintainer decides whether the link rule belongs in the spec
       (validated by: maintainer)
-- [ ] The spec's description of where the extension goes matches
+- [x] The spec's description of where the extension goes matches
       `install.sh --help` and `claude-sidebar push --help` (validated by: maintainer)
 
 **Out of scope:**
