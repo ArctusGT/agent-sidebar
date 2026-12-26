@@ -43,7 +43,7 @@ shift
 dir=$run/hosts/\$host
 mkdir -p "\$dir/home"
 path=\$(cat "\$dir/path" 2>/dev/null || echo '$base_path')
-exec env -u XDG_STATE_HOME HOME=\$dir/home PATH=\$path sh -c "\$*"
+exec env -u XDG_STATE_HOME HOME=\$dir/home PATH="\$path" sh -c "\$*"
 STUB
 chmod +x "$run/bin/ssh"
 export PATH=$run/bin:$PATH
