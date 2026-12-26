@@ -24,9 +24,9 @@ shopt -s extglob # before the functions are read: draw's patterns need it
 workstation=${CLAUDE_SIDEBAR_WORKSTATION:-$(uname -n)}
 # per byte, in the C locale, as the loop's gather makes it
 workstation=$(printf %s "${workstation%%.*}" | LC_ALL=C tr -c 'A-Za-z0-9_' _)
-# claude-sidebar's shared master connection, so a drop is not a login
+# crustasium's shared master connection, so a drop is not a login
 ssh_opts=(-o BatchMode=yes -o ConnectTimeout=3 -o ServerAliveInterval=2
-  -o ServerAliveCountMax=2 -o ControlPath=/tmp/claude-sidebar-%C
+  -o ServerAliveCountMax=2 -o ControlPath=/tmp/crustasium-%C
   -o ControlMaster=auto -o ControlPersist=60)
 
 # the usual tmux server, from inside the frame's server too

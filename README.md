@@ -1,4 +1,4 @@
-# agent-sidebar
+# crustasium
 
 For whoever builds, checks or runs the Claude sessions sidebar: a tmux frame
 listing the Claude and pi sessions in recent use on this host and on each
@@ -8,23 +8,23 @@ remote host it reaches, with the rest in its Option-Space (`M-Space`) picker.
 
 On the workstation, from the repo root:
 
-    cargo test --locked --manifest-path claude-sidebar-loop/Cargo.toml
-    claude-sidebar-loop/checks/replay-state.sh
-    claude-sidebar-loop/checks/compare-sessions.sh
-    claude-sidebar-loop/checks/e2e.sh
+    cargo test --locked --manifest-path crustasium-loop/Cargo.toml
+    crustasium-loop/checks/replay-state.sh
+    crustasium-loop/checks/compare-sessions.sh
+    crustasium-loop/checks/e2e.sh
 
 `cargo test` should end in `test result: ok`, `replay-state.sh` prints each
 sequence's state words and exits 0 with no `FAIL`, `compare-sessions.sh` prints
 `identical` or `DIFFER` for each output it compares, and `e2e.sh` one `ok` or
 `FAIL` line per case, among the timings it prints. The checks build the binary into
-`claude-sidebar-loop/target/` when it is missing.
+`crustasium-loop/target/` when it is missing.
 
-`claude-sidebar-loop/checks/` holds the scripts that check the sidebar and the
+`crustasium-loop/checks/` holds the scripts that check the sidebar and the
 binary; `--help` on each says what it checks. Each runs in a directory of its
 own, and in tmux servers of its own where it needs one, so none touches the
 usual tmux, the tmux it was started from or a running sidebar's cache.
 `SIDEBAR` and `BINARY` choose the script and binary the sidebar's checks run,
-by default this repo's `bin/claude-sidebar` and the crate's release build;
+by default this repo's `bin/crustasium` and the crate's release build;
 `install.sh` always runs the repo's installer and its build.
 
 ## Run the sidebar
@@ -46,7 +46,7 @@ On the workstation, from a clone of this repo:
 
 Each script lands in `~/.local/bin` as a symlink into the clone, and the
 frame's config as `~/.tmux-frame.conf`, so a pull updates them. The binary is
-built from the clone and copied to `~/.local/bin/claude-sidebar-loop`; run
+built from the clone and copied to `~/.local/bin/crustasium-loop`; run
 `install.sh` again after a pull to rebuild it. `workstation` installs the host
 side below and adds `ssh-tmux`, `ssh-tmux-clipboard`, which `ssh-tmux` runs,
 `tmux-frame` and `tmux-mirror`.
@@ -57,19 +57,19 @@ changes nothing. A second run prints `nothing to change`.
 
 A remote host needs no clone and no build. From the workstation:
 
-    claude-sidebar push HOST
+    crustasium push HOST
 
 puts the host side on HOST (an ssh destination, as the hosts file names
 them) from the clone's last commit, never its working tree. `:connect` in the
-picker runs `claude-sidebar install-host HOST [COMMIT]` instead; the commit must
+picker runs `crustasium install-host HOST [COMMIT]` instead; the commit must
 be on the host's origin first (GitHub, for a fresh clone), and
 `install-host --help` says the rest. The host side is what `host-side` lists,
 which `install.sh host` links from a clone on the host itself and `push` copies
-as files: `claude-sessions`, the three scripts the hooks and status line
-call (`claude-session-state`, `claude-statusline`, `claude-tmux-status`),
-`claude-sidebar`, which the workstation runs there as
-`claude-sidebar attach` to open a background session, `claude-sidebar repos` to
-list the host's git repos and `claude-sidebar start` to start a new session in
+as files: `crustasium-sessions`, the three scripts the hooks and status line
+call (`crustasium-state`, `crustasium-statusline`, `crustasium-tmux-status`),
+`crustasium`, which the workstation runs there as
+`crustasium attach` to open a background session, `crustasium repos` to
+list the host's git repos and `crustasium start` to start a new session in
 one of them or in `~`, and `xclip`, a stand-in for Claude Code's image paste
 (below), which `push` leaves off a host with a real one, and removes where an
 earlier push left it. It also holds the `wrap` skill, at
@@ -79,10 +79,10 @@ session so its agent reports what is left before it is closed. It holds
 which a Claude session hands a question about a file to the Strata model,
 through pi on the same host, and gets back only the answer; `ask-strata --help`
 says the rest. Where `pi` is on the PATH or in `~/.local/bin`, it holds the pi
-extension too, `pi/agent-sidebar.ts`, put at
-`~/.pi/agent/extensions/agent-sidebar.ts` beside any other extension there,
+extension too, `pi/crustasium.ts`, put at
+`~/.pi/agent/extensions/crustasium.ts` beside any other extension there,
 which it leaves alone.
-`claude-sidebar push --help` says the rest: the state a host keeps, and its
+`crustasium push --help` says the rest: the state a host keeps, and its
 `~/.claude/settings.json`. A host where any of the scripts, a skill or the
 extension is a link, as its own `install.sh host` makes them, is left untouched.
 
@@ -93,23 +93,23 @@ configuration (dotfiles, for the Maintainer's hosts).
 
 **Claude Code** (`~/.claude/settings.json`): the hooks that record each
 session's state and mark a finished turn or a question, and the status line,
-each a command under `~/.local/bin/` (`claude-session-state --help` says what
+each a command under `~/.local/bin/` (`crustasium-state --help` says what
 each event does). They are listed in `host-settings.json`; `push --help` says
 when it becomes the host's `settings.json`. A host with settings of its own gets
 those hooks added by hand.
 
-**pi** (`~/.pi/agent/extensions/agent-sidebar.ts`): the extension that records
+**pi** (`~/.pi/agent/extensions/crustasium.ts`): the extension that records
 each pi session's state, as the Claude hooks do, put only where `pi` is found.
 A pi run outside tmux, or a one-shot `pi -p`, is not a session.
 
 **The usual tmux**, the one the frame's right pane attaches to:
 
-- hooks running `claude-sidebar kick` on `client-session-changed` and
+- hooks running `crustasium kick` on `client-session-changed` and
   `session-window-changed`, so a running sidebar rebuilds at once
 - `@claude_wait` unset on `after-select-window` and
   `client-session-changed`
 - `Cmd+Left`, `Cmd+Up` and `Cmd+Down` (sent as `C-M-arrow`) at a window's edge
-  running `claude-sidebar edge SIDE #{client_tty} #{pane_id} #{@ssh_tmux}`
+  running `crustasium edge SIDE #{client_tty} #{pane_id} #{@ssh_tmux}`
 - `M-MouseDrag1Pane` keeping the drag's start pane in its window's
   `@drag_src`, which `tmux-mirror drop` takes for the mirror float; on a
   remote host's tmux too, to mirror its panes
@@ -119,7 +119,7 @@ A pi run outside tmux, or a one-shot `pi -p`, is not a session.
 **The terminal** sends Option as Alt (Ghostty: `macos-option-as-alt = true`)
 and `Cmd+arrow` as `Ctrl+Option+arrow`, since tmux has no `Cmd` modifier.
 
-**The hosts** come from `~/.config/claude-sidebar/hosts.toml` (under
+**The hosts** come from `~/.config/crustasium/hosts.toml` (under
 `$XDG_CONFIG_HOME` where it is set), a table per remote host in the order the
 sidebar lists them. `name` is the host's heading and the name of the tmux
 session relaying it, so it holds no `.` or `:`; `ssh` is a `Host` alias from
@@ -145,7 +145,7 @@ its `name` the alias with `.` and `:` made `-` (and a number after it where
 another host, or `local`, has the name). The loop rereads the file at each
 gather. The new host runs the hook side once `:connect` has installed it there
 (its summary, such as `HOST: installed 1a2b3c4d5`, shows in tmux's message
-line, and the whole report is in `${TMPDIR:-/tmp}/claude-sidebar.log`).
+line, and the whole report is in `${TMPDIR:-/tmp}/crustasium.log`).
 
 A relay's client on its host is recorded there, by pid, as
 `@relay_client_<workstation>` (the workstation being `CLAUDE_SIDEBAR_WORKSTATION`,
@@ -177,7 +177,7 @@ calls Claude Code makes; text paste never touches the host's clipboard.
 The listener reads the clipboard with `wl-paste --type image/png` on Linux
 (Wayland), and on macOS with `pngpaste -` where installed, else `osascript`.
 `ssh-tmux-clipboard --help` says how it finds the Wayland session under tmux;
-with none it answers 404. `claude-sidebar-loop/checks/clipboard.sh` checks the
+with none it answers 404. `crustasium-loop/checks/clipboard.sh` checks the
 Wayland side against the live clipboard, so it needs a Wayland session.
 
 `install.sh` requires `curl` on every host, which the stand-in runs, and the
@@ -220,7 +220,7 @@ has failed shows `unreachable` beside its heading; one that has not answered sin
 the sidebar started is listed with no sessions. The list comes from the same
 session files and process table read in-process on the workstation, rebuilt
 every second and at once when a tmux client changes session or window, and from
-`claude-sessions` on each remote host. Each remote host is polled on its own,
+`crustasium-sessions` on each remote host. Each remote host is polled on its own,
 one poll at a time over one shared ssh connection, each starting a second after
 the last ended, or at once on a kick, and a rebuild reads the latest answer
 kept for each, so a host that does not answer holds up no other.
@@ -272,7 +272,7 @@ frame's too, bound under each name a terminal gives it: `M-!`, `M-S-1` and
 
 ### The keybindings file
 
-`~/.config/claude-sidebar/keybindings` (under `$XDG_CONFIG_HOME` where it is
+`~/.config/crustasium/keybindings` (under `$XDG_CONFIG_HOME` where it is
 set), beside the hosts file. One action and its key per line, `#` to the end
 of a line a comment:
 
@@ -296,12 +296,12 @@ them.
 | `sidebar-toggle` | `M-s` | frame: move into the sidebar, and back out |
 | `close-pane` | `M-w` | frame: close the pane with focus; from a float, or from the right pane on a pane running no Claude, without asking. A float closes and whatever it mirrors carries on. From the right pane the usual tmux's active pane closes, as `kill-pane` there would, on its host through an `ssh-tmux` relay. In the sidebar it offers to close the entry under the cursor: it asks, naming the host, the tmux session and window and the Claude sessions in it, and on `y` closes the whole window (ending those sessions, whose conversations `claude --resume` keeps), or stops a background session with `claude stop`; a window that is its session's last is closed too, the frame's right pane moving to another session, and where there is none nothing is asked and the frame says "only session on HOST: not closed". From the right pane a pane running Claude has its window offered in the same way, on its host through a relay. The last pane of a session's only window is left with a message, as closing it would end the usual tmux's client and the frame with it |
 | `jump-1` … `jump-9`, `jump-0` | `M-1` … `M-9`, `M-0` | frame: show the entry numbered 1 to 9, or 0; start a session in a number's repo where it has none |
-| `pin-1` … `pin-9`, `pin-0` | `M-!`, `M-S-1`, `M-S-!` … `M-(`, `M-S-9`, `M-S-(`, `M-)`, `M-S-0`, `M-S-)` | frame: give that number to the repo of the session on show, or take it away where it holds it, as `claude-sidebar pin-shown N` |
+| `pin-1` … `pin-9`, `pin-0` | `M-!`, `M-S-1`, `M-S-!` … `M-(`, `M-S-9`, `M-S-(`, `M-)`, `M-S-0`, `M-S-)` | frame: give that number to the repo of the session on show, or take it away where it holds it, as `crustasium pin-shown N` |
 | `cursor-up` | `C-M-Up` | frame: in the sidebar, move its cursor up; elsewhere the key passes on |
 | `cursor-down` | `C-M-Down` | frame: in the sidebar, move its cursor down; elsewhere the key passes on |
 | `cursor-enter` | `C-M-Right` | frame: in the sidebar, as `Enter`; elsewhere the key passes on |
 | `cursor-left` | `C-M-Left` | frame: in the sidebar, nothing; elsewhere the key passes on |
-| `picker` | `M-Space` | frame: open a picker in a float over any pane, to show a session (those the sidebar leaves out as stale come first) or start one in a repo or a typed directory, on any host; `claude-sidebar --help` says how |
+| `picker` | `M-Space` | frame: open a picker in a float over any pane, to show a session (those the sidebar leaves out as stale come first) or start one in a repo or a typed directory, on any host; `crustasium --help` says how |
 
 The frame's mouse bindings (`M-MouseDrag1Pane`, `M-MouseDragEnd1Pane`,
 `M-MouseDown3Pane` and the wheel) only pass events on to the usual tmux or
@@ -310,7 +310,7 @@ the mirror floats, and are not in the file.
 A line that names an unknown action, has no key or more than one, names an
 action a second time, gives a frame action several keys, names a key tmux rejects, or takes a key an
 earlier line has, is left out and logged naming the line, in
-`${TMPDIR:-/tmp}/claude-sidebar.log` (`(default)` in place of a line number, for a
+`${TMPDIR:-/tmp}/crustasium.log` (`(default)` in place of a line number, for a
 default that would not bind), and the action keeps its default; the
 other lines apply. A default key another line takes goes to that line, and
 the log says so.
@@ -333,7 +333,7 @@ Each host's sessions are grouped by repo: `~` first, then the rest of the home
 directory, then the rest, alphabetically. A session started in a subdirectory
 or a worktree joins its repo. The first of each group, the one on show (in the
 right pane, or in the window of a shell there) when there is one, else the one
-in the active window of its tmux session (among several, in `claude-sessions`
+in the active window of its tmux session (among several, in `crustasium-sessions`
 order), is labelled with the repo; the rest are indented under it and dimmed:
 other panes in the repo, then background sessions. Selecting one makes it the
 first, and the cursor follows it there.
@@ -350,7 +350,7 @@ A number held for a host the hosts file no longer lists shows dimmed as
 `host:repo`, `unknown host`. `M-N` there starts nothing and says so in tmux's
 message line, and `M-Shift-N` for that number on another repo takes it as
 usual. The hotkeys live in
-`${XDG_STATE_HOME:-~/.local/state}/claude-sidebar/pins`, one `number, ssh host (empty for the
+`${XDG_STATE_HOME:-~/.local/state}/crustasium/pins`, one `number, ssh host (empty for the
 workstation), repo` line apiece, tab-separated, `0` a number like the others.
 
 A background session, one a `claude daemon` runs (`--bg`, or sent to the

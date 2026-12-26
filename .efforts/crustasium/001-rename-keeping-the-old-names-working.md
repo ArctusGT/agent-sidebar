@@ -47,14 +47,14 @@ keybindings in `claude-sidebar` under the XDG config directory. Every host's
 - The repository URL in `install-host`
 
 **Acceptance criteria:**
-- [ ] Every command answers `--help` under its new name, and the checks
+- [x] Every command answers `--help` under its new name, and the checks
       pass under the new names (validated by: test)
-- [ ] After `install.sh host` on a stub host, each old command name runs the
+- [x] After `install.sh host` on a stub host, each old command name runs the
       new command (validated by: test)
-- [ ] A stub host with only the old state and config directories ends with
+- [x] A stub host with only the old state and config directories ends with
       them moved into the new ones, its recorded sessions still listed
       (validated by: test)
-- [ ] No tracked file outside `.agents/` and this effort's slices names an
+- [x] No tracked file outside `.agents/` and this effort's slices names an
       old command, state directory or the old repository, except where
       the compatibility links and the directory move name them
       (validated by: test)

@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.local/bin/claude-session-state start"
+            "command": "~/.local/bin/crustasium-state start"
           }
         ]
       }
@@ -15,7 +15,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.local/bin/claude-session-state end"
+            "command": "~/.local/bin/crustasium-state end"
           }
         ]
       }
@@ -25,7 +25,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.local/bin/claude-tmux-status wait"
+            "command": "~/.local/bin/crustasium-tmux-status wait"
           }
         ]
       }
@@ -36,7 +36,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.local/bin/claude-session-state wait"
+            "command": "~/.local/bin/crustasium-state wait"
           }
         ]
       }
@@ -46,7 +46,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.local/bin/claude-session-state wait"
+            "command": "~/.local/bin/crustasium-state wait"
           }
         ]
       }
@@ -56,7 +56,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.local/bin/claude-session-state resume"
+            "command": "~/.local/bin/crustasium-state resume"
           }
         ]
       }
@@ -66,7 +66,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.local/bin/claude-session-state resume"
+            "command": "~/.local/bin/crustasium-state resume"
           }
         ]
       }
@@ -76,11 +76,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.local/bin/claude-tmux-status wait"
+            "command": "~/.local/bin/crustasium-tmux-status wait"
           },
           {
             "type": "command",
-            "command": "~/.local/bin/claude-session-state stop"
+            "command": "~/.local/bin/crustasium-state stop"
           }
         ]
       }
@@ -90,7 +90,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.local/bin/claude-session-state agent-on"
+            "command": "~/.local/bin/crustasium-state agent-on"
           }
         ]
       }
@@ -100,7 +100,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.local/bin/claude-session-state agent-off"
+            "command": "~/.local/bin/crustasium-state agent-off"
           }
         ]
       }
@@ -110,11 +110,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.local/bin/claude-tmux-status clear"
+            "command": "~/.local/bin/crustasium-tmux-status clear"
           },
           {
             "type": "command",
-            "command": "~/.local/bin/claude-session-state prompt"
+            "command": "~/.local/bin/crustasium-state prompt"
           }
         ]
       }
@@ -122,6 +122,6 @@
   },
   "statusLine": {
     "type": "command",
-    "command": "~/.local/bin/claude-statusline"
+    "command": "~/.local/bin/crustasium-statusline"
   }
 }

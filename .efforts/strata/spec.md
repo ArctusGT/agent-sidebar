@@ -11,7 +11,7 @@
 - A Claude model reached any way but the unmodified Claude Code on the Maintainer's subscription: no connector letting pi spend the subscription, and no Claude Code pointed at Strata
 - The contents of a file handed to Strata reaching Anthropic through this route. The one exception, by the Maintainer's decision: on a failed run the result file holds pi's stderr as pi printed it, which may quote the file
 - A failed or partial Strata run taken by Claude as a whole answer
-- Another tool's pi extension changed or removed by agent-sidebar's
+- Another tool's pi extension changed or removed by crustasium's
 - Strata's API key carried by `push`, written into this repo, or shown in the sidebar
 
 **Out of scope:**
@@ -43,7 +43,7 @@
 - None
 
 **Behaviour to build:**
-agent-sidebar ships a pi extension: `install.sh` puts it in pi's extensions
+crustasium ships a pi extension: `install.sh` puts it in pi's extensions
 directory where `pi` is on the PATH or in `~/.local/bin`, and `push` on a
 remote host where `pi` is found likewise, beside any other extension there. A
 host where any of the scripts in `~/.local/bin`, a skill, or a file that needs
@@ -56,7 +56,7 @@ its process is gone. A pi session's row carries a label,
 is not known; Claude rows carry none. A
 one-shot pi run, or one outside tmux, is not a session.
 
-agent-sidebar ships a `strata` skill and an `ask-strata` command. Claude passes
+crustasium ships a `strata` skill and an `ask-strata` command. Claude passes
 a path and a question, and runs the command as a background Bash command, so it
 is told when the command ends. The command runs pi one-shot on the same host,
 with its Strata provider, reading the file there, and passes the question after

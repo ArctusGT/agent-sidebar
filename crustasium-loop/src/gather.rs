@@ -1,0 +1,767 @@
+//! One gather: every host's sessions, this host's read in-process
+//! (`sessions`), each remote host's from its own `crustasium-sessions` over ssh.
+//! `gather` asks every remote at once and waits, so an unreachable one costs
+//! one ssh ConnectTimeout, not more. `Polls` asks each remote on its own and
+//! keeps its latest answer, so its `gather` never waits on ssh.
+
+use crate::json::{self, Value};
+use crate::session::Session;
+use crate::sessions::{self, Sources};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+/// ServerAlive drops a master connection to a host gone quiet within 4s,
+/// where ConnectTimeout does not reach a call made over an existing master;
+/// as `crustasium`'s `ssh_opts`, so both share one master per host
+const SSH_OPTS: [&str; 10] = [
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ConnectTimeout=3",
+    "-o",
+    "ServerAliveInterval=2",
+    "-o",
+    "ServerAliveCountMax=2",
+    "-o",
+    "ControlPath=/tmp/crustasium-%C",
+];
+
+/// run on each remote host: its sessions, then \036 and the pane of the client
+/// this workstation's `ssh-tmux` relay holds there (the pid held by the host's
+/// `@relay_client_<workstation>`, as `crustasium`'s `relay_client` finds
+/// it), so another workstation's relay, or the host's own frame, is not taken
+/// for it; with ~/.local/bin first on its PATH, as `crustasium`'s
+/// `host_ssh` runs its commands
+fn remote_command(workstation: &str) -> String {
+    format!(
+        "PATH=$HOME/.local/bin:$PATH; crustasium-sessions; printf '\\036'; \
+         tmux list-clients -f \"#{{==:#{{client_pid}},$(tmux show -gqv @relay_client_{workstation})}}\" \
+         -F '#{{pane_id}}' | head -1"
+    )
+}
+
+/// this workstation's name as `ssh-tmux` and `crustasium` take it:
+/// CLAUDE_SIDEBAR_WORKSTATION, else `uname -n`, as `sanitized`
+fn workstation() -> String {
+    match std::env::var("CLAUDE_SIDEBAR_WORKSTATION") {
+        Ok(name) if !name.is_empty() => sanitized(&name),
+        _ => sanitized(output(Command::new("uname").arg("-n")).trim_end()),
+    }
+}
+
+/// `name` cut at its first `.`, each byte but an ASCII letter, digit or `_`
+/// made `_`, so it can end a tmux option's name; per byte, as the scripts' `tr`
+/// does in the C locale, so a non-ASCII name gives the same tag on both sides
+fn sanitized(name: &str) -> String {
+    name.split('.')
+        .next()
+        .unwrap_or_default()
+        .bytes()
+        .map(|b| if b.is_ascii_alphanumeric() || b == b'_' { b as char } else { '_' })
+        .collect()
+}
+
+/// A host's part of a gather, as the sidebar lists it.
+pub struct Host {
+    /// its heading: `local`, or its name in the hosts file
+    pub label: String,
+    /// its ssh host; empty for this one
+    pub ssh_host: String,
+    /// the workstation's tmux session relaying it, named for its heading;
+    /// empty for this one
+    pub relay: String,
+    /// whether it did not answer
+    pub down: bool,
+    /// its pane the frame's right pane shows, if any
+    pub on_show: Option<String>,
+    /// its sessions, grouped by repo as `listed` orders them
+    pub sessions: Vec<Session>,
+}
+
+/// whether `session` is the one on show in pane `on_show`
+pub fn is_shown(session: &Session, on_show: Option<&str>) -> bool {
+    session.pane.is_some() && session.pane.as_deref() == on_show
+}
+
+impl Host {
+    /// this host, with `sessions`; on show, the session in the pane shown,
+    /// else the first of the panes beside it that is a session's, so a shell
+    /// beside a session puts it on show
+    fn local(on_show: &OnShow, sessions: Vec<Value>) -> Host {
+        let candidates: Vec<&String> = match on_show {
+            OnShow::Local { shown, beside } => std::iter::once(shown).chain(beside).collect(),
+            _ => Vec::new(),
+        };
+        let on_show = candidates
+            .into_iter()
+            .find(|&pane| {
+                sessions
+                    .iter()
+                    .any(|s| s.get("tmux_pane").as_str() == Some(pane))
+            })
+            .cloned();
+        Host {
+            label: "local".into(),
+            ssh_host: String::new(),
+            relay: String::new(),
+            down: false,
+            sessions: listed(sessions, on_show.as_deref()),
+            on_show,
+        }
+    }
+}
+
+/// A host the hosts file lists.
+#[derive(Clone, Default, PartialEq)]
+struct Remote {
+    /// the host's heading and the name of its relay session
+    name: String,
+    ssh_host: String,
+    /// whether its polls may log in. Where not (`login = false`), they ride
+    /// only the master its `ssh-tmux` relay opens, and it shows unreachable
+    /// while there is none: for a host whose key asks for approval at each
+    /// signature, which a poll nobody sees would only leave waiting
+    login: bool,
+}
+
+/// What the frame's right pane shows.
+#[derive(Default)]
+enum OnShow {
+    /// nothing: no frame, or tmux did not say
+    #[default]
+    Nothing,
+    /// a pane of the usual tmux on this host, and the other panes of its
+    /// window, the one last active there first
+    Local { shown: String, beside: Vec<String> },
+    /// a host's relay window, by its ssh host
+    Relay(String),
+}
+
+impl OnShow {
+    /// whether the frame's right pane shows the relay window of ssh host `ssh_host`
+    fn relays(&self, ssh_host: &str) -> bool {
+        matches!(self, OnShow::Relay(h) if h == ssh_host)
+    }
+}
+
+/// every host, this one first, once every remote has answered or failed to
+pub fn gather() -> Vec<Host> {
+    let on_show = on_show();
+    let remotes = remotes();
+    let command = remote_command(&workstation());
+    thread::scope(|scope| {
+        let polls: Vec<_> = remotes
+            .iter()
+            .map(|remote| (remote, scope.spawn(|| remote.poll(&command))))
+            .collect();
+        let mut hosts = vec![Host::local(
+            &on_show,
+            sessions::read(&Sources::from_env()),
+        )];
+        for (remote, poll) in polls {
+            let answer = poll.join().unwrap_or(Answer::Down);
+            hosts.push(remote.host(&answer, &on_show));
+        }
+        hosts
+    })
+}
+
+/// What stirs the loop that gathers.
+pub enum Wake {
+    /// a line through the kick fifo that asks for a gather
+    Kick,
+    /// a remote's poll ended
+    Answer,
+}
+
+/// The remote hosts' polls, each running on its own for as long as the hosts
+/// file lists its host, and the latest answer of each.
+pub struct Polls {
+    /// started polls, in the hosts file's order
+    polled: Mutex<Vec<Polled>>,
+    command: Arc<String>,
+    every: Duration,
+    /// rung by a kick; each poll waits on it between polls
+    kicks: Arc<Kicks>,
+    /// where each poll's end is reported to the loop
+    wake: Sender<Wake>,
+    /// the value of the cache's `jumped`, read as `crustasium-loop` reads it
+    jumped: Arc<dyn Fn() -> String + Send + Sync>,
+}
+
+/// A remote's poll, running.
+struct Polled {
+    remote: Remote,
+    kept: Arc<Mutex<Kept>>,
+    /// set once the hosts file stops listing the remote
+    stopped: Arc<AtomicBool>,
+}
+
+/// The latest answer of a remote's poll, and when its poll began.
+struct Kept {
+    answer: Answer,
+    since: Since,
+}
+
+/// What one poll of a remote found.
+#[derive(Clone)]
+enum Answer {
+    /// no poll has ended yet
+    Unanswered,
+    /// ssh failed
+    Down,
+    /// the sessions it printed, and the pane of the client this workstation's
+    /// relay holds there, if any
+    Up {
+        sessions: Vec<Value>,
+        client_pane: Option<String>,
+    },
+}
+
+/// When a part of a gather began, and the value `jumped` held then.
+#[derive(Clone)]
+struct Since {
+    began: Instant,
+    jumped: String,
+}
+
+impl Since {
+    /// whichever began first, this or a part that began at `began`
+    fn older(self, other: &Since) -> Since {
+        if other.began < self.began { other.clone() } else { self }
+    }
+}
+
+/// A gather by `Polls`.
+pub struct Gathered {
+    pub hosts: Vec<Host>,
+    /// the value `jumped` held before the oldest part of what the frame's
+    /// right pane shows began: the gather's own start, or the answer of the
+    /// host whose relay it shows, if that began before
+    pub since: String,
+}
+
+/// A count of kicks the polls wait on.
+#[derive(Default)]
+struct Kicks {
+    count: Mutex<u64>,
+    rung: Condvar,
+}
+
+impl Kicks {
+    fn count(&self) -> u64 {
+        *lock(&self.count)
+    }
+
+    fn ring(&self) {
+        *lock(&self.count) += 1;
+        self.rung.notify_all();
+    }
+
+    /// returns once the count is past `seen`, or `timeout` has passed
+    fn wait_past(&self, seen: u64, timeout: Duration) {
+        let count = lock(&self.count);
+        let _ = self
+            .rung
+            .wait_timeout_while(count, timeout, |count| *count <= seen);
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Polls {
+    /// polls of the hosts file's hosts, each again `every` after it ended;
+    /// each answer that arrives sends `wake` a `Wake::Answer`. `jumped` reads
+    /// the cache's `jumped`
+    pub fn new(
+        every: Duration,
+        wake: Sender<Wake>,
+        jumped: impl Fn() -> String + Send + Sync + 'static,
+    ) -> Polls {
+        Polls {
+            polled: Mutex::new(Vec::new()),
+            command: Arc::new(remote_command(&workstation())),
+            every,
+            kicks: Arc::default(),
+            wake,
+            jumped: Arc::new(jumped),
+        }
+    }
+
+    /// takes in a wake the loop heard: a kick has each poll start again as
+    /// soon as its current one ends, without waiting out its interval
+    pub fn hear(&self, wake: Wake) {
+        if matches!(wake, Wake::Kick) {
+            self.kicks.ring();
+        }
+    }
+
+    /// every host, this one first, from this host's sessions now and each
+    /// remote's latest answer; a remote that has not answered yet has none
+    /// of its sessions and is not down. The hosts file is read again, so a
+    /// host added or removed there starts or ends its poll
+    pub fn gather(&self) -> Gathered {
+        let began = Instant::now();
+        let mut since = Since { began, jumped: (self.jumped)() };
+        let on_show = on_show();
+        let mut hosts = vec![Host::local(
+            &on_show,
+            sessions::read(&Sources::from_env()),
+        )];
+        let mut started = lock(&self.polled);
+        self.sync(&mut started);
+        for polled in started.iter() {
+            let kept = lock(&polled.kept);
+            let shows_this = on_show.relays(&polled.remote.ssh_host);
+            if shows_this && !matches!(kept.answer, Answer::Unanswered) {
+                since = since.older(&kept.since);
+            }
+            hosts.push(polled.remote.host(&kept.answer, &on_show));
+        }
+        Gathered { hosts, since: since.jumped }
+    }
+
+    /// makes `polled` match the hosts file: starts a poll for each newly
+    /// listed host, and tells the poll of each unlisted host to stop
+    fn sync(&self, polled: &mut Vec<Polled>) {
+        let listed = remotes();
+        for p in polled.iter().filter(|p| !listed.contains(&p.remote)) {
+            p.stopped.store(true, Ordering::Relaxed);
+        }
+        polled.retain(|p| listed.contains(&p.remote));
+        // the file's order, each host keeping the poll it has
+        let mut ordered = Vec::new();
+        for remote in listed {
+            match polled.iter().position(|p| p.remote == remote) {
+                Some(at) => ordered.push(polled.remove(at)),
+                None => ordered.push(self.start(remote)),
+            }
+        }
+        *polled = ordered;
+    }
+
+    /// `remote`'s poll, running: after each poll ends it waits `every` before
+    /// the next, or less if a kick comes, and sends `Wake::Answer` each time.
+    /// Ends once the host is no longer listed, or the loop has gone
+    fn start(&self, remote: Remote) -> Polled {
+        let polled = Polled {
+            remote: remote.clone(),
+            kept: Arc::new(Mutex::new(Kept {
+                answer: Answer::Unanswered,
+                since: Since { began: Instant::now(), jumped: String::new() },
+            })),
+            stopped: Arc::default(),
+        };
+        let kept = polled.kept.clone();
+        let stopped = polled.stopped.clone();
+        let (command, every) = (self.command.clone(), self.every);
+        let (kicks, wake, jumped) = (self.kicks.clone(), self.wake.clone(), self.jumped.clone());
+        thread::spawn(move || {
+            while !stopped.load(Ordering::Relaxed) {
+                // a kick during a poll is one the answer may not have seen
+                let seen = kicks.count();
+                let (began, jumped) = (Instant::now(), jumped());
+                let answer = remote.poll(&command);
+                *lock(&kept) = Kept { answer, since: Since { began, jumped } };
+                if wake.send(Wake::Answer).is_err() {
+                    return;
+                }
+                kicks.wait_past(seen, every);
+            }
+        });
+        polled
+    }
+}
+
+/// what the frame's right pane shows, from its pane on the usual tmux and
+/// the ssh host its window relays, if it does
+fn on_show() -> OnShow {
+    let Some(tty) = frame_main_tty() else {
+        return OnShow::Nothing;
+    };
+    let shown = output(
+        Command::new("tmux")
+            .args(["display", "-p", "-c", &tty, "#{pane_id} #{@ssh_tmux}"])
+            .env_remove("TMUX")
+            .env_remove("TMUX_PANE"),
+    );
+    let line = shown.lines().next().unwrap_or_default().trim();
+    let (pane, host) = line.split_once([' ', '\t']).unwrap_or((line, ""));
+    match (pane, host.trim()) {
+        ("", _) => OnShow::Nothing,
+        (pane, "") => OnShow::Local {
+            shown: pane.to_string(),
+            beside: beside(pane),
+        },
+        (_, host) => OnShow::Relay(host.to_string()),
+    }
+}
+
+/// the other panes of pane `pane`'s window in the usual tmux, the one last
+/// active there first
+fn beside(pane: &str) -> Vec<String> {
+    let panes = output(
+        Command::new("tmux")
+            .args(["list-panes", "-t", pane, "-F", "#{pane_last} #{pane_id}"])
+            .env_remove("TMUX")
+            .env_remove("TMUX_PANE"),
+    );
+    let mut others: Vec<(&str, &str)> = panes
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .filter(|&(_, p)| p != pane)
+        .collect();
+    // pane_last is 1 for the pane last active in the window; the sort is
+    // stable, so the rest keep tmux's order
+    others.sort_by_key(|&(last, _)| last != "1");
+    others.into_iter().map(|(_, p)| p.to_string()).collect()
+}
+
+/// the tty of the frame's right pane, as `crustasium`'s `frame_main`
+/// finds it, in the tmux this runs in
+fn frame_main_tty() -> Option<String> {
+    let panes = output(Command::new("tmux").args([
+        "list-panes",
+        "-s",
+        "-F",
+        "#{@frame_main} #{pane_id} #{pane_tty}",
+    ]));
+    panes.lines().find_map(|line| {
+        let mut words = line.split_whitespace();
+        words.next().filter(|&word| word == "1")?;
+        words.nth(1).map(str::to_string)
+    })
+}
+
+/// `command`'s standard output, empty if it could not run
+pub fn output(command: &mut Command) -> String {
+    command
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+        .unwrap_or_default()
+}
+
+/// the hosts the hosts file lists, in its order; none without one
+fn remotes() -> Vec<Remote> {
+    std::fs::read_to_string(hosts_file())
+        .map(|text| parse_remotes(&text))
+        .unwrap_or_default()
+}
+
+/// the hosts file's path: CLAUDE_SIDEBAR_HOSTS, or crustasium/hosts.toml
+/// in ${XDG_CONFIG_HOME:-~/.config}
+fn hosts_file() -> PathBuf {
+    let path_from_env = |name| {
+        std::env::var_os(name)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
+    path_from_env("CLAUDE_SIDEBAR_HOSTS").unwrap_or_else(|| {
+        path_from_env("XDG_CONFIG_HOME")
+            .unwrap_or_else(|| {
+                PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config")
+            })
+            .join("crustasium/hosts.toml")
+    })
+}
+
+/// each `[[host]]` table's `name` and `ssh`, read line by line, indented or
+/// not, a quoted string per key
+fn parse_remotes(hosts: &str) -> Vec<Remote> {
+    let mut remotes = Vec::new();
+    for line in hosts.lines().map(str::trim_start) {
+        if line.starts_with("[[host]]") {
+            remotes.push(Remote { login: true, ..Remote::default() });
+        }
+        let Some(remote) = remotes.last_mut() else {
+            continue;
+        };
+        if let Some(value) = assignment(line, "name") {
+            remote.name = quoted(value);
+        }
+        if let Some(value) = assignment(line, "ssh") {
+            remote.ssh_host = quoted(value);
+        }
+        if let Some(value) = assignment(line, "login") {
+            remote.login = !value.starts_with("false");
+        }
+    }
+    remotes
+}
+
+/// the string a value's quotes hold, ignoring what follows
+fn quoted(value: &str) -> String {
+    let value = value.strip_prefix('"').unwrap_or(value);
+    value.split_once('"').map_or(value, |(inside, _)| inside).to_string()
+}
+
+/// the value of a `key = value` line, from just past the `=` and its spaces
+fn assignment<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+    let rest = line.strip_prefix(key)?.trim_start_matches(' ');
+    Some(rest.strip_prefix('=')?.trim_start_matches(' '))
+}
+
+impl Remote {
+    /// the host as `answer` has it: down if ssh failed, with its sessions if
+    /// it answered, and neither if it has not. Its pane on show is set only
+    /// where the frame's right pane shows its relay window
+    fn host(&self, answer: &Answer, on_show: &OnShow) -> Host {
+        let mut host = Host {
+            label: self.name.clone(),
+            ssh_host: self.ssh_host.clone(),
+            relay: self.name.clone(),
+            down: matches!(answer, Answer::Down),
+            on_show: None,
+            sessions: Vec::new(),
+        };
+        if let Answer::Up { sessions, client_pane } = answer {
+            if on_show.relays(&self.ssh_host) {
+                host.on_show = client_pane.clone();
+            }
+            host.sessions = listed(sessions.clone(), host.on_show.as_deref());
+        }
+        host
+    }
+
+    /// what the host answers: its sessions, and the pane of its client held
+    /// by this workstation's relay; down if ssh failed. One master
+    /// connection per host, so a poll is not a login
+    fn poll(&self, command: &str) -> Answer {
+        match self.ssh_stdout(command) {
+            Some(out) => Answer::from_output(&out),
+            None => Answer::Down,
+        }
+    }
+
+    /// what `command` prints on the host, if ssh succeeded. A host that may
+    /// be logged in to gets a master if it has none; one that may not is
+    /// reached only through its master, as `ProxyCommand=false` fails any
+    /// connection of ssh's own before it is made
+    fn ssh_stdout(&self, command: &str) -> Option<String> {
+        let master: [&str; 4] = if self.login {
+            ["-o", "ControlMaster=auto", "-o", "ControlPersist=60"]
+        } else {
+            ["-o", "ControlMaster=no", "-o", "ProxyCommand=false"]
+        };
+        let output = Command::new("ssh")
+            .args(SSH_OPTS)
+            .args(master)
+            .args([&self.ssh_host, command])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .ok()?;
+        output
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+    }
+}
+
+impl Answer {
+    /// what `remote_command` printed: the sessions, then \036 and the client's
+    /// pane. With no \036 the whole of it is sessions, and there is no client
+    fn from_output(out: &str) -> Answer {
+        let (sessions, pane) = out.split_once('\u{1e}').unwrap_or((out, ""));
+        let pane = pane.replace('\n', "");
+        Answer::Up {
+            // an answer that is not all JSON shows as a host with no sessions
+            sessions: json::parse_stream(sessions).unwrap_or_default(),
+            client_pane: (!pane.is_empty()).then_some(pane),
+        }
+    }
+}
+
+/// a host's `sessions` (the objects `crustasium-sessions` prints) as the sidebar
+/// lists them, desktop app sessions left out unless one has a pane: grouped
+/// by repo, `~` first, then the rest of HOME, then the rest, each group in
+/// order of its path, case aside. In a group, the one on show in pane
+/// `on_show` first, then those whose pane is in the active window of its tmux
+/// session, then the others with a pane, then those with none, each
+/// in the order `crustasium-sessions` printed them. One that does not parse is
+/// logged and left out
+fn listed(sessions: Vec<Value>, on_show: Option<&str>) -> Vec<Session> {
+    let mut listed: Vec<Session> = sessions
+        .iter()
+        .filter_map(|s| {
+            Session::parse(s)
+                .map_err(|err| eprintln!("crustasium-loop: a session left out: {err}"))
+                .ok()
+        })
+        .filter(|s| !s.desktop || s.pane.is_some())
+        .collect();
+    listed.sort_by_cached_key(|s| {
+        let repo = s.repo.as_deref();
+        let group = match repo {
+            Some("~") => 0,
+            Some(r) if r.starts_with("~/") => 1,
+            Some(_) => 2,
+            None => 3,
+        };
+        let place = if is_shown(s, on_show) {
+            0
+        } else {
+            match s.pane {
+                Some(_) if s.active => 1,
+                Some(_) => 2,
+                None => 3,
+            }
+        };
+        (group, repo.unwrap_or_default().to_lowercase(), place)
+    });
+    listed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_gather_is_no_newer_than_the_oldest_part_the_frame_shows() {
+        let now = Instant::now();
+        let earlier = now - Duration::from_secs(2);
+        let part = |began, jumped: &str| Since { began, jumped: jumped.into() };
+        let gather = || part(now, "j2");
+        assert_eq!(gather().older(&part(earlier, "j1")).jumped, "j1");
+        assert_eq!(gather().older(&part(now + Duration::from_secs(1), "j3")).jumped, "j2");
+    }
+
+    #[test]
+    fn the_remote_command_finds_the_client_this_workstations_relay_recorded() {
+        let command = remote_command("linux_ws");
+        assert!(command.contains(
+            "-f \"#{==:#{client_pid},$(tmux show -gqv @relay_client_linux_ws)}\""
+        ));
+        assert!(!command.contains("tmux*"));
+    }
+
+    #[test]
+    fn a_workstation_name_is_its_first_label_made_safe_for_an_option_name() {
+        assert_eq!(sanitized("linux-ws.lan"), "linux_ws");
+        assert_eq!(sanitized("glen's mac-1"), "glen_s_mac_1");
+        assert_eq!(sanitized(""), "");
+        assert_eq!(sanitized("café"), "caf__");
+    }
+
+    #[test]
+    fn reads_each_host_table_of_the_hosts_file_in_order() {
+        let remotes = parse_remotes(
+            "# the hosts\n[[host]]\nname = \"remote-1\"\nssh = \"remote-1\"\n\n\
+             [[host]]\n  ssh=\"lab-2\"  # the lab\n  name=\"lab\"\n  login = false\n",
+        );
+        let found: Vec<(&str, &str, bool)> = remotes
+            .iter()
+            .map(|r| (r.name.as_str(), r.ssh_host.as_str(), r.login))
+            .collect();
+        assert_eq!(found, [("remote-1", "remote-1", true), ("lab", "lab-2", false)]);
+    }
+
+    /// a session object of id `id`, pane `pane` (JSON) and entrypoint `entry`
+    fn session(id: &str, pane: &str, entry: &str) -> String {
+        format!(
+            "{{\"session_id\":\"{id}\",\"tmux_pane\":{pane},\"entrypoint\":\"{entry}\",\
+             \"state\":\"idle\",\"since\":1,\"subagents\":0}}"
+        )
+    }
+
+    #[test]
+    fn lists_sessions_with_a_pane_first_and_no_paneless_desktop_ones() {
+        let sessions = json::parse_stream(
+            &[
+                session("a", "null", "cli"),
+                session("b", "null", "claude-desktop"),
+                session("c", "\"%1\"", "claude-desktop"),
+                session("d", "\"%2\"", "cli"),
+            ]
+            .concat(),
+        )
+        .unwrap();
+        let ids: Vec<String> = listed(sessions, None).into_iter().map(|s| s.id).collect();
+        assert_eq!(ids, ["c", "d", "a"]);
+    }
+
+    #[test]
+    fn groups_sessions_by_repo_home_first_with_the_one_on_show_leading() {
+        let in_repo = |id: &str, pane: &str, repo: &str| {
+            session(id, pane, "cli").replace("}", &format!(",\"repo\":{repo}}}"))
+        };
+        let sessions = json::parse_stream(
+            &[
+                in_repo("opt", "\"%1\"", "\"/opt/x\""),
+                in_repo("dot-bg", "null", "\"~/dotfiles\""),
+                in_repo("dot-a", "\"%2\"", "\"~/dotfiles\""),
+                in_repo("dot-b", "\"%3\"", "\"~/dotfiles\""),
+                in_repo("none", "\"%4\"", "null"),
+                in_repo("home", "\"%5\"", "\"~\""),
+                in_repo("work", "\"%6\"", "\"~/Work\""),
+            ]
+            .concat(),
+        )
+        .unwrap();
+        let ids: Vec<String> = listed(sessions, Some("%3")).into_iter().map(|s| s.id).collect();
+        assert_eq!(ids, ["home", "dot-b", "dot-a", "dot-bg", "work", "opt", "none"]);
+    }
+
+    #[test]
+    fn the_session_in_an_active_window_leads_its_group_unless_another_is_on_show() {
+        let in_repo = |id: &str, pane: &str, active: bool| {
+            session(id, pane, "cli")
+                .replace("}", &format!(",\"repo\":\"~/r\",\"active\":{active}}}"))
+        };
+        let sessions = || {
+            json::parse_stream(
+                &[
+                    in_repo("bg", "null", false),
+                    in_repo("a", "\"%1\"", false),
+                    in_repo("b", "\"%2\"", true),
+                    in_repo("c", "\"%3\"", true),
+                ]
+                .concat(),
+            )
+            .unwrap()
+        };
+        let ids = |on_show| -> Vec<String> {
+            listed(sessions(), on_show).into_iter().map(|s| s.id).collect()
+        };
+        assert_eq!(ids(None), ["b", "c", "a", "bg"]);
+        assert_eq!(ids(Some("%1")), ["a", "b", "c", "bg"]);
+        assert_eq!(ids(Some("%9")), ["b", "c", "a", "bg"]);
+    }
+
+    #[test]
+    fn puts_on_show_the_session_in_the_window_of_the_pane_on_show() {
+        let on_show = |shown: &str, beside: &[&str]| {
+            let sessions = json::parse_stream(
+                &[session("a", "\"%1\"", "cli"), session("b", "\"%2\"", "cli")].concat(),
+            )
+            .unwrap();
+            let shown = shown.to_string();
+            let beside = beside.iter().map(|p| p.to_string()).collect();
+            Host::local(&OnShow::Local { shown, beside }, sessions).on_show
+        };
+        assert_eq!(on_show("%2", &["%1"]).as_deref(), Some("%2"));
+        // a shell beside a session's pane, and beside two, the last active first
+        assert_eq!(on_show("%3", &["%1"]).as_deref(), Some("%1"));
+        assert_eq!(on_show("%3", &["%2", "%1"]).as_deref(), Some("%2"));
+        assert_eq!(on_show("%3", &["%4"]), None);
+    }
+
+    #[test]
+    fn leaves_out_a_session_that_does_not_parse() {
+        let sessions = json::parse_stream(
+            &[session("a", "null", "cli"), "{\"session_id\":\"b\"}".into()].concat(),
+        )
+        .unwrap();
+        let ids: Vec<String> = listed(sessions, None).into_iter().map(|s| s.id).collect();
+        assert_eq!(ids, ["a"]);
+    }
+}

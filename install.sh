@@ -2,8 +2,8 @@
 # install.sh: put the Claude sessions sidebar in place for this host's role, as
 # symlinks into this checkout at the paths the scripts call each other by, and
 # on a workstation the loop built from this checkout as
-# ~/.local/bin/claude-sidebar-loop. A pull updates the scripts; running it again
-# rebuilds the loop. A host needs no checkout: `claude-sidebar push` from a
+# ~/.local/bin/crustasium-loop. A pull updates the scripts; running it again
+# rebuilds the loop. A host needs no checkout: `crustasium push` from a
 # workstation puts on it what `host` links, as listed in `host-side`. Also
 # points this checkout's git at dev/githooks (core.hooksPath), which git never
 # takes up from a pull: post-merge there removes an agent's worktree once merged.
@@ -22,15 +22,42 @@
 # nothing while one is missing, or while
 # a target holds anything but its link into this checkout, or the checkout's
 # core.hooksPath names somewhere else.
-# HOME chooses where things land.
+# Each command also gets the name it had before the project was renamed, as a
+# link to the same file, so a hook or key binding that still calls an old name
+# runs the new command; the loop's old name links to the installed loop. The
+# old state directories (claude-sessions and claude-sidebar) and the old
+# config directory (claude-sidebar), where the new ones are absent, are moved into
+# ${XDG_STATE_HOME:-~/.local/state}/crustasium and
+# ${XDG_CONFIG_HOME:-~/.config}/crustasium; where a new one exists the old is
+# left and the run says so. An old pi extension, agent-sidebar.ts, that links
+# into this checkout is removed; any other file there is left.
+# HOME chooses where things land, and XDG_STATE_HOME and XDG_CONFIG_HOME the
+# state and config directories.
 # Written for bash 3.2, macOS's own, so that it can name bash 5 as missing.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 repo=$(cd "$(dirname "$0")" && pwd -P)
 bin=$HOME/.local/bin
 
 # each target and the file in this checkout it links to, side by side
-targets=() sources=()
+targets=() sources=() old_targets=()
 link() { targets+=("$1"); sources+=("$2"); }
+# the name a command had before the rename, if it had one
+old_name_of() {
+  case $1 in
+    crustasium) echo claude-sidebar ;;
+    crustasium-sessions) echo claude-sessions ;;
+    crustasium-state) echo claude-session-state ;;
+    crustasium-statusline) echo claude-statusline ;;
+    crustasium-tmux-status) echo claude-tmux-status ;;
+  esac
+}
+old_name_for() { # $1 command name, $2 its source
+  local old
+  old=$(old_name_of "$1")
+  [[ -n $old ]] || return 0
+  link "$bin/$old" "$2"
+  old_targets+=("$bin/$old")
+}
 # what the workstation adds for the frame; a host's part is the list in
 # host-side, read below
 scripts=()
@@ -54,10 +81,12 @@ while read -r source name only_with; do
   # a name written `~/PATH` is PATH under HOME, the rest are in ~/.local/bin
   case $name in
     '~/'*) link "$HOME/${name#\~/}" "$repo/$source" ;;
-    *) link "$bin/$name" "$repo/$source" ;;
+    *) link "$bin/$name" "$repo/$source"; old_name_for "$name" "$repo/$source" ;;
   esac
 done <"$repo/host-side"
 for name in "${scripts[@]}"; do link "$bin/$name" "$repo/bin/$name"; done
+old_loop=$bin/claude-sidebar-loop
+old_pi=$HOME/.pi/agent/extensions/agent-sidebar.ts
 
 version_of() { # $1 a command; the first major.minor its --version prints
   "$1" --version 2>/dev/null | awk 'match($0, /[0-9]+\.[0-9]+/) {print substr($0, RSTART, RLENGTH); exit}'
@@ -92,12 +121,23 @@ shown() { echo "~${1#"$HOME"}"; } # $1 a path under HOME, as ~/...
 # a target holding anything but the link this would make is the host's own;
 # todo holds the indices of the targets still absent
 taken=0 todo=()
+is_old() { # $1 a target; whether it is a command's old name
+  local old
+  for old in ${old_targets[@]+"${old_targets[@]}"}; do [[ $old == "$1" ]] && return 0; done
+  return 1
+}
 for i in "${!targets[@]}"; do
   target=${targets[i]}
   if [[ -L $target ]]; then
     now=$(readlink "$target")
-    [[ $now == "${sources[i]}" ]] ||
-      { echo "install.sh: $(shown "$target") links to $now, not this checkout" >&2; taken=1; }
+    if [[ $now == "${sources[i]}" ]]; then
+      :
+    elif is_old "$target" && [[ $now == "$repo"/* ]]; then
+      # this checkout's own link to the file the old name was, now renamed
+      todo+=("$i")
+    else
+      echo "install.sh: $(shown "$target") links to $now, not this checkout" >&2; taken=1
+    fi
   elif [[ -e $target ]]; then
     echo "install.sh: $(shown "$target") is a file of its own" >&2; taken=1
   else
@@ -106,8 +146,13 @@ for i in "${!targets[@]}"; do
 done
 # the loop is copied in place, over a real file such as cargo install left,
 # but never through a link
-if [[ $role == workstation && -L $bin/claude-sidebar-loop ]]; then
-  echo "install.sh: ~/.local/bin/claude-sidebar-loop links to $(readlink "$bin/claude-sidebar-loop"), where the loop is copied" >&2
+if [[ $role == workstation && -L $bin/crustasium-loop ]]; then
+  echo "install.sh: ~/.local/bin/crustasium-loop links to $(readlink "$bin/crustasium-loop"), where the loop is copied" >&2
+  taken=1
+fi
+# the loop's old name is the copy an earlier install made, or a link to the new one
+if [[ $role == workstation && -L $old_loop && $(readlink "$old_loop") != "$bin/crustasium-loop" ]]; then
+  echo "install.sh: ~/.local/bin/claude-sidebar-loop links to $(readlink "$old_loop"), not to the loop" >&2
   taken=1
 fi
 # hooks set elsewhere are the host's own too
@@ -119,24 +164,66 @@ fi
 (( taken )) && { echo "install.sh: changed nothing; move those aside and run it again" >&2; exit 1; }
 
 changed=0
+
+# $1 the new directory, $2.. the old ones: the old ones that exist are moved
+# into the new, which is not there yet. Done before anything is linked, so
+# that no hook runs the new commands over a directory that is not yet there
+move_into() {
+  local new=$1 old existed=0; shift
+  [[ -e $new ]] && existed=1
+  for old in "$@"; do
+    [[ -d $old ]] || continue
+    if (( existed )); then
+      echo "left $(shown "$old") in place: $(shown "$new") exists"
+      continue
+    fi
+    if [[ -d $new ]]; then
+      cp -R "$old"/. "$new"/ && rm -rf "$old" || exit 1
+    else
+      mkdir -p "$(dirname "$new")" && mv "$old" "$new" || exit 1
+    fi
+    echo "moved $(shown "$old") to $(shown "$new")"
+    changed=1
+  done
+}
+state=${XDG_STATE_HOME:-$HOME/.local/state}
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+move_into "$state/crustasium" "$state/claude-sessions" "$state/claude-sidebar"
+move_into "$config/crustasium" "$config/claude-sidebar"
+
 mkdir -p "$bin"
 if [[ $role == workstation ]]; then
-  crate=$repo/claude-sidebar-loop
+  crate=$repo/crustasium-loop
   cargo build --quiet --locked --release --manifest-path "$crate/Cargo.toml" --target-dir "$crate/target" || exit 1
-  built=$crate/target/release/claude-sidebar-loop
+  built=$crate/target/release/crustasium-loop
   # cargo install would replace the loop on every run, built or not; a copy made
   # only when the build differs leaves a second run changing nothing. The copy is
   # renamed into place, so a running loop keeps the file it started from
-  if ! cmp -s "$built" "$bin/claude-sidebar-loop"; then
-    cp "$built" "$bin/.claude-sidebar-loop.new" &&
-      mv -f "$bin/.claude-sidebar-loop.new" "$bin/claude-sidebar-loop" || exit 1
-    echo "installed ~/.local/bin/claude-sidebar-loop"
+  if ! cmp -s "$built" "$bin/crustasium-loop"; then
+    cp "$built" "$bin/.crustasium-loop.new" &&
+      mv -f "$bin/.crustasium-loop.new" "$bin/crustasium-loop" || exit 1
+    echo "installed ~/.local/bin/crustasium-loop"
     changed=1
   fi
 fi
 
-for i in "${todo[@]}"; do
+if [[ $role == workstation ]] && [[ -e $bin/crustasium-loop ]]; then
+  if [[ ! -L $old_loop ]]; then
+    ln -s "$bin/crustasium-loop" "$bin/.claude-sidebar-loop.new" &&
+      mv -f "$bin/.claude-sidebar-loop.new" "$old_loop" || exit 1
+    echo "linked ~/.local/bin/claude-sidebar-loop"
+    changed=1
+  fi
+fi
+if [[ -L $old_pi && $(readlink "$old_pi") == "$repo"/* ]]; then
+  rm -f "$old_pi" || exit 1
+  echo "removed $(shown "$old_pi"): the extension is crustasium.ts now"
+  changed=1
+fi
+
+for i in ${todo[@]+"${todo[@]}"}; do
   mkdir -p "$(dirname "${targets[i]}")" || exit 1
+  [[ -L ${targets[i]} ]] && rm -f "${targets[i]}"
   ln -s "${sources[i]}" "${targets[i]}" || exit 1
   echo "linked $(shown "${targets[i]}")"
   changed=1
