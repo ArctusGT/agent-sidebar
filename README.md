@@ -62,9 +62,10 @@ A remote host needs no clone and no build. From the workstation:
 puts the host side on HOST (an ssh destination, as the hosts file names
 them) from the clone's last commit, never its working tree. `:connect` in the
 picker runs `claude-sidebar install-host HOST [COMMIT]` instead; the commit must
-be on GitHub first, and `install-host --help` says the rest. The host side is what `host-side`
-lists, which `install.sh host` links from a clone on the host itself and `push`
-copies as files: `claude-sessions`, the three scripts the hooks and status line
+be on the host's origin first (GitHub, for a fresh clone), and
+`install-host --help` says the rest. The host side is what `host-side` lists,
+which `install.sh host` links from a clone on the host itself and `push` copies
+as files: `claude-sessions`, the three scripts the hooks and status line
 call (`claude-session-state`, `claude-statusline`, `claude-tmux-status`),
 `claude-sidebar`, which the workstation runs there as
 `claude-sidebar attach` to open a background session, `claude-sidebar repos` to
