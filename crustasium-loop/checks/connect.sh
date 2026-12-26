@@ -45,7 +45,10 @@ host=\$1
 shift
 dir=$run/hosts/\$host
 mkdir -p "\$dir/home"
-exec env -u XDG_STATE_HOME -u XDG_CONFIG_HOME HOME=\$dir/home sh -c "\$*"
+path=\$PATH
+# the old-only hosts are bare: the workstation's own ~/.local/bin is not on their PATH
+case "\$host" in oldonly | both) path=/usr/bin:/bin ;; esac
+exec env -u XDG_STATE_HOME -u XDG_CONFIG_HOME HOME=\$dir/home PATH="\$path" sh -c "\$*"
 STUB
 chmod +x "$run/bin/ssh"
 export PATH=$run/bin:$PATH
@@ -124,6 +127,33 @@ check "a host with only old names linked: its checkout is found and used, not cl
 check "its links are now the new ones, into the checkout" links_into legacy "$legacy"
 check "and its old names link to the new files" test "$(readlink "$(home_of legacy)/.local/bin/claude-sessions")" = "$legacy/bin/crustasium-sessions"
 check "the report ends in the installed summary" grep -qx "legacy: installed ${second:0:9}" "$run/legacy.out"
+
+# a host with only the old command names in ~/.local/bin: the sidebar's commands
+# the workstation runs there still reach it (the loop's own listing of its
+# sessions is checked in gather.rs's tests). Its old sidebar script lists repos as
+# the checkout's script does and echoes the arguments of any other verb, since
+# the real script's verbs need a pane and a Claude Code the stub host lacks
+mkdir -p "$run/hosts/oldonly/home/.local/bin" "$run/hosts/oldonly/home/work/proj/.git"
+ln -s "$repo/bin/crustasium-sessions" "$run/hosts/oldonly/home/.local/bin/claude-sessions"
+cat >"$run/hosts/oldonly/home/.local/bin/claude-sidebar" <<OLD
+#!/bin/sh
+[ "\$1" = repos ] && exec "$repo/bin/crustasium" repos
+echo "claude-sidebar \$*"
+OLD
+chmod +x "$run/hosts/oldonly/home/.local/bin/claude-sidebar"
+# host_ssh and the stand-ins it puts before the command, as the script defines them
+eval "$(sed -n '/^old_names=/p; /^host_ssh() {/,/^}/p' "$sidebar")"
+ssh_opts=()
+check "a host with only the old names: the name host_ssh resolves is the old one" test "$(host_ssh oldonly 'echo "$sb"' </dev/null)" = claude-sidebar
+# a host with both names runs the sidebar by the new one
+mkdir -p "$run/hosts/both/home/.local/bin"
+printf '#!/bin/sh\n' | tee "$run/hosts/both/home/.local/bin/claude-sidebar" >"$run/hosts/both/home/.local/bin/crustasium"
+chmod +x "$run/hosts/both/home/.local/bin/claude-sidebar" "$run/hosts/both/home/.local/bin/crustasium"
+check "a host with both names: the name host_ssh resolves is the new one" test "$(host_ssh both 'echo "$sb"' </dev/null)" = crustasium
+for verb in "start /x/proj" "attach 7f74bdbc" "close-entry --pane %5 7f74bdbc"; do
+  check "a host with only the old names: $verb reaches the old script" test "$(host_ssh oldonly "\$sb $verb" </dev/null)" = "claude-sidebar $verb"
+done
+check "a host with only the old names: repos, run by the new name, still lists its repos" grep -qx '~/work/proj' <(host_ssh oldonly '$sb' repos </dev/null 2>&1)
 
 # a commit the remote lacks leaves the host as it was
 echo '# three' >>"$run/co/bin/crustasium-tmux-status"
