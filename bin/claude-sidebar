@@ -657,11 +657,12 @@ out=$(cd "$co" && ./install.sh host 2>&1) && status=0 || status=$?
 echo "$out"
 [ $status = 0 ] || { echo "not installed, install.sh host failed ($status)"; exit 1; }
 kept=0
+wrote=0
 settings=$HOME/.claude/settings.json
 if [ ! -e "$settings" ] && [ ! -L "$settings" ]; then
   mkdir -p "$HOME/.claude" && cp "$co/host-settings.json" "$settings.new.$$" && mv -f "$settings.new.$$" "$settings" || { echo "could not write settings.json"; exit 1; }
   echo "wrote settings.json"
-  out="$out changed"
+  wrote=1
 elif cmp -s "$co/host-settings.json" "$settings"; then
   echo "unchanged settings.json"
 else
@@ -669,7 +670,7 @@ else
   kept=1
 fi
 summary="installed $short"
-[ "$before" = "$commit" ] && case $out in *"nothing to change"*) summary="up to date at $short" ;; esac
+[ "$before" = "$commit" ] && [ $wrote = 0 ] && case $out in *"nothing to change"*) summary="up to date at $short" ;; esac
 [ $kept = 0 ] || summary="$summary, differing settings.json kept"
 echo "$summary"
 REMOTE

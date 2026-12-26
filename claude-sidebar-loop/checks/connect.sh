@@ -71,11 +71,17 @@ check "the clone is at the workstation's commit, detached" test "$(head_of "$(cl
 check "the host side links into the clone" links_into fresh "$(cd "$(clone_of fresh)" && pwd -P)"
 check "it cloned from the repository CLAUDE_SIDEBAR_REPO names" test "$(git -C "$(clone_of fresh)" remote get-url origin)" = "$run/remote.git"
 check "a host with no settings gets host-settings.json" cmp -s "$run/co/host-settings.json" "$(settings_of fresh)"
-check "no half-made clone is left behind" test -z "$(ls -A "$(home_of fresh)" | grep new)"
+check "no half-made clone is left behind" test -z "$(ls -A "$(home_of fresh)" | grep '^\.agent-sidebar\.new\.')"
 
 # a second run at the same commit changes nothing
 install_host fresh >"$run/fresh2.out" 2>&1
 check "a second run reports up to date" grep -qx "fresh: up to date at ${here:0:9}" "$run/fresh2.out"
+
+# settings.json gone from a host already at the commit: written again, so not "up to date"
+rm "$(settings_of fresh)"
+install_host fresh >"$run/fresh-nosettings.out" 2>&1
+check "settings.json written at an installed commit: the report says so" grep -qx 'fresh: wrote settings.json' "$run/fresh-nosettings.out"
+check "and the summary is not up to date" grep -qx "fresh: installed ${here:0:9}" "$run/fresh-nosettings.out"
 
 # the workstation moves on and pushes: the host's checkout follows
 echo '# two' >>"$run/co/bin/claude-tmux-status"
@@ -102,7 +108,8 @@ check "the report ends in the installed summary" grep -qx "own: installed ${seco
 # a commit the remote lacks leaves the host as it was
 echo '# three' >>"$run/co/bin/claude-tmux-status"
 git -C "$run/co" commit -q -am third
-snapshot() { (cd "$run/hosts/$1" && find . -not -path '*/.git/*' | sort; git -C "$2" rev-parse HEAD); }
+# host $1's tree, its checkout $2's HEAD and status, and a digest of every file's bytes
+snapshot() { (cd "$run/hosts/$1" && find . -not -path '*/.git/*' | sort; find . -type f -not -path '*/.git/*' -exec cksum {} + | sort; git -C "$2" rev-parse HEAD; git -C "$2" status --porcelain); }
 before=$(snapshot own "$own")
 install_host own >"$run/unpushed.out" 2>&1
 check "a commit the remote lacks: the summary says to push first" grep -qx "own: not installed, commit $(git -C "$run/co" rev-parse HEAD | cut -c1-9) is not on the remote: push it first" "$run/unpushed.out"
@@ -144,5 +151,6 @@ check "a commit given by name is installed" test "$("$sidebar" install-host name
 check "a name that is no commit installs nothing" test "$("$sidebar" install-host bad nope 2>&1 | tail -1)" = "bad: not installed, nope is no commit in $(cd "$run/co" && pwd)"
 check "no host prints usage and exits 2" test "$("$sidebar" install-host 2>/dev/null; echo $?)" = 2
 check "install-host --help names CLAUDE_SIDEBAR_REPO" grep -q CLAUDE_SIDEBAR_REPO <("$sidebar" install-host --help)
+# textual: it reads the source, it does not drive the picker
 check "the picker's :connect runs install-host" grep -q 'self" install-host --tmux "\$2"' "$repo/bin/claude-sidebar"
 exit $fail
