@@ -36,8 +36,8 @@ const SSH_OPTS: [&str; 10] = [
 /// `@relay_client_<workstation>`, as `crustasium`'s `relay_client` finds
 /// it), so another workstation's relay, or the host's own frame, is not taken
 /// for it; with ~/.local/bin first on its PATH, as `crustasium`'s
-/// `host_ssh` runs its commands. A host with only the old name
-/// of `crustasium-sessions` is run by it, through `$cs`
+/// `host_ssh` runs its commands. This command runs `crustasium-sessions` on the
+/// host, or by its old name where the host has only that, through `$cs`
 fn remote_command(workstation: &str) -> String {
     format!(
         "PATH=$HOME/.local/bin:$PATH; \

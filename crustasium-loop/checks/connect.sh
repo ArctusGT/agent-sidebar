@@ -46,8 +46,8 @@ shift
 dir=$run/hosts/\$host
 mkdir -p "\$dir/home"
 path=\$PATH
-# the old-only host is bare: the workstation's own ~/.local/bin is not on its PATH
-[ "\$host" = oldonly ] && path=/usr/bin:/bin
+# the old-only hosts are bare: the workstation's own ~/.local/bin is not on their PATH
+case "\$host" in oldonly | both) path=/usr/bin:/bin ;; esac
 exec env -u XDG_STATE_HOME -u XDG_CONFIG_HOME HOME=\$dir/home PATH="\$path" sh -c "\$*"
 STUB
 chmod +x "$run/bin/ssh"
@@ -145,6 +145,11 @@ chmod +x "$run/hosts/oldonly/home/.local/bin/claude-sidebar"
 eval "$(sed -n '/^old_names=/p; /^host_ssh() {/,/^}/p' "$sidebar")"
 ssh_opts=()
 check "a host with only the old names: the name host_ssh resolves is the old one" test "$(host_ssh oldonly 'echo "$sb"' </dev/null)" = claude-sidebar
+# a host with both names runs the sidebar by the new one
+mkdir -p "$run/hosts/both/home/.local/bin"
+printf '#!/bin/sh\n' | tee "$run/hosts/both/home/.local/bin/claude-sidebar" >"$run/hosts/both/home/.local/bin/crustasium"
+chmod +x "$run/hosts/both/home/.local/bin/claude-sidebar" "$run/hosts/both/home/.local/bin/crustasium"
+check "a host with both names: the name host_ssh resolves is the new one" test "$(host_ssh both 'echo "$sb"' </dev/null)" = crustasium
 for verb in "start /x/proj" "attach 7f74bdbc" "close-entry --pane %5 7f74bdbc"; do
   check "a host with only the old names: $verb reaches the old script" test "$(host_ssh oldonly "\$sb $verb" </dev/null)" = "claude-sidebar $verb"
 done
