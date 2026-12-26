@@ -59,7 +59,7 @@ keybindings in `claude-sidebar` under the XDG config directory. Every host's
       old command, state directory or the old repository, except where
       the compatibility links and the directory move name them
       (validated by: test)
-- [ ] The GitHub repository is renamed to crustasium, and the old URL
+- [x] The GitHub repository is renamed to crustasium, and the old URL
       redirects (validated by: maintainer)
 - [ ] On the Mac and a remote host, sessions started before the update
       keep showing in the sidebar after it (validated by: maintainer)
