@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** `:connect HOST` gives a remote host its own checkout of agent-sidebar at the workstation's commit and runs `install.sh host` there, in place of copying files with `push`
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 **Current behavior:**
 The picker's `:connect` adds a host to the hosts file and runs
