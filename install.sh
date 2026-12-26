@@ -22,7 +22,7 @@
 # nothing while one is missing, or while
 # a target holds anything but its link into this checkout, or the checkout's
 # core.hooksPath names somewhere else.
-# Each command also gets the name it had before the project was renamed, as a
+# Each command also gets its old name, kept for hosts that still call it, as a
 # link to the same file, so a hook or key binding that still calls an old name
 # runs the new command; the loop's old name links to the installed loop. The
 # old state directories (claude-sessions and claude-sidebar) and the old
@@ -41,7 +41,7 @@ bin=$HOME/.local/bin
 # each target and the file in this checkout it links to, side by side
 targets=() sources=() old_targets=()
 link() { targets+=("$1"); sources+=("$2"); }
-# the name a command had before the rename, if it had one
+# the old name of a command, if it has one
 old_name_of() {
   case $1 in
     crustasium) echo claude-sidebar ;;

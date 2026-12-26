@@ -80,8 +80,8 @@ which a Claude session hands a question about a file to the Strata model,
 through pi on the same host, and gets back only the answer; `ask-strata --help`
 says the rest. Where `pi` is on the PATH or in `~/.local/bin`, it holds the pi
 extension too, `pi/crustasium.ts`, put at
-`~/.pi/agent/extensions/crustasium.ts` beside any other extension there,
-which it leaves alone.
+`~/.pi/agent/extensions/crustasium.ts` beside any other extension
+there, which it leaves alone.
 `crustasium push --help` says the rest: the state a host keeps, and its
 `~/.claude/settings.json`. A host where any of the scripts, a skill or the
 extension is a link, as its own `install.sh host` makes them, is left untouched.
