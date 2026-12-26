@@ -1,22 +1,22 @@
 ## Connect installs a host from a checkout
 
 **Category:** enhancement
-**Summary:** `:connect HOST` gives a remote host its own checkout of agent-sidebar at the workstation's commit and runs `install.sh host` there, in place of copying files with `push`
+**Summary:** `:connect HOST` gives a remote host its own checkout of crustasium at the workstation's commit and runs `install.sh host` there, in place of copying files with `push`
 **Status:** ready-for-human
 
 **Current behavior:**
 The picker's `:connect` adds a host to the hosts file and runs
-`claude-sidebar push --tmux HOST`. That copies the host side from the
+`crustasium push --tmux HOST`. That copies the host side from the
 workstation's HEAD over ssh, with a stamp recording what was sent. A host
 that runs `install.sh host` from its own checkout is left untouched by
 `push`, and is updated only by hand.
 
 **Desired behavior:**
 `:connect HOST` installs the host from a checkout of the public repository
-`https://github.com/ArctusGT/agent-sidebar`, at the workstation's HEAD:
+`https://github.com/ArctusGT/crustasium`, at the workstation's HEAD:
 - Where the host's scripts in `~/.local/bin` already link into a checkout,
   that checkout is used. Otherwise one is cloned over https to
-  `~/.local/share/agent-sidebar`.
+  `~/.local/share/crustasium`.
 - The checkout fetches, checks out the workstation's commit (detached) and
   runs `install.sh host`.
 - A host with no `~/.claude/settings.json` gets the sidebar's

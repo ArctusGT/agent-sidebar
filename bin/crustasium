@@ -1,0 +1,2007 @@
+#!/usr/bin/env bash
+# crustasium [rows|pick N|pin-shown N|kick|edge|jump|attach|new|start|repos|picker|picker-fzf ACTION DIR|close-pane|close-entry [HOST PANE RELAY ID]|keys|push [--tmux] [--settings] HOST|install-host [--tmux] HOST [COMMIT]]: list every Claude session on this host and
+# on each host the hosts file lists, grouped by host, and jump to one. A session
+# idle past the stale cutoff (`STALE_AFTER` in the loop) with no subagents or
+# shells running is left to the picker, unless its repo holds a hotkey: that
+# slot keeps it. With
+# no argument, shows the list in the terminal it runs in, which
+# `crustasium-loop` draws and reads (see its --help): Up, Down, k, j and
+# the wheel move the cursor, Enter or a click jumps, Esc focuses the frame's
+# right pane. The sidebar starts no session itself: the picker (M-Space) does,
+# and so does `pick N` for a hotkey with no session. The repos holding a
+# hotkey, 1 to 9 and 0, are listed first, above the hosts, each labelled with
+# its host.
+# The loop, `crustasium-loop`, built from the repo's crate of that name,
+# runs in the sidebar's pane and keeps the list in a cache: it gathers it every
+# second, or at once on a kick, so the list never waits on a host, renders its
+# frames and draws them, 8 a second while a Clawd moves. `tmux-frame`
+# runs the sidebar as the frame's left pane: a jump moves the frame's right
+# pane, and the cursor follows the session on show there however it changed.
+# Run elsewhere, a jump moves the usual tmux's most recent client.
+# Keeps its cache in a directory of its own, ${TMPDIR:-/tmp}/crustasium.PID,
+# which ${TMPDIR:-/tmp}/crustasium links to once the loop has written its
+# first rows (`ready`), for `pick`, `kick`, `jump` and `edge` to find the
+# running sidebar by. A sidebar starting or exiting beside another never
+# removes the other's files. The link names the last to start, so a `jump`
+# from an earlier one acts on the cache of the one the link names. The loop's
+# errors, and the keybindings file's, go to
+# ${TMPDIR:-/tmp}/crustasium.log rather than over the list.
+#   rows              print the list once, as the sidebar draws it
+#   pick N            jump to the entry numbered N (the frame's M-1..9 and M-0),
+#                     as the running sidebar shows it, and moves that sidebar's
+#                     cursor to the entry at once; a hotkey's repo with no
+#                     session starts one there, as `new` does, and one on a host
+#                     the hosts file no longer lists says so in tmux's message
+#                     line and starts nothing
+#   pin-shown N       give hotkey N, 0 to 9 (Alt+Shift+0..9, in the usual
+#                     tmux), to the repo of the agent session on show, taking it
+#                     from any repo that held it; for the number the repo
+#                     already holds, remove it. The hotkeys are in
+#                     ${XDG_STATE_HOME:-~/.local/state}/crustasium/pins. As
+#                     the running sidebar shows it; with none on show, says so
+#                     in tmux's message line
+#   kick              have a running sidebar rebuild now (tmux hooks call it
+#                     when a client changes session or window)
+#   edge SIDE TTY PANE [HOST]
+#                     cross the usual tmux's window edge SIDE (left, up or
+#                     down) from PANE, for the client on TTY: left focuses the
+#                     sidebar, up and down show the previous or next entry.
+#                     Only from the frame's right pane. With HOST, PANE is an
+#                     ssh-tmux window's and HOST's active pane decides: not at
+#                     that edge, the key goes on to HOST's tmux
+#   jump HOST PANE SESSION [ID]
+#                     focus PANE on HOST (empty HOST = this one); a remote pane
+#                     is shown through an ssh-tmux relay window, opened in
+#                     tmux session SESSION if none is. With no PANE, opens
+#                     background Claude session ID first; with neither (a
+#                     host's heading, or its slot with no session), shows
+#                     HOST's relay alone
+#   new HOST SESSION [DIR]
+#                     start `claude` (or `claude-agent`, as `start` says) in
+#                     directory DIR (as `start` takes it,
+#                     default `~`) of HOST (empty = this one), through `start`
+#                     there, then show it as `jump` does. A host that does not
+#                     answer is reported in tmux's message line, and nothing is
+#                     opened
+#   start [DIR]       print the pane of a new window running `claude` in DIR:
+#                     `~` (the default), a path from `~` as `repos` prints it,
+#                     or an absolute one, made first if missing (not under
+#                     another account's home, which this one cannot make
+#                     anything in). In the tmux
+#                     session named for DIR as `attach` names a repo's,
+#                     created if absent. A DIR under another account's home
+#                     (beside $HOME) runs `claude-agent DIR`, as an account
+#                     whose session the sidebar lists from outside, and is
+#                     refused, status 3, where claude-agent is not on the PATH
+#   repos             print the git repos under the home directory, one path
+#                     from `~` per line, `~` itself first: to four directories
+#                     down, hidden directories skipped
+#   picker            the frame's M-Space float: pick a session to show or a
+#                     repo to start one in, from any host the sidebar lists.
+#                     The sessions the sidebar leaves out, idle past the stale
+#                     cutoff with no subagents or shells running, come first, oldest
+#                     first, each marked `stale` with its host and the age it
+#                     has idled, and its unseen dot; one is shown as any
+#                     session is.
+#                     Every host's sessions are listed at once and its repos
+#                     (`~` first) as it answers, while fzf's spinner turns,
+#                     each marked with its host's heading, in the colour the
+#                     sidebar draws it in, and a Nerd Font icon of its kind: a
+#                     session (green working, yellow waiting), a repo (dim with
+#                     no session), an unreachable host. Text that matches
+#                     no item, written HEADING:PATH or as a PATH for this host
+#                     (from `~` or absolute), starts a session in that
+#                     directory on that host, as `start` does; other text
+#                     that matches none is refused as not a path. Text typed as
+#                     `! COMMAND` runs COMMAND in this float, in the directory
+#                     of the item under the cursor on its host, and the float
+#                     closes when it exits. A host that did not answer is
+#                     marked unreachable, in grey, and picking or typing for
+#                     it opens nothing; Esc opens nothing, as do the frame's
+#                     keys for the picker and close-pane (M-Space and M-w by
+#                     default), which close it. Text starting with
+#                     `:` is a command: once the query reads `:connect` the
+#                     items are the `Host` aliases of ~/.ssh/config (and the
+#                     files it `Include`s) that the hosts file does not have,
+#                     filtered by the text after it, any case; Enter adds the
+#                     one under the cursor, or the alias the text names
+#                     exactly, to the hosts file as a [[host]] table, which
+#                     the sidebar lists from its next gather, and deleting
+#                     back past `:connect` brings the sessions and repos back.
+#                     Tab completes the query: `:con` to `:connect `, and a
+#                     partial alias to the one alias the list leaves, wherever
+#                     in it the text matched, or else to the prefix the aliases
+#                     left share. `:wrap` with a session chosen (a stale one
+#                     too) shows it and types the `wrap` skill's slash command
+#                     and Enter into its prompt, so its agent reports what is
+#                     left before the session is closed with M-w; the skill is
+#                     `skills/wrap`, which `host-side` puts in ~/.claude/skills.
+#                     A session not idle is shown and sent nothing; a
+#                     repo or a host that did not answer is shown nothing and
+#                     sent nothing, and tmux's message line says why. Any other
+#                     command is reported in tmux's message line
+#   picker-fzf ACTION DIR
+#                     the picker's own fzf bindings call this, with ACTION one of
+#                     change, tab or list and DIR the picker's scratch
+#                     directory (tab takes none); not for typing
+#   close-pane        close the active pane of the usual tmux's client in the
+#                     frame's right pane, as `kill-pane` there would, on the
+#                     host where that window is an ssh-tmux relay. The frame's
+#                     M-w runs it, from the right pane. The last pane of
+#                     a session's only window is left, as closing it would
+#                     end the usual tmux's client, and the frame with it. A
+#                     pane running Claude is not closed at once: its window is
+#                     offered, as `close-entry` offers an entry's
+#   close-entry [HOST PANE RELAY SESSION-ID]
+#                     the frame's M-w with the sidebar focused. With no
+#                     arguments it has the running sidebar offer the entry
+#                     under its cursor, as `jump` is given it (the four
+#                     arguments). The offer asks in the frame to confirm,
+#                     naming the host, the tmux session and window and how
+#                     many Claude sessions run in it, or for a background
+#                     entry its session id. On `y`, and nothing else, an entry
+#                     with a pane has its whole window closed, on its host,
+#                     ending the Claude sessions in it as quitting them does
+#                     (`claude --resume` reopens them); a background entry is
+#                     stopped with `claude stop`, which keeps its conversation
+#                     too; where it has no job nothing is asked, the frame
+#                     saying "no background job for ID on HOST: not stopped".
+#                     A window that is its tmux session's last is closed all
+#                     the same, the clients of that session first moving to
+#                     the most recently used other session, so the frame's
+#                     right pane goes on showing one. Where there is no other
+#                     session nothing is asked: the frame says "only session on
+#                     HOST: not closed". A heading, or a hotkey's slot with no
+#                     session, does nothing. `close-entry --describe` and `--yes`, with the
+#                     same four arguments, run on the entry's host;
+#                     `--confirmed` runs in the frame after the `y`. None is
+#                     for typing
+#   push [--tmux] [--settings] HOST
+#                     put the host side on ssh host HOST, an ssh destination
+#                     as the hosts file names them, from the HEAD of this
+#                     checkout (never its working tree: a file changed since
+#                     is named as not pushed), over the sidebar's ssh master,
+#                     so the host needs no checkout and no install.sh. Puts in
+#                     each file `host-side` lists, at the name it gives (in
+#                     ~/.local/bin, or under HOME for a `~/` name), each
+#                     replaced whole, beside and renamed, and the stamp covers
+#                     them all. A line there naming a command (the pi
+#                     extension names pi) is put only where that command is on
+#                     the host's PATH or in ~/.local/bin; a file beside it in
+#                     that directory, such as another pi extension, is never
+#                     touched. xclip, the stand-in for Claude Code's image
+#                     paste, is put only where the host has no xclip of its
+#                     own on its PATH, and removed where an earlier push left
+#                     it and the host now has a real one. Also puts in
+#                     ${XDG_STATE_HOME:-~/.local/state}/crustasium the
+#                     stamp, a hash of those files and host-settings.json at
+#                     HEAD (the same for every host pushed from one commit),
+#                     and commit, the commit.
+#                     Also puts host-settings.json at ~/.claude/settings.json
+#                     where the host has none (a link counts as one), so its
+#                     sessions record their state and show in the sidebar. A
+#                     host that has one keeps it, and the report says it differs
+#                     from host-settings.json at HEAD (a copy an earlier push
+#                     wrote, before host-settings.json changed, is reported as
+#                     a host's own would be).
+#                     --settings replaces it, keeping the host's own as
+#                     ~/.claude/settings.json.bak (a later --settings keeps
+#                     that and dates the one it displaces). Nothing is merged:
+#                     a host's own file gets the hooks by hand, from
+#                     host-settings.json
+#                     (host-side lists the scripts: install.sh reads it too.) Names a
+#                     prerequisite the host lacks (jq, bash 5, tmux, curl) and
+#                     a host with no claude on its PATH, and still pushes. A
+#                     host where any of the scripts in ~/.local/bin, a skill,
+#                     or a file that needs a command (the pi extension is
+#                     one), is a link, as its own install.sh host makes them,
+#                     is left untouched, whether or not it has the
+#                     command. The last line of the report is its summary.
+#                     With --tmux, as the picker's :connect runs it, the
+#                     report goes to ${TMPDIR:-/tmp}/crustasium.log and
+#                     the summary to tmux's message line. What a push put on a
+#                     host stays when the host leaves the hosts file: take it
+#                     off by hand, the files and state directory named above
+#   install-host [--tmux] HOST [COMMIT]
+#                     install the host side on ssh host HOST from a checkout
+#                     of crustasium on it, at COMMIT (default: the HEAD of
+#                     this checkout), as the picker's :connect runs it. The
+#                     checkout is the one the host's scripts in ~/.local/bin
+#                     already link into; with none, one is cloned from the
+#                     public repository, https://github.com/ArctusGT/crustasium,
+#                     to ~/.local/share/crustasium.
+#                     It fetches, checks out COMMIT (detached) and runs
+#                     `install.sh host`, which links what host-side lists.
+#                     Also puts host-settings.json at ~/.claude/settings.json
+#                     where the host has none (a link counts as one); a host
+#                     that has one keeps it, and the report says it differs.
+#                     Installs nothing and moves no checkout where COMMIT is not
+#                     on the remote (a fetch may update its refs; the summary
+#                     says to push it first), where the checkout has
+#                     uncommitted changes (the
+#                     report names them), or where the host has no git. The
+#                     last line of the report is its summary. With --tmux the
+#                     report goes to ${TMPDIR:-/tmp}/crustasium.log and
+#                     the summary to tmux's message line
+#   keys frame        apply the keybindings file: bind the frame's keys in the
+#                     tmux it runs under (the frame's conf calls it, and a
+#                     reload of that conf calls it again). The file is
+#                     crustasium/keybindings in ${XDG_CONFIG_HOME:-~/.config},
+#                     one `action key` per line, `#` to the end of a line a
+#                     comment; an action it leaves out keeps its default. Keys
+#                     are spelt as tmux spells them (a list of them, comma
+#                     separated, for an action with several). The actions and
+#                     their defaults and commands are `key_actions`, below. A
+#                     bad line is logged, naming it, and the rest applies
+#   attach ID         print the pane showing background Claude session ID on
+#                     this host, opening it with `claude attach`, tagged
+#                     @claude_attach, if none does: in a new window of the tmux
+#                     session named for its repo, created if absent. Reads the
+#                     sessions through crustasium-sessions, so a host needs no loop
+# CLAUDE_CTX_WARN     context percentage an entry's context line turns red at
+#                     (default 50)
+# CLAUDE_SIDEBAR_CHIME
+#                     `off` stops the sounds the loop plays for a session the
+#                     frame is not showing: one starting to wait, or ending
+#                     its turn. Unset, it plays them, through afplay, pw-play
+#                     or paplay, and none where the host has none
+# CLAUDE_SIDEBAR_HOSTS
+#                     hosts file the remote hosts come from (default
+#                     crustasium/hosts.toml in ${XDG_CONFIG_HOME:-~/.config}):
+#                     a [[host]] table per host, in the order listed, its
+#                     heading as `name` and its ssh destination as `ssh`,
+#                     and `login = false` where the loop's polls are to ride
+#                     only the master its ssh-tmux relay opens
+[[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
+self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+# ServerAlive drops a master connection to a host gone quiet within 4s, where
+# ConnectTimeout does not reach a call made over an existing master. The same
+# as crustasium-loop's SSH_OPTS, so a jump rides the master its polls keep
+ssh_opts=(-o BatchMode=yes -o ConnectTimeout=3 -o ServerAliveInterval=2
+  -o ServerAliveCountMax=2 -o ControlPath=/tmp/crustasium-%C)
+# run the command line $2… on ssh host $1, as one line for its shell, with
+# ~/.local/bin first on its PATH: a shell ssh starts need not read the file
+# that puts it there (Tailscale SSH's does not), and a host's system tmux may
+# be another version. -t first gives the command a terminal
+host_ssh() { # [-t], $1 ssh host, then the command line
+  local tty=()
+  [[ $1 == -t ]] && { tty=(-t); shift; }
+  local host=$1
+  shift
+  ssh "${ssh_opts[@]}" "${tty[@]}" "$host" "PATH=\$HOME/.local/bin:\$PATH; $*"
+}
+cache=${TMPDIR:-/tmp}/crustasium
+# this workstation's name, as `ssh-tmux` and the loop's gather take it: the
+# first label of CLAUDE_SIDEBAR_WORKSTATION or `uname -n`, anything but letters,
+# digits and `_` made `_`. That name is the last part of the host's option
+# @relay_client_<workstation>, which holds the pid of this workstation's relay
+# client, so several workstations' relays can share a host
+workstation=${CLAUDE_SIDEBAR_WORKSTATION:-$(uname -n)}
+# per byte, in the C locale, as the loop's gather makes it
+workstation=$(printf %s "${workstation%%.*}" | LC_ALL=C tr -c 'A-Za-z0-9_' _)
+# the host's client held by this workstation's relay, as a command run on the
+# host (add -F): the one whose pid `ssh-tmux` recorded there as
+# @relay_client_<workstation>, neither another workstation's relay nor the host's
+# own frame. By pid, not by name: a name is a pty, which the host can hand to
+# another client once the relay's has gone, while a pid names nothing then
+relay_client="tmux list-clients -f \"#{==:#{client_pid},\$(tmux show -gqv @relay_client_$workstation)}\""
+
+# the usual tmux server, from inside the frame's server too
+work() { env -u TMUX -u TMUX_PANE tmux "$@"; }
+
+# "<pane id> <pane tty>" of the frame's right pane; empty outside the frame
+frame_main() {
+  tmux list-panes -s -F '#{@frame_main} #{pane_id} #{pane_tty}' 2>/dev/null | awk '$1 == 1 {print $2, $3; exit}'
+}
+
+# path $1 with a leading `~` expanded to $HOME, as `repos` writes the paths it prints
+expand_home() { # $1 directory
+  local dir=$1
+  [[ $dir == '~' || $dir == '~/'* ]] && dir=$HOME${dir#\~}
+  echo "$dir"
+}
+
+# the tmux session for directory $1: named for the repo holding it, so a
+# subdirectory and every linked worktree of a repo share one, and for $1 itself
+# outside a repo. Either way the name sesh gives the repo's root, or $1, so on
+# the Mac a repo's sesh session: the basename, with `.` and `:`, which a tmux
+# target cannot hold, turned to `_`
+tmux_session_for() { # $1 directory
+  local dir=$1 common_git_dir top name
+  common_git_dir=$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+  case $common_git_dir in
+    # the main checkout's .git, which its worktrees share
+    */.git) dir=${common_git_dir%/.git} ;;
+    # a submodule's, under its superproject's .git/modules, whose parent is
+    # no checkout: name it for its own top level instead
+    ?*) top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) && dir=$top ;;
+  esac
+  name=$(basename "$dir")
+  echo "${name//[.:]/_}"
+}
+
+# the daemon's job id of background session $1 on this host, which
+# `claude attach` and `claude stop` take, and which need not be the session's
+job_of() { # $1 session id
+  claude agents --json | jq -r --arg s "$1" '.[] | select(.sessionId == $s) | .id // empty'
+}
+
+# the pane showing background session $1 on this host. If none does, opens one
+# in a new window of the tmux session named for the session's repo, creating
+# that tmux session detached if absent. The window starts in the repo too, since
+# `claude attach` reconnects the session wherever it is
+attach() { # $1 session id
+  local row pane repo job
+  # the sessions now, not the cached rows, so a second select before the
+  # next refresh finds the first window by its tag, and a tagged pane since
+  # switched to another session is not reused. Read through crustasium-sessions,
+  # which a host has with no loop
+  row=$(crustasium-sessions | jq -c --arg s "$1" 'select(.session_id == $s)')
+  pane=$(jq -r '.tmux_pane // empty' <<<"$row")
+  if [[ -z $pane ]]; then
+    repo=$(jq -r '.repo // empty' <<<"$row")
+    [[ -n $repo ]] || return 1
+    repo=$(expand_home "$repo")
+    job=$(job_of "$1")
+    [[ -n $job ]] || return 1
+    # tagged in the same call, so a select racing this one finds the window.
+    # The new window, or session, becomes current, which `set` without -t
+    # relies on. The pane, not the window, so a split beside it does not share
+    # the tag
+    pane=$(open_in "$(tmux_session_for "$repo")" -P -F '#{pane_id}' -c "$repo" \
+      "claude attach $job" \; set -p @claude_attach "$1") || return 1
+  fi
+  echo "$pane"
+}
+
+# the pane of a new window running `claude` in directory $1 on this host: `~`
+# (the default), a path under it written from `~` as `repos` prints it, or an
+# absolute path. In the tmux session named for the directory as `attach` names
+# a repo's, created if absent; fails where `mkdir -p` does. A directory under
+# another account's home, which this one cannot see into, is started with
+# `claude-agent DIR` instead, where that is on the PATH, else it fails with
+# status 3
+start() { # $1 directory
+  local dir
+  dir=$(expand_home "${1:-\~}")
+  # beside $HOME rather than in it: under the parent of $HOME, another account's home
+  if [[ $dir == "${HOME%/*}"/* && $dir != "$HOME" && $dir != "$HOME"/* ]]; then
+    command -v claude-agent >/dev/null 2>&1 || return 3
+    open_in "$(tmux_session_for "$dir")" -P -F '#{pane_id}' claude-agent "$dir"
+    return
+  fi
+  [[ -d $dir ]] || mkdir -p "$dir" || return 1
+  open_in "$(tmux_session_for "$dir")" -P -F '#{pane_id}' -c "$dir" claude
+}
+
+# the pane of a new window running `claude` in directory $2 (as `start` takes
+# it) on ssh host $1 (empty for this one); fails where the host did not open
+# one. Quoted for the host's shell, which reads the command ssh hands it
+start_on() { # $1 ssh host, $2 directory
+  if [[ -z $1 ]]; then
+    start "$2"
+  else
+    host_ssh "$1" crustasium start "$(printf %q "$2")" </dev/null
+  fi
+}
+
+# what `push` runs on the host, as the argument of `sh -c`: that `sh` takes `sh`
+# as $0 and 1 or 0 as $1, for whether --settings replaces the host's
+# settings.json. The argument sits in single quotes, so it holds no single
+# quote. The tar stream on its stdin holds bin/NAME for each script,
+# settings.json, state/stamp and state/commit, and home/PATH for each file
+# host-side names under `~/`, which goes to that PATH under the host's HOME.
+# Prints a line per file and, last, the summary.
+# Each file is copied beside its target and renamed over it, so a hook running
+# meanwhile runs the old script or the new, and one already the same is not
+# touched. Nothing is touched where a script in ~/.local/bin or a file under ~/
+# is a link, which is a checkout's own, whether or not the host has the command
+# the file needs; the stand-in xclip is left where the host has a real one
+push_remote_script() {
+  cat <<'REMOTE'
+bin=$HOME/.local/bin
+state=${XDG_STATE_HOME:-$HOME/.local/state}/crustasium
+stage=$(mktemp -d) || exit 1
+trap "rm -rf $stage" EXIT
+tar -x -C "$stage" || { echo "could not unpack what was sent"; exit 1; }
+linked=
+for file in "$stage"/bin/*; do
+  name=${file##*/}
+  [ "$name" = xclip ] || { [ -L "$bin/$name" ] && linked="$linked ~/.local/bin/$name"; }
+done
+# every file that goes under HOME, one per line: the command it needs (- for
+# none), then its path under HOME
+: >"$stage/candidates"
+if [ -d "$stage/home" ]; then
+  (cd "$stage/home" && find . -type f) | sed "s|^\./|- |" >>"$stage/candidates"
+fi
+for needs_dir in "$stage"/needs/*; do
+  [ -d "$needs_dir" ] || continue
+  (cd "$needs_dir" && find . -type f) | sed "s|^\./|${needs_dir##*/} |" >>"$stage/candidates"
+done
+# a link counts whether or not the host has the command a file needs
+while read -r _ rel; do
+  [ -L "$HOME/$rel" ] && linked="$linked ~/$rel"
+done <"$stage/candidates"
+if [ -n "$linked" ]; then
+  echo "links into a checkout of its own:$linked"
+  echo "left untouched"
+  exit 0
+fi
+mkdir -p "$bin" "$state" || exit 1
+changed=0
+kept=0
+replace_settings=$1
+put() { # $1 staged file, $2 target, $3 label
+  if cmp -s "$1" "$2" 2>/dev/null && { [ ! -x "$1" ] || [ -x "$2" ]; }; then
+    echo "unchanged $3"
+  else
+    cp "$1" "$2.new.$$" && mv -f "$2.new.$$" "$2" || { rm -f "$2.new.$$"; echo "could not write $3"; exit 1; }
+    echo "pushed $3"
+    changed=1
+  fi
+}
+real_xclip=
+IFS=:
+for dir in $PATH; do
+  [ -n "$dir" ] && [ "$dir" != "$bin" ] && [ -x "$dir/xclip" ] && [ ! -d "$dir/xclip" ] && { real_xclip=$dir/xclip; break; }
+done
+unset IFS
+for file in "$stage"/bin/*; do
+  name=${file##*/}
+  if [ "$name" != xclip ]; then
+    put "$file" "$bin/$name" "$name"
+  elif [ -n "$real_xclip" ]; then
+    echo "xclip: the host has $real_xclip, so the stand-in is not installed"
+    # one from an earlier push would shadow the real one, ~/.local/bin being first
+    if [ ! -L "$bin/xclip" ] && grep -q "^# xclip-from-workstation" "$bin/xclip" 2>/dev/null; then
+      rm -f "$bin/xclip" && echo "removed the stand-in an earlier push left in ~/.local/bin/xclip" && changed=1
+    fi
+  elif [ -L "$bin/xclip" ]; then
+    echo "xclip: ~/.local/bin/xclip is a link, left as it is"
+  else
+    put "$file" "$bin/xclip" "xclip, the stand-in: the host has none"
+  fi
+done
+# a file that needs a command is put only where the check below passes. Another
+# file in the same directory is never touched
+while read -r cmd rel; do
+  from=$stage/home/$rel
+  if [ "$cmd" != - ]; then
+    PATH=$bin:$PATH command -v "$cmd" >/dev/null 2>&1 || continue
+    from=$stage/needs/$cmd/$rel
+  fi
+  mkdir -p "$(dirname "$HOME/$rel")" || exit 1
+  put "$from" "$HOME/$rel" "~/$rel"
+done <"$stage/candidates"
+settings=$HOME/.claude/settings.json
+if [ -e "$settings" ] || [ -L "$settings" ]; then has_own=1; else has_own=0; fi
+if [ $has_own = 0 ]; then
+  write_settings=1
+elif cmp -s "$stage/settings.json" "$settings"; then
+  write_settings=0
+  echo "unchanged settings.json"
+elif [ $replace_settings = 1 ]; then
+  write_settings=1
+else
+  write_settings=0
+  echo "settings.json: it differs from host-settings.json at HEAD, left as it is; push --settings replaces it and keeps it as settings.json.bak"
+  kept=1
+fi
+if [ $write_settings = 1 ]; then
+  mkdir -p "$HOME/.claude" || exit 1
+  if [ $has_own = 1 ]; then
+    # the first backup is the file the host had, and it stays; a later one
+    # takes the time and the pid, so none is lost. A copy, so the path never
+    # lacks a file: put renames the new one over it
+    backup=$settings.bak
+    if [ -e "$backup" ] || [ -L "$backup" ]; then backup=$backup.$(date +%s).$$; fi
+    cp -Pp "$settings" "$backup" && echo "kept the host settings.json as ${backup#$HOME/}" || { echo "could not back up settings.json"; exit 1; }
+  fi
+  put "$stage/settings.json" "$settings" "settings.json"
+fi
+put "$stage/state/stamp" "$state/stamp" "stamp"
+put "$stage/state/commit" "$state/commit" "commit"
+missing=
+for need in jq tmux curl; do
+  command -v $need >/dev/null 2>&1 || missing="$missing, $need"
+done
+major=$(bash -c "echo \${BASH_VERSINFO[0]}" 2>/dev/null)
+[ "${major:-0}" -ge 5 ] 2>/dev/null || missing="$missing, bash 5"
+summary=pushed
+[ $changed = 1 ] || summary="up to date"
+[ $kept = 0 ] || summary="$summary, differing settings.json kept"
+[ -z "$missing" ] || summary="$summary, missing ${missing#, }"
+command -v claude >/dev/null 2>&1 || summary="$summary, no claude on PATH"
+echo "$summary"
+REMOTE
+}
+
+# push the host side, from the HEAD of the checkout this script runs from, to ssh
+# host $1 and print what happened, each line headed by the host and the last a
+# summary. A host-side file whose working tree differs from HEAD is named as not
+# pushed. Fails where the checkout has no commit or the host did not take it
+push_host() { # $1 ssh host, $2 replace the host's settings.json: 1 or 0
+  local host=$1 replace_settings=$2 script=$self repo manifest sources dirty work blobs line target status=0
+  [[ -L $script ]] && script=$(readlink "$script")
+  repo=$(cd "$(dirname "$script")/.." && pwd)
+  manifest=$(git -C "$repo" show HEAD:host-side 2>/dev/null) || {
+    echo "$host: not pushed, $repo is no checkout of crustasium with a commit: push runs from the workstation's"
+    return 1
+  }
+  manifest=$(awk '$1 !~ /^#/ && NF >= 2' <<<"$manifest")
+  sources=$(awk '{print $1}' <<<"$manifest")
+  # shellcheck disable=SC2086
+  dirty=$(git -C "$repo" diff --name-only HEAD -- host-side host-settings.json $sources)
+  while IFS= read -r line; do
+    [[ -z $line ]] || echo "$host: not pushed, its working tree differs from HEAD: $line"
+  done <<<"$dirty"
+  work=$(mktemp -d) || { echo "$host: not pushed, no temporary directory"; return 1; }
+  # shellcheck disable=SC2086
+  git -C "$repo" archive HEAD host-side host-settings.json $sources >"$work/src.tar" && tar -xf "$work/src.tar" -C "$work" ||
+    { echo "$host: not pushed, could not read HEAD's host-side files"; rm -rf "$work"; return 1; }
+  mkdir -p "$work/out/bin" "$work/out/state"
+  cp "$work/host-settings.json" "$work/out/settings.json" ||
+    { echo "$host: not pushed, cannot stage settings.json"; rm -rf "$work"; return 1; }
+  while read -r source name needs; do
+    # a name under `~/` goes under the host's HOME, the rest into ~/.local/bin;
+    # one with a command beside it goes under needs/COMMAND, for the host to
+    # keep only where it has that command
+    if [[ -n $needs ]]; then
+      target=$work/out/needs/$needs/${name#\~/}
+    elif [[ $name == '~/'* ]]; then
+      target=$work/out/home/${name#\~/}
+    else
+      target=$work/out/bin/$name
+    fi
+    mkdir -p "$(dirname "$target")" && cp -p "$work/$source" "$target" ||
+      { echo "$host: not pushed, cannot stage $name"; rm -rf "$work"; return 1; }
+  done <<<"$manifest"
+  # the hash of the host-side files' blobs at HEAD, so it is the same for every
+  # host pushed from one commit, whatever it took
+  # shellcheck disable=SC2086
+  blobs=$(git -C "$repo" ls-tree HEAD -- host-side host-settings.json $sources) || { echo "$host: not pushed, could not read HEAD's host-side files"; rm -rf "$work"; return 1; }
+  git hash-object --stdin <<<"$blobs" >"$work/out/state/stamp"
+  git -C "$repo" rev-parse HEAD >"$work/out/state/commit"
+  # the master the loop's gather keeps, opened here if no gather has yet
+  ssh_opts+=(-o ControlMaster=auto -o ControlPersist=60)
+  COPYFILE_DISABLE=1 tar -c -C "$work/out" . >"$work/send.tar" ||
+    { echo "$host: not pushed, could not pack the files"; rm -rf "$work"; return 1; }
+  host_ssh "$host" "sh -c '$(push_remote_script)' sh $replace_settings" <"$work/send.tar" >"$work/report" 2>"$work/err" || status=$?
+  while IFS= read -r line; do echo "$host: $line"; done <"$work/report"
+  ((!status)) || echo "$host: not pushed, ssh or its commands failed ($status): $(tr '\n' ' ' <"$work/err")"
+  rm -rf "$work"
+  return $status
+}
+
+# `push HOST`, as the header says. With --tmux the report goes to the log and
+# its last line to tmux's message line, for a caller with no terminal
+push() { # [--help] [--tmux] [--settings] HOST
+  local report summary to_tmux=0 replace_settings=0 log=${TMPDIR:-/tmp}/crustasium.log
+  if [[ $1 == --help ]]; then
+    awk 'NR>1 && /^#   push / {p=1; sub(/^# ?/, ""); print; next} p && /^#     / {sub(/^# ?/, ""); print; next} p {exit}' "$self"
+    return 0
+  fi
+  while [[ $1 == --tmux || $1 == --settings ]]; do
+    case $1 in
+      --tmux) to_tmux=1 ;;
+      --settings) replace_settings=1 ;;
+    esac
+    shift
+  done
+  [[ $# == 1 && $1 != -* ]] || { "$self" --help >&2; return 2; }
+  if ((to_tmux)); then
+    report=$(push_host "$1" "$replace_settings" 2>&1)
+    printf '%s\n' "$report" >>"$log"
+    summary=${report##*$'\n'}
+    tmux display-message "${summary//#/##}"
+    return 0
+  fi
+  push_host "$1" "$replace_settings"
+}
+
+# what `install-host` runs on the host, as the argument of `sh -c`: that `sh`
+# takes `sh` as $0 and the commit as $1. The argument
+# sits in single quotes, so it holds no single quote. Prints a line per step
+# and, last, the summary. A host changes only once COMMIT is known to be in a
+# clone: a fresh clone is made in $HOME and moved to its place after the check.
+install_host_script() {
+  cat <<'REMOTE'
+commit=$1
+url=https://github.com/ArctusGT/crustasium
+short=$(printf %s "$commit" | cut -c1-9)
+bin=$HOME/.local/bin
+command -v git >/dev/null 2>&1 || { echo "no git on the PATH of the host: nothing changed"; echo "not installed, no git"; exit 1; }
+checkout=
+# a checkout is found through a link one of the commands makes into it: the new
+# names first, then the old ones of a host not yet updated
+for name in crustasium-sessions crustasium claude-sessions claude-sidebar; do
+  [ -L "$bin/$name" ] || continue
+  dir=$(cd "$(dirname "$(readlink "$bin/$name")")/.." 2>/dev/null && pwd -P) || continue
+  [ -e "$dir/.git" ] && { checkout=$dir; break; }
+done
+cloning=0
+if [ -z "$checkout" ]; then
+  checkout=$HOME/.local/share/crustasium
+  [ -e "$checkout" ] || cloning=1
+fi
+work=$checkout
+if [ $cloning = 1 ]; then
+  work=$HOME/.crustasium.new.$$
+  trap "rm -rf \"$work\"" EXIT
+  git clone -q "$url" "$work" 2>&1 || { echo "could not clone $url: nothing changed"; echo "not installed, clone failed"; exit 1; }
+  echo "cloned $url"
+else
+  [ -e "$checkout/.git" ] || { echo "$checkout is no git checkout: nothing changed"; echo "not installed, $checkout is no checkout"; exit 1; }
+  dirty=$(git -C "$checkout" status --porcelain)
+  if [ -n "$dirty" ]; then
+    echo "$checkout has uncommitted changes, left unchanged:"
+    echo "$dirty"
+    echo "not installed, uncommitted changes in $checkout"
+    exit 1
+  fi
+  git -C "$checkout" fetch -q origin 2>&1 || { echo "could not fetch in $checkout: nothing changed"; echo "not installed, fetch failed"; exit 1; }
+fi
+if ! git -C "$work" cat-file -e "$commit^{commit}" 2>/dev/null; then
+  echo "commit $short is not on $url: nothing changed"
+  echo "not installed, commit $short is not on the remote: push it first"
+  exit 1
+fi
+already_at=$(git -C "$work" rev-parse HEAD 2>/dev/null)
+git -C "$work" checkout -q --detach "$commit" 2>&1 || { echo "could not check out $short in $checkout"; echo "not installed, checkout failed"; exit 1; }
+if [ $cloning = 1 ]; then
+  mkdir -p "$(dirname "$checkout")" && mv "$work" "$checkout" || { echo "not installed, cannot move the clone to $checkout"; exit 1; }
+  trap - EXIT
+fi
+echo "checkout $checkout at $short"
+install_out=$(cd "$checkout" && ./install.sh host 2>&1) && status=0 || status=$?
+echo "$install_out"
+[ $status = 0 ] || { echo "checkout is at $short, install.sh host failed ($status)"; exit 1; }
+settings_kept=0
+settings_written=0
+settings=$HOME/.claude/settings.json
+if [ ! -e "$settings" ] && [ ! -L "$settings" ]; then
+  if mkdir -p "$HOME/.claude" && cp "$checkout/host-settings.json" "$settings.new.$$" && mv -f "$settings.new.$$" "$settings"; then
+    echo "wrote settings.json"
+    settings_written=1
+  else
+    rm -f "$settings.new.$$"
+    echo "could not write settings.json"
+    echo "installed $short, settings.json not written"
+    exit 0
+  fi
+elif cmp -s "$checkout/host-settings.json" "$settings"; then
+  echo "unchanged settings.json"
+else
+  echo "settings.json: it differs from host-settings.json at $short, left as it is"
+  settings_kept=1
+fi
+summary="installed $short"
+if [ "$already_at" = "$commit" ] && [ $settings_written = 0 ]; then
+  case $install_out in *"nothing to change"*) summary="up to date at $short" ;; esac
+fi
+[ $settings_kept = 0 ] || summary="$summary, differing settings.json kept"
+echo "$summary"
+REMOTE
+}
+
+# install the host side on ssh host $1 from a checkout on it, at commit $2
+# (default: HEAD of the checkout this script runs from), and print what
+# happened, each line headed by the host and the last a summary. Fails where
+# the commit is unknown here or the host did not take it. Reaches the
+# network only from the host: a fresh clone comes from the public repository, an
+# existing checkout fetches from its own origin
+install_host() { # $1 ssh host, $2 commit or empty
+  local host=$1 script=$self repo commit report status=0 line
+  [[ -L $script ]] && script=$(readlink "$script")
+  repo=$(cd "$(dirname "$script")/.." && pwd)
+  commit=$(git -C "$repo" rev-parse --verify --quiet "${2:-HEAD}^{commit}") || {
+    echo "$host: not installed, ${2:-HEAD} is no commit in $repo"
+    return 1
+  }
+  # the master the loop's gather keeps, opened here if no gather has yet
+  ssh_opts+=(-o ControlMaster=auto -o ControlPersist=60)
+  report=$(host_ssh "$host" "sh -c '$(install_host_script)' sh $commit" </dev/null 2>&1) || status=$?
+  while IFS= read -r line; do echo "$host: $line"; done <<<"$report"
+  # the host's own refusals exit 1 after a summary; only ssh's 255 has none
+  ((status != 255)) || echo "$host: not installed, ssh failed (255)"
+  return $status
+}
+
+# `install-host HOST [COMMIT]`, as the header says. With --tmux the report goes
+# to the log and its last line to tmux's message line, for a caller with no
+# terminal
+install_host_command() { # [--help] [--tmux] HOST [COMMIT]
+  local report summary to_tmux=0 log=${TMPDIR:-/tmp}/crustasium.log
+  if [[ $1 == --help ]]; then
+    awk 'NR>1 && /^#   install-host / {p=1; sub(/^# ?/, ""); print; next} p && /^#     / {sub(/^# ?/, ""); print; next} p {exit}' "$self"
+    return 0
+  fi
+  [[ $1 == --tmux ]] && { to_tmux=1; shift; }
+  [[ $# -ge 1 && $# -le 2 && $1 != -* ]] || { "$self" --help >&2; return 2; }
+  if ((to_tmux)); then
+    report=$(install_host "$@" 2>&1)
+    printf '%s\n' "$report" >>"$log"
+    summary=${report##*$'\n'}
+    tmux display-message "${summary//#/##}"
+    return 0
+  fi
+  install_host "$@"
+}
+
+# the git repos under the home directory, one per line written from `~`, with
+# `~` itself first. A repo is a directory holding a `.git`, which is a file
+# rather than a directory in a worktree or submodule. A `.git` is found to five
+# levels down, so a repo to four below `~`, and hidden directories are skipped,
+# so large trees there do not slow it. So is macOS's ~/Library, where reading
+# other apps' containers makes macOS ask for the terminal's access each time. A
+# repo inside another repo, such as a clone under ComfyUI/custom_nodes, is left
+# out: it belongs to the repo above it
+repos() {
+  echo '~'
+  # the home directory's own repo is `~`, printed above
+  find "$HOME" -maxdepth 5 \( -name .git -print -prune \) -o \( -name '.*' -prune \) -o \( -path "$HOME/Library" -prune \) 2>/dev/null |
+    awk -v h="$HOME" '{ sub(/\/\.git$/, "") } $0 != h { repo[$0] = 1 }
+      END { for (r in repo) { p = r; nested = 0
+        while (sub(/\/[^\/]*$/, "", p) && p != h) if (p in repo) { nested = 1; break }
+        if (!nested) print "~" substr(r, length(h) + 1) } }' |
+    sort
+}
+
+# the repos on ssh host $1 (empty for this one), as `repos` prints them
+repos_on() { # $1 ssh host
+  if [[ -z $1 ]]; then
+    repos
+  else
+    host_ssh "$1" crustasium repos </dev/null
+  fi
+}
+
+# start a session in directory $3 (as `start` takes it; empty for `~`) on ssh
+# host $1 (empty for this one) and show it. The host makes the window first, so
+# one that does not answer leaves no relay window behind. In the background, as
+# jump's remote part is, so a host gone quiet does not hold up the caller
+new() { # $1 ssh host, $2 relay session, $3 directory
+  local host=$1 relay=$2 dir=$3
+  {
+    local pane
+    if pane=$(start_on "$host" "$dir"); then
+      jump "$host" "$pane" "$relay"
+    elif (($? == 3)); then
+      # start's status 3: no claude-agent on this host's PATH for another account's directory
+      tmux display-message "no new session: $dir is under another account's home, and ${host:-this host} has no claude-agent on its PATH"
+    else
+      tmux display-message "no new session: ${host:-this host} did not start one"
+    fi
+  } </dev/null >/dev/null 2>&1 &
+}
+
+# a new window of tmux session $1, which is created detached if absent, the
+# rest of the arguments going to new-window or new-session
+open_in() { # $1 tmux session, then new-window's arguments
+  local session=$1
+  shift
+  # `=` matches the name exactly, where a bare target also takes a prefix
+  if work has-session -t "=$session" 2>/dev/null; then
+    work new-window -t "=$session:" "$@"
+  else
+    work new-session -d -s "$session" "$@"
+  fi
+}
+
+# every action the keybindings file can name: its consumer (`frame`, the
+# frame's tmux), its default key, and its command, all tab-separated. A
+# frame command is tmux's own syntax, as `bind -n KEY` takes it. A key column
+# may list several keys, comma separated. @KEY@ is the key bound, which a
+# command that passes the key on needs (each of several in turn). The
+# sidebar's own keys are fixed in `crustasium-loop`, not here. A new action
+# is a row here and nothing else; a row short of a field is refused whole
+key_actions=$(cat <<'TABLE'
+sidebar-toggle	frame	M-s	if -F '#{@claude_sidebar}' 'select-pane -t "{right}"' 'select-pane -t "{left}"'
+jump-1	frame	M-1	run-shell -b '~/.local/bin/crustasium pick 1'
+jump-2	frame	M-2	run-shell -b '~/.local/bin/crustasium pick 2'
+jump-3	frame	M-3	run-shell -b '~/.local/bin/crustasium pick 3'
+jump-4	frame	M-4	run-shell -b '~/.local/bin/crustasium pick 4'
+jump-5	frame	M-5	run-shell -b '~/.local/bin/crustasium pick 5'
+jump-6	frame	M-6	run-shell -b '~/.local/bin/crustasium pick 6'
+jump-7	frame	M-7	run-shell -b '~/.local/bin/crustasium pick 7'
+jump-8	frame	M-8	run-shell -b '~/.local/bin/crustasium pick 8'
+jump-9	frame	M-9	run-shell -b '~/.local/bin/crustasium pick 9'
+jump-0	frame	M-0	run-shell -b '~/.local/bin/crustasium pick 0'
+pin-1	frame	M-!,M-S-1,M-S-!	run-shell -b '~/.local/bin/crustasium pin-shown 1'
+pin-2	frame	M-@,M-S-2,M-S-@	run-shell -b '~/.local/bin/crustasium pin-shown 2'
+pin-3	frame	M-#,M-S-3,M-S-#	run-shell -b '~/.local/bin/crustasium pin-shown 3'
+pin-4	frame	M-$,M-S-4,M-S-$	run-shell -b '~/.local/bin/crustasium pin-shown 4'
+pin-5	frame	M-%,M-S-5,M-S-%	run-shell -b '~/.local/bin/crustasium pin-shown 5'
+pin-6	frame	M-^,M-S-6,M-S-^	run-shell -b '~/.local/bin/crustasium pin-shown 6'
+pin-7	frame	M-&,M-S-7,M-S-&	run-shell -b '~/.local/bin/crustasium pin-shown 7'
+pin-8	frame	M-*,M-S-8,M-S-*	run-shell -b '~/.local/bin/crustasium pin-shown 8'
+pin-9	frame	M-(,M-S-9,M-S-(	run-shell -b '~/.local/bin/crustasium pin-shown 9'
+pin-0	frame	M-),M-S-0,M-S-)	run-shell -b '~/.local/bin/crustasium pin-shown 0'
+cursor-up	frame	C-M-Up	if -F '#{@claude_sidebar}' 'send-keys Up' 'send-keys @KEY@'
+cursor-down	frame	C-M-Down	if -F '#{@claude_sidebar}' 'send-keys Down' 'send-keys @KEY@'
+cursor-enter	frame	C-M-Right	if -F '#{@claude_sidebar}' 'send-keys Enter' 'send-keys @KEY@'
+cursor-left	frame	C-M-Left	if -F '#{!:#{@claude_sidebar}}' 'send-keys @KEY@'
+close-pane	frame	M-w	if -F '#{pane_floating_flag}' 'kill-pane' { if -F '#{@frame_main}' { run-shell -b '~/.local/bin/crustasium close-pane' } { if -F '#{@claude_sidebar}' { run-shell -b '~/.local/bin/crustasium close-entry' } } }
+picker	frame	M-Space	display-popup -E -w 90% -h 85% '~/.local/bin/crustasium picker'
+TABLE
+)
+keys_file=${XDG_CONFIG_HOME:-$HOME/.config}/crustasium/keybindings
+
+# the keybindings file's complaints, with what they are about: a line number
+# of the file, or `default` for a default key
+keys_log() { # $1 line number or `default`, $2 complaint
+  local where=$keys_file:$1
+  [[ $1 == default ]] && where="$keys_file (default)"
+  echo "crustasium: $where: $2" >>"${TMPDIR:-/tmp}/crustasium.log"
+}
+
+# the rows of key_actions, one per line, `action<TAB>consumer<TAB>key<TAB>command`;
+# a row short of a field, or with an empty one, is refused: the table fails as a
+# whole, with a message, and no reader after this sees an empty field shifted
+# into the next
+keys_table() {
+  awk -F'\t' '
+    NF == 0 { next }
+    NF == 4 && $1 != "" && $2 != "" && $3 != "" && $4 != "" { print; next }
+    { print "crustasium: key_actions: a row lacks a field: " $0 > "/dev/stderr"; bad = 1 }
+    END { exit bad }' <<<"$key_actions"
+}
+
+# the keys of the comma separated list $1, one per line. A key may be `*` or `(`,
+# which a word split would glob, so no unquoted expansion reads a list
+key_list() { # $1 keys
+  local keys
+  IFS=, read -ra keys <<<"$1"
+  printf '%s\n' "${keys[@]}"
+}
+
+# whether $2 is a key of consumer $1's: a bind in a table of its own on the
+# frame's tmux (`list-keys KEY` refuses an unbound key from tmux 3.8), which
+# names a bad key; no key of any other consumer
+key_valid() { # $1 consumer, $2 key
+  case $1 in
+    frame) tmux bind -T crustasium-probe "$2" display '' >/dev/null 2>&1 &&
+      tmux unbind -T crustasium-probe "$2" ;;
+    *) return 1 ;;
+  esac
+}
+
+# whether the keys $3 (comma separated) of the file's line $1 suit consumer $2
+# and none is in the map named $4, which holds each key a line has taken; logs
+# the first thing wrong with them under the line
+keys_ok() { # $1 line, $2 consumer, $3 keys, $4 name of the map of taken keys
+  local -n claimed=$4
+  local sub
+  while IFS= read -r sub; do
+    if ! key_valid "$2" "$sub"; then
+      keys_log "$1" "\"$sub\" is not a key"
+      return 1
+    elif [[ -n ${claimed[$sub]} ]]; then
+      keys_log "$1" "\"$sub\" is already ${claimed[$sub]%:*}'s, on line ${claimed[$sub]#*:}"
+      return 1
+    fi
+  done < <(key_list "$3")
+}
+
+# the lines of the keybindings file that bind consumer $1's actions, as
+# `action<TAB>key<TAB>line`, in file order. A bad line is logged and left out:
+# an unknown action (logged on the frame's side only, so once per apply), one
+# without a key or with more than one, one named twice, keys `keys_ok` refuses
+keys_from_file() { # $1 frame
+  local consumer=$1 table action row_consumer n=0 raw key extra sub
+  local -A consumer_of taken given
+  [[ -f $keys_file ]] || return 0
+  table=$(keys_table) || return 1
+  while IFS=$'\t' read -r action row_consumer _; do consumer_of[$action]=$row_consumer; done <<<"$table"
+  while IFS= read -r raw || [[ -n $raw ]]; do
+    n=$((n + 1))
+    read -r action key extra <<<"${raw%%#*}"
+    [[ -n $action ]] || continue
+    if [[ -z ${consumer_of[$action]} ]]; then
+      [[ $consumer == frame ]] && keys_log $n "unknown action \"$action\""
+      continue
+    fi
+    [[ ${consumer_of[$action]} == "$consumer" ]] || continue
+    if [[ -z $key || -n $extra ]]; then
+      keys_log $n "want \"action key\", got \"${raw%%#*}\""
+    elif [[ -n ${given[$action]} ]]; then
+      keys_log $n "$action is given twice, first on line ${given[$action]}"
+    elif keys_ok $n "$consumer" "$key" taken; then
+      given[$action]=$n
+      while IFS= read -r sub; do taken[$sub]=$action:$n; done < <(key_list "$key")
+      printf '%s\t%s\t%s\n' "$action" "$key" "$n"
+    fi
+  done <"$keys_file"
+}
+
+# consumer $1's actions with their keys, as `action<TAB>key<TAB>line<TAB>command`
+# in the table's order: the file's lines $2 (from `keys_from_file`), and each
+# action they leave out on its default (line `default`). A default key a line
+# took is dropped and logged, so two actions never share a key
+keys_emit() { # $1 frame, $2 the file's lines
+  local consumer=$1 file_lines=$2
+  local action key line command row_consumer sub free_keys
+  local -A want_key want_line taken_by
+  while IFS=$'\t' read -r action key line; do
+    [[ -n $action ]] || continue
+    want_key[$action]=$key want_line[$action]=$line
+    while IFS= read -r sub; do taken_by[$sub]=$line; done < <(key_list "$key")
+  done <<<"$file_lines"
+  while IFS=$'\t' read -r action row_consumer key command; do
+    [[ $row_consumer == "$consumer" ]] || continue
+    if [[ -n ${want_key[$action]} ]]; then
+      printf '%s\t%s\t%s\t%s\n' "$action" "${want_key[$action]}" "${want_line[$action]}" "$command"
+      continue
+    fi
+    free_keys=()
+    while IFS= read -r sub; do
+      if [[ -n ${taken_by[$sub]} ]]; then
+        keys_log "${taken_by[$sub]}" "\"$sub\" is $action's default, which this line takes"
+      else
+        free_keys+=("$sub")
+      fi
+    done < <(key_list "$key")
+    [[ ${#free_keys[@]} -eq 0 ]] || printf '%s\t%s\tdefault\t%s\n' "$action" "$(IFS=,; echo "${free_keys[*]}")" "$command"
+  done < <(keys_table)
+}
+
+# the keys of consumer $1's actions as the file leaves them, as `keys_emit` prints
+keys_resolve() { # $1 frame
+  local file_lines
+  file_lines=$(keys_from_file "$1") || return 1
+  keys_emit "$1" "$file_lines"
+}
+
+# bind the frame's keys in the tmux this runs under, after unbinding those a
+# previous run bound, which the server's @frame_keys lists; sets it last. Each
+# key of an action is a `bind -n` line read by `source-file -`, the key in
+# single quotes, which keep `#`, `$` and `;` from meaning anything to tmux; one
+# that tmux refuses is logged and the others bind
+keys_frame() {
+  local action keys line command sub bound=() old olds
+  IFS=' ' read -ra olds <<<"$(tmux show -gqv @frame_keys)"
+  for old in "${olds[@]}"; do tmux unbind -n "$old"; done
+  while IFS=$'\t' read -r action keys line command; do
+    while IFS= read -r sub; do
+      if echo "bind -n '$sub' ${command//@KEY@/$sub}" | tmux source-file - >/dev/null 2>&1; then
+        bound+=("$sub")
+      else
+        keys_log "$line" "$action did not bind to \"$sub\""
+      fi
+    done < <(key_list "$keys")
+  done < <(keys_resolve frame)
+  tmux set -g @frame_keys "${bound[*]}"
+}
+
+# the frame's keys for opening the picker and for closing a pane, as fzf spells
+# them (`M-w` as `alt-w`), comma separated: a popup takes its keys from the frame,
+# so the picker binds them itself to close. A key with no fzf spelling is left out
+picker_close_keys() {
+  local action keys sub out=()
+  while IFS=$'\t' read -r action keys _; do
+    [[ $action == picker || $action == close-pane ]] || continue
+    while IFS= read -r sub; do
+      [[ $sub == M-?* && $sub != M-*-* ]] && out+=("alt-$(tr '[:upper:]' '[:lower:]' <<<"${sub#M-}")")
+    done < <(key_list "$keys")
+  done < <(keys_resolve frame 2>/dev/null)
+  local IFS=,
+  echo "${out[*]}"
+}
+
+# the workstation's window holding ssh host $1's relay, tagged by ssh-tmux
+relay_window() { # $1 ssh host
+  work list-windows -a -F '#{window_id} #{@ssh_tmux}' | awk -v h="$1" '$2 == h {print $1; exit}'
+}
+
+# a jump moving the right pane's client: $cache/moving.<pid> before it moves;
+# once it has (on a host, once its ssh is back), a new value in
+# $cache/jumped, written whole, and only then the mark goes. A gather keeps
+# the value it began with, and crustasium-loop takes the cursor to the
+# session on show only if that value still stands and no jump is moving,
+# however slow the host
+moving() { [[ -d $cache ]] && : >"$cache/moving.$$"; return 0; }
+moved() {
+  [[ -d $cache ]] || return 0
+  echo "$EPOCHREALTIME-$$" >"$cache/jumped.$$" && mv "$cache/jumped.$$" "$cache/jumped"
+  rm -f "$cache/moving.$$"
+}
+
+jump() { # $1 ssh host, $2 pane, $3 relay session, $4 session id
+  local host=$1 pane=$2 relay=$3 id=$4
+  # nothing to show: the workstation's heading, or a slot of its with no session.
+  # A host's heading or empty slot shows its relay, the way in to a host that
+  # is polled only through the master its relay opens (`login = false`)
+  [[ -n $pane || -n $id || -n $host ]] || return 0
+  # inside the frame, move the client in its right pane and focus that pane
+  local main client=()
+  main=$(frame_main)
+  [[ -n $main ]] && client=(-c "${main#* }")
+  if [[ -z $host ]]; then
+    [[ -n $pane ]] || pane=$(attach "$id") || return
+    moving
+    work switch-client "${client[@]}" -t "$pane" \; select-window -t "$pane" \; select-pane -t "$pane"
+    moved
+  else
+    # the host's relay, opened in its relay session if none is
+    local window
+    window=$(relay_window "$host")
+    [[ -n $window ]] || window=$(open_in "$relay" -P -F '#{window_id}' ssh-tmux "$host") || return
+    moving
+    work switch-client "${client[@]}" -t "$window" \; select-window -t "$window"
+    # a heading or empty slot: the relay is all there is to show
+    if [[ -z $pane && -z $id ]]; then
+      moved
+      kick
+    else
+      # the host's client from the workstation moves, in the background, so a slow link
+      # does not hold up the caller, which for a click is the sidebar itself.
+      # The kick waits for it, or the gather it brings could see the host's old
+      # session on show and take the cursor back. A relay just opened has no
+      # client there until its ssh logs in, so it is waited for, up to 10s
+      {
+        host_ssh "$host" "
+        for _ in \$(seq 20); do
+          client=\$($relay_client -F '#{client_name}' | head -1)
+          [ -n \"\$client\" ] && break
+          sleep 0.5
+        done
+        [ -n \"\$client\" ] || exit
+        pane='$pane'
+        [ -n \"\$pane\" ] || pane=\$(crustasium attach '$id') || exit
+        tmux switch-client -c \"\$client\" -t \"\$pane\" \\; select-window -t \"\$pane\" \\; select-pane -t \"\$pane\""
+        moved
+        kick
+      } </dev/null >/dev/null 2>&1 &
+    fi
+  fi
+  [[ -n $main ]] && tmux select-pane -t "${main%% *}"
+  # rebuild now, so the list shows the move; a host's jump kicks above, once
+  # its client there has moved
+  [[ -n $host ]] || kick
+}
+
+# runs in the background of a starting sidebar: points the link at its cache
+# once its loop has written the first gather's rows (`ready`), so a sidebar
+# whose loop fails to start never takes the link; and again whenever the link
+# is gone, as another sidebar's exit takes it. A real directory at the link,
+# which a sidebar of an earlier version kept there as its cache, is left to
+# that sidebar to remove on exit
+claim() {
+  until [[ -e $cache/ready ]]; do sleep 0.1; done
+  [[ -L $link || ! -e $link ]] && ln -sfn "$cache" "$link"
+  while sleep 2; do
+    [[ -d $link ]] || ln -sfn "$cache" "$link"
+  done
+}
+
+# send line $1 to a running sidebar's loop through the fifo $cache/kick, opened
+# read and write, so a sidebar gone and its fifo left behind cannot hang a
+# tmux hook on the open. An empty line wakes its gathering; `pos N` puts its
+# cursor on item N, from 1
+tell_loop() { # $1 line
+  local fd
+  [[ -p $cache/kick ]] || return 0
+  exec {fd}<>"$cache/kick"
+  echo "$1" >&"$fd"
+  exec {fd}>&-
+}
+
+# wake a running sidebar's gathering
+kick() { tell_loop ""; }
+
+# the usual tmux's Cmd+Left/Up/Down bindings call this at a window's edge, and
+# always in an ssh-tmux window, whose edges are the host's
+edge() { # $1 left|up|down, $2 client tty, $3 pane, $4 ssh host
+  local side=$1 tty=$2 pane=$3 host=$4 key pane_at
+  case $side in
+    left) key=C-M-Left pane_at=pane_at_left ;;
+    up) key=C-M-Up pane_at=pane_at_top ;;
+    down) key=C-M-Down pane_at=pane_at_bottom ;;
+    *) return 2 ;;
+  esac
+  # no sidebar to cross into: the host's key is still the host's
+  if ! from_frame "$tty"; then
+    [[ -z $host ]] || work send-keys -t "$pane" "$key"
+    return 0
+  fi
+  # the pane at the edge, then the rest of its window's; in an ssh-tmux
+  # window, the host's active pane and its window
+  local panes
+  if [[ -n $host ]]; then
+    local at_edge
+    read -r at_edge panes < <(host_ssh "$host" "$relay_client -F '#{$pane_at} #{pane_id} #{window_id}' | head -1 |
+      while read -r at p w; do echo \$at \$p \$(tmux list-panes -t \$w -F '#{pane_id}'); done" 2>/dev/null)
+    # the host's pane can still move that way, or the host did not answer
+    [[ $at_edge == 1 ]] || { work send-keys -t "$pane" "$key"; return 0; }
+  else
+    panes="$pane $(work list-panes -t "$pane" -F '#{pane_id}' | tr '\n' ' ')"
+  fi
+  case $side in
+    left) tmux select-pane -t '{left}' ;; # the sidebar, as the frame's M-s finds it
+    up) step "$host" "$panes" -1 ;;
+    down) step "$host" "$panes" 1 ;;
+  esac
+}
+
+# points TMUX at the frame's server, so frame_main, jump and pick reach the
+# frame as the tmux they run in, as they do from the sidebar; fails where no
+# frame runs
+at_frame() {
+  local socket
+  socket=$(tmux -L frame display -p '#{socket_path}' 2>/dev/null) || return
+  export TMUX=$socket,0,0
+}
+
+# whether the usual tmux's client on tty $1 is the frame's right pane
+from_frame() {
+  local main
+  at_frame || return
+  main=$(frame_main)
+  [[ -n $main && ${main#* } == "$1" ]]
+}
+
+# pick the numbered entry $3 places down the list (up for a negative $3) from
+# the first of panes $2 (space-separated) that is a numbered entry on ssh host
+# $1 (empty for this one), so a shell under Claude steps from its window's
+# entry; nothing past either end, or when no pane is one. The numbered entries
+# are the hotkey area in number order, and a step onto a hotkey with no session
+# starts one, as `pick` does, but for a hotkey on a host the hosts file no longer
+# lists, which reports "no host" and starts nothing. Down the list rather than by number, as the held
+# numbers need not be consecutive. The panes, not the rows' entry on show,
+# which lags any change by up to a refresh, so a held key walks the list
+step() {
+  local entry
+  entry=$(perl -0ne 'BEGIN { ($h, $ps, $d) = splice @ARGV, 0, 3; @p = split " ", $ps }
+    chomp; @f = split /\t/, $_, -1;
+    next if $f[4] eq "";
+    push @n, $f[4];
+    $at{$f[1]} = $#n if $f[0] eq $h;
+    END { for (@p) { next unless exists $at{$_}; $i = $at{$_} + $d;
+      print $n[$i] if $i >= 0 && $i < @n; last } }' "$1" "$2" "$3" "$cache/rows.0")
+  [[ -n $entry ]] && pick "$entry"
+  return 0
+}
+
+# the program M-w runs as POSIX sh on the usual tmux's client $client: it closes
+# that client's active pane, or says so for the last pane of a session's only
+# window, as closing that would end the client and the frame with it. A pane
+# running Claude is not closed here: its id is printed as `claude PANE`, for
+# `close_pane` to have its window offered, as an entry's is. A host runs the same
+# program through its relay, with $client set to the relay's client (the one
+# ssh-tmux records on the host as @relay_client_<workstation>): a host with
+# several clients, each on its own session, would otherwise have the pane of
+# whichever session's client came first closed, not the one the right pane shows
+close_pane_script() {
+  cat <<'SCRIPT'
+[ -n "$client" ] || exit 0
+# the client's session, which `display -c` alone does not take the pane from: it
+# reads the most recently used session's, whichever client that is
+session=$(tmux list-clients -f "#{==:#{client_name},$client}" -F "#{session_id}")
+[ -n "$session" ] || exit 0
+set -- $(tmux display -p -t "$session" "#{pane_id} #{session_windows} #{window_panes} #{pane_current_command}")
+# $1 the session's active pane, $2 its windows, $3 the panes in the active
+# window, $4 what runs in the pane
+[ -n "$1" ] || exit 0
+if [ "$4" = claude ]; then
+  echo "claude $1"
+elif [ "$2" = 1 ] && [ "$3" = 1 ]; then
+  tmux display-message -c "$client" "last pane of the session: not closed"
+else
+  tmux kill-pane -t "$1"
+fi
+SCRIPT
+}
+
+# close the active pane of the usual tmux's client in the frame's right pane,
+# on the host where its window is an ssh-tmux relay; a pane running Claude has
+# its window offered to close instead, asking as `close-entry` does
+close_pane() {
+  local right_pane host tty window out
+  right_pane=$(frame_main)
+  [[ -n $right_pane ]] || return 0
+  tty=${right_pane#* }
+  # the client's window, as `display -c` alone would read the most recently used one
+  window=$(work list-clients -f "#{==:#{client_name},$tty}" -F '#{window_id}')
+  [[ -n $window ]] || return 0
+  host=$(work display -p -t "$window" '#{@ssh_tmux}')
+  if [[ -z $host ]]; then
+    out=$(env -u TMUX -u TMUX_PANE sh -c "client='$tty'; $(close_pane_script)")
+  else
+    out=$(host_ssh "$host" "client=\$($relay_client -F '#{client_name}'); $(close_pane_script)" </dev/null)
+    local status=$?
+    if ((status)); then
+      tmux display-message "$(refusal $status "$out" "$host")"
+      return 0
+    fi
+  fi
+  [[ $out =~ ^claude\ (%[0-9]+)$ ]] && close_entry "$host" "${BASH_REMATCH[1]}" "" ""
+  return 0
+}
+
+# the program `close-entry` runs as POSIX sh on the host holding the entry, with
+# $pane the entry's pane, and $mode `describe` or `close`. `describe` prints
+# what the prompt offers to do, as a phrase: the window's tmux session and index,
+# its name, and how many of its panes run claude. `close` closes that pane's
+# window. A window that is its session's last would end the session and any
+# client showing it, which for the frame's right pane, or a relay's ssh-tmux,
+# ends the client: so each client of the session first moves to the most
+# recently used other session. Where there is none, either mode prints
+# "only session" and exits 3, so the prompt is never offered for a window
+# that would be left
+close_entry_script() {
+  cat <<'SCRIPT'
+window=$(tmux display -p -t "$pane" '#{window_id}') || exit 0
+# a pane since gone prints nothing and exits 0, and an empty target would be
+# the current window: refuse rather than close that
+[ -n "$window" ] || { echo "pane $pane is gone: nothing closed"; exit 5; }
+session=$(tmux display -p -t "$window" '#{session_id}')
+other=
+if [ "$(tmux display -p -t "$window" '#{session_windows}')" = 1 ]; then
+  other=$(tmux list-sessions -F '#{session_activity} #{session_id}' | awk -v s="$session" '$2 != s' | sort -rn | head -1 | cut -d' ' -f2)
+  [ -n "$other" ] || { echo "only session"; exit 3; }
+fi
+if [ "$mode" = describe ]; then
+  claudes=$(tmux list-panes -t "$window" -F '#{pane_current_command}' | grep -c '^claude$')
+  tmux display -p -t "$window" "Close window #{session_name}:#{window_index} (#{window_name}), ending $claudes Claude sessions"
+  exit 0
+fi
+if [ -n "$other" ]; then
+  for client in $(tmux list-clients -t "$session" -F '#{client_name}'); do
+    tmux switch-client -c "$client" -t "$other"
+  done
+fi
+tmux kill-window -t "$window"
+SCRIPT
+}
+
+# runs the window program in mode $2, `describe` or `close`, on pane $1 of this host
+window_program() { # $1 pane, $2 mode
+  env -u TMUX -u TMUX_PANE sh -c "pane='$1' mode=$2; $(close_entry_script)"
+}
+
+# says what stopping background session $1 of this host offers; with no job for
+# it, says so and returns 4, so the prompt is never offered for it
+describe_background() { # $1 session id
+  [[ -n $(job_of "$1") ]] || { echo "no background job for $1"; return 4; }
+  echo "Stop background session $1"
+}
+
+# stops background session $1 of this host, as `claude stop` does; with no job
+# for it, says so on stdout and returns 4, as describing it does
+stop_background() { # $1 session id
+  local job
+  job=$(job_of "$1")
+  [[ -n $job ]] || { echo "no background job for $1"; return 4; }
+  claude stop "$job"
+}
+
+# the frame's message for a describe or yes that did not go through. Status 3
+# and 4 are the host's refusals (an only session; no job), what it printed $2
+# naming what. 255 (ssh) and 127 (no crustasium there) with nothing printed
+# are a host that did not answer; any other status shows what was printed, or
+# else that it failed
+refusal() { # $1 status, $2 what the host printed, $3 host
+  case $1 in
+    3) echo "$2 on $3: not closed" ;;
+    4) echo "$2 on $3: not stopped" ;;
+    255 | 127) [[ -n $2 ]] && echo "$2" || echo "close: $3 did not answer" ;;
+    *) [[ -n $2 ]] && echo "$2" || echo "close: failed on $3 (status $1)" ;;
+  esac
+}
+
+# `close-entry`: see its --help. A mode, `--describe` or `--yes`, runs on the
+# entry's host through that host's own `crustasium close-entry`, with no
+# host, and prints for the caller what it has to say; `--confirmed` is a `--yes`
+# in the frame, which shows what it printed and refreshes the sidebar; no mode
+# asks in the frame, and with no arguments has the sidebar's loop offer the
+# entry under its cursor
+close_entry() { # [--describe|--yes] $1 ssh host, $2 pane, $3 relay session, $4 session id
+  local mode=ask
+  case $1 in --describe | --yes | --confirmed) mode=${1#--}; shift ;; esac
+  if [[ $# == 0 ]]; then
+    tell_loop close
+    return 0
+  fi
+  local host=$1 pane=$2 id=$4 out status
+  [[ -n $pane || -n $id ]] || return 0 # a header, or a hotkey's slot with no session
+  if [[ $mode != ask && $mode != confirmed && -n $host ]]; then
+    host_ssh "$host" crustasium close-entry "--$mode" "''" "$(printf %q "$pane")" "''" "$(printf %q "$id")" </dev/null
+    return
+  fi
+  case $mode in
+    describe)
+      if [[ -n $pane ]]; then window_program "$pane" describe; else describe_background "$id"; fi
+      ;;
+    yes)
+      # stderr too, so a failing kill-window reaches the frame
+      { if [[ -n $pane ]]; then window_program "$pane" close; else stop_background "$id"; fi; } 2>&1
+      ;;
+    confirmed)
+      out=$(close_entry --yes "$@")
+      status=$?
+      ((status == 0)) || out=$(refusal $status "$out" "${host:-this host}")
+      [[ -z $out ]] || tmux display-message "$out"
+      kick
+      # reported above: a nonzero exit would have run-shell say so over it
+      return 0
+      ;;
+    ask)
+      out=$(close_entry --describe "$@")
+      status=$?
+      local where=${host:-this host}
+      if ((status)); then
+        tmux display-message "$(refusal $status "$out" "$where")"
+        return 0
+      fi
+      [[ -n $out ]] || return 0
+      local text="$out on $where? (y/n)"
+      # confirm-before expands formats in its prompt, so a window's name is
+      # made literal. The command is tmux's, which reads no escape inside
+      # single quotes, so each word of the shell's command sits in double
+      # quotes: a path, host, pane or id holds none
+      tmux confirm-before -p "${text//#/##}" "run-shell -b '$(printf '"%s" ' "$self" close-entry --confirmed "$host" "$pane" "$3" "$id")'"
+      ;;
+  esac
+}
+
+# the session on show in the frame's right pane, as the running sidebar marks
+# it: its ssh host (empty for this one) and its repo, which it carries as the
+# entry leading its repo, joined by \x1f, as read would run empty tab fields
+# together; nothing where no session is on show
+shown() {
+  perl -0ne 'chomp; @f = split /\t/, $_, -1;
+    if ($f[5] eq "1") { print join("\x1f", $f[0], $f[6]), "\n"; exit }' \
+    "$cache/rows.0" 2>/dev/null
+}
+
+# give hotkey $1 to the repo on show in the frame's right pane, or take it
+# away where the repo holds it already
+pin_shown() { # $1 hotkey
+  local host repo
+  IFS=$'\x1f' read -r host repo < <(shown)
+  if [[ -z $repo ]]; then
+    tmux display-message "no repo on show to give a hotkey"
+    return 0
+  fi
+  set_hotkey "$1" "$host" "$repo"
+}
+
+# give hotkey $1 to repo $3 on ssh host $2 (empty for this one), taking it from
+# any repo that held it; where this repo already holds hotkey $1, take it away.
+# A hotkey is a line of the pins file, so a repo with none has no line
+set_hotkey() { # $1 number, $2 ssh host, $3 repo
+  local pins=${XDG_STATE_HOME:-$HOME/.local/state}/crustasium/pins
+  mkdir -p "${pins%/*}"
+  [[ -f $pins ]] || : >"$pins"
+  # the other lines, less any for this number or this repo, then this one
+  # unless it was the line for this number
+  awk -F'\t' -v k="$1" -v h="$2" -v r="$3" '
+    $1 == k && $2 == h && $3 == r { held = 1; next }
+    $1 != k && !($2 == h && $3 == r)
+    END { if (!held) printf "%s\t%s\t%s\n", k, h, r }' "$pins" | sort -n >"$pins.$$" && mv "$pins.$$" "$pins"
+  kick
+}
+
+pick() { # $1 entry number, as the rows number the entries
+  local host pane relay id repo place
+  # the running sidebar's list, so N is the number on screen; with none
+  # running, a gather of its own
+  local rows=$cache/rows.0 once=
+  [[ -f $rows ]] || { once=$(mktemp) && rows=$once && crustasium-loop rows >"$rows"; }
+  # the host, pane, relay, session id and repo (fields 1 to 4 and 7) of the
+  # item whose entry number (field 5) is N, and its place in the list, from 1;
+  # joined by \x1f, as read would run empty tab fields together
+  IFS=$'\x1f' read -r host pane relay id repo place < <(perl -0ne 'BEGIN { $n = shift }
+    chomp; @f = split /\t/, $_, -1;
+    if ($f[4] ne "" && $f[4] eq $n) { print join("\x1f", @f[0 .. 3, 6], $.), "\n"; exit }' "$1" "$rows")
+  if [[ -n $once ]]; then
+    rm -f "$once"
+    place=
+  fi
+  if [[ -n $pane || -n $id ]]; then
+    jump "$host" "$pane" "$relay" "$id" || return
+  elif [[ -n $host && -z $relay ]]; then
+    # a hotkey on a host the hosts file no longer lists: no relay, as a
+    # listed host always has one
+    tmux display-message "no host $host for hotkey $1"
+    return 0
+  elif [[ -n $repo ]]; then
+    # a hotkey's repo with no session
+    new "$host" "$relay" "$repo"
+  else
+    return 0
+  fi
+  # the running sidebar's cursor to the entry
+  [[ -z $place ]] || tell_loop "pos $place"
+}
+
+# the sidebar's rows, as the picker reads them: a line per host, `H` then its
+# ssh host, relay session, heading, 1 where the rows mark it unreachable, and the
+# SGR parameters of the colour the sidebar draws the heading in, each followed by
+# a line `S` per session: ssh host, relay session, pane, session id, repo, state
+# (idle, working or waiting), name. Fields joined by \x1f. A heading is a row with
+# no pane, session id or entry number; a placeholder, which has the number but no
+# session, is left out. A host's sessions follow its heading, those of its
+# hotkeyed repos too, which the rows list above the hosts. The rows' display
+# lines carry the rest, a session's three: its repo, then its name after its
+# picture's eight cells, then its status, which holds the state word. An entry
+# indented under its repo's first starts with two spaces and a dim, which has
+# no repo of its own. A session in the loop's `stale` file has no `S` line, even
+# where a slot keeps its row. Then a line `T` per stale session, which the
+# `stale` file lists, oldest first: ssh host, relay session,
+# pane, session id, repo, then `idle` as its state. The last field holds the
+# rest, joined by \x1f: the host's heading, its colour's SGR parameters, the age
+# idle (`25h`), 1 if unseen, and the name
+picker_rows() {
+  # a stale session in a slot is a row too, but the picker lists it once, as
+  # stale, so its row is passed over
+  STALE_FILE=$cache/stale perl -CSD -0ne 'BEGIN { $, = "\x1f";
+      if (open my $s, "<", $ENV{STALE_FILE}) { local $/ = "\n"; while (<$s>) { @s = split /\t/; $stale{"$s[0]\x1f$s[3]"} = 1 } } }
+    chomp; @f = split /\t/, $_, -1;
+    @l = split /\n/, $f[7]; s/\e\[[0-9;]*m//g for @l;
+    if ($f[1] eq "" && $f[3] eq "") {
+      if ($f[4] eq "") {
+        $l[0] =~ s/\s+unreachable$//; my ($colour) = $f[7] =~ /\e\[1;([0-9;]+)m/;
+        push @heads, [$f[0], $f[2], $l[0], ($f[7] =~ /unreachable/ ? 1 : 0), $colour]
+      }
+    } else {
+      $repo = $f[6] if $f[7] !~ /^  \e\[2m/;
+      $name = $l[1]; $name =~ s/^[\s\x{2580}-\x{259F}\x{1CC00}-\x{1CEBF}\x{1FB00}-\x{1FBFF}]+//;
+      my ($state) = $l[2] =~ /(idle|working|waiting)/;
+      next if $stale{"$f[0]\x1f$f[3]"};
+      push @{$sessions{$f[0]}}, [$f[0], $f[2], $f[1], $f[3], $repo, $state, $name]
+    }
+    END { for $h (@heads) { print "H", @$h, "\n"; print "S", @$_, "\n" for @{$sessions{$h->[0]}} } }' "$cache/rows.0"
+  [[ ! -f $cache/stale ]] || perl -CSD -ne 'BEGIN { $, = "\x1f" } chomp; @f = split /\t/, $_, -1;
+    print "T", @f[0 .. 4], "idle", join("\x1f", @f[6 .. 9], $f[5]), "\n"' "$cache/stale"
+}
+
+# the picker's items, one per line, fields joined by \x1f (a tab would run
+# empty fields together): ssh host (empty for this one), relay session, pane,
+# session id, directory, the host's heading, then what is shown: a mark of the
+# item's kind and state, then the heading in the host's colour as the sidebar
+# draws it. The marks are written as the characters themselves, since bash 3.2
+# has no `\U` escape in $'...' (`\u` and `\U` arrived in 4.2). Fuzzy matching and
+# the heading's use read the words, not the marks. Written as they
+# come, so fzf can show them: first every host's sessions, per host in the
+# sidebar's order, from the rows the sidebar's loop gathers, then each host's
+# repos, `~` first, as `repos` lists them, when that host's scan returns; the
+# scans run at once, so the quickest host is first. A host the rows mark
+# unreachable, or whose repos do not come, has one item of an empty directory,
+# shown grey but for its heading's colour, and marked so. $1 is a directory for
+# the scans' files, which the caller removes, and $2 the rows as picker_rows
+# prints them. The stale sessions, the `T` lines, come before every other item,
+# as their own kind, `stale`, with the age each has idled
+picker_items() { # $1 scratch directory, $2 picker_rows' output
+  local tmp=$1 parsed=$2 kind host relay pane id repo state name i=-1 pending=0 mark
+  local heads=0 names=0 k label colour age unseen sname dot
+  local -a up=() hosts=() relays=() labels=() shown=() stale=()
+  # the widest heading and session name, which every item is padded to, so the
+  # kinds, names and paths each start in one column
+  while IFS=$'\x1f' read -r kind host relay pane id repo state name; do
+    if [[ $kind == H ]]; then
+      ((${#pane} <= heads)) || heads=${#pane}
+    elif [[ $kind == T ]]; then
+      stale+=("$host"$'\x1f'"$relay"$'\x1f'"$pane"$'\x1f'"$id"$'\x1f'"$repo"$'\x1f'"$name")
+      # the repo has a session, for picker_repo_items
+      [[ -z $repo ]] || echo "$repo" >>"$tmp/stale-$host.live"
+      sname=${name##*$'\x1f'}
+      ((${#sname} <= names)) || names=${#sname}
+    elif ((${#name} > names)); then
+      names=${#name}
+    fi
+  done <<<"$parsed"
+  for ((k = 0; k < ${#stale[@]}; k++)); do
+    IFS=$'\x1f' read -r host relay pane id repo label colour age unseen sname <<<"${stale[k]}"
+    dot=' '
+    [[ -z $unseen ]] || dot=$'\e[35m●\e[0m'
+    printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s  \e[%sm%-*s\e[0m  stale    %4s %s  %-*s  %s\x1f%s\n' "$host" "$relay" "$pane" "$id" "${repo:-~}" \
+      "$label" "$(picker_session_mark idle)" "$colour" "$heads" "$label" "$age" "$dot" "$names" "$sname" "${repo:-no repo}" idle
+  done
+  # each scan files its host's repos, or a mark that it failed, and then its
+  # number on the fifo, which the end of this function reads
+  mkfifo "$tmp/done"
+  exec 3<>"$tmp/done"
+  while IFS=$'\x1f' read -r kind host relay pane id repo state name; do
+    if [[ $kind == T ]]; then
+      continue
+    elif [[ $kind == H ]]; then
+      i=$((i + 1))
+      # a heading's fields come as: host, relay, label, then 1 where unreachable
+      # and the colour's SGR parameters, which come in the field read as repo
+      hosts[i]=$host relays[i]=$relay labels[i]=$pane up[i]=$((1 - id))
+      shown[i]=$(printf '\e[%sm%-*s\e[0m' "$repo" "$heads" "$pane")
+      # the repos this host has a session in, its stale sessions' included (the
+      # `T` lines wrote stale-HOST.live), which picker_repo_items marks
+      cat "$tmp/stale-$host.live" >"$tmp/$i.live" 2>/dev/null
+      if ((up[i])); then
+        # stdout and stderr shut, so a scan left running holds nothing of fzf's
+        # input open, and fd 3 shut to ssh, which a ControlPersist master would keep
+        { repos_on "${hosts[i]}" 3>&- >"$tmp/$i" 2>/dev/null || : >"$tmp/$i.down"; echo "$i" >&3; } >/dev/null 2>&1 &
+        pending=$((pending + 1))
+      else
+        picker_unreachable "${hosts[i]}" "${relays[i]}" "${labels[i]}" "${shown[i]}"
+      fi
+    elif ((up[i])); then
+      mark=$(picker_session_mark "$state")
+      [[ -z $repo ]] || echo "$repo" >>"$tmp/$i.live"
+      printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s  %s  session  %-*s  %s\x1f%s\n' "$host" "$relay" "$pane" "$id" "${repo:-~}" \
+        "${labels[i]}" "$mark" "${shown[i]}" "$names" "$name" "${repo:-no repo}" "$state"
+    fi
+  done <<<"$parsed"
+  while ((pending-- > 0)); do
+    read -r -u 3 i
+    if [[ -e $tmp/$i.down ]]; then
+      picker_unreachable "${hosts[i]}" "${relays[i]}" "${labels[i]}" "${shown[i]}"
+    else
+      picker_repo_items "${hosts[i]}" "${relays[i]}" "${labels[i]}" "${shown[i]}" "$tmp/$i.live" <"$tmp/$i"
+    fi
+  done
+  exec 3<&-
+}
+
+# the mark of a session in state $1, as `picker` in --help says
+picker_session_mark() {
+  case $1 in
+    working) printf '\e[32m󰚩\e[0m' ;;
+    waiting) printf '\e[33m󰀦\e[0m' ;;
+    *) printf '󰚩' ;;
+  esac
+}
+
+# an item for each repo path read from stdin, which a host's scan listed; $5 is
+# the file of the repos the host has a session in
+picker_repo_items() { # $1 ssh host, $2 relay session, $3 heading, $4 heading as shown, $5 repos with a session
+  local repo mark
+  while IFS= read -r repo; do
+    if grep -qxF -- "$repo" "$5"; then
+      mark=$''
+    else
+      mark=$'\e[2m\e[0m'
+    fi
+    printf '%s\x1f%s\x1f\x1f\x1f%s\x1f%s\x1f%s  %s  repo     %s\n' "$1" "$2" "$repo" "$3" "$mark" "$4" "$repo"
+  done
+}
+
+# the item for a host that did not answer: no directory, shown grey
+picker_unreachable() { # $1 ssh host, $2 relay session, $3 heading, $4 heading as shown
+  printf '%s\x1f%s\x1f\x1f\x1f\x1f%s\x1f\e[2m󰅖  %s\e[2m  unreachable\e[0m\n' "$1" "$2" "$3" "$4"
+}
+
+# the skill `:wrap` submits, as host-side names it
+wrap_skill=wrap
+
+# the picker: M-Space's float, as `picker` in --help says. fzf starts at once
+# and is fed as the hosts answer, which keeps its spinner turning until the last
+# has. Enter judges the text against what fzf has by then, but a HEADING in it
+# against $tmp/heads, which is filed before fzf starts. A choice is acted on
+# through the frame's tmux, so the float is gone before a session opens, and a
+# slow host does not hold it open: its scan is left to end on its own
+picker() {
+  local tmp rows close out status query chosen host relay pane id dir heading path
+  tmp=$(mktemp -d)
+  trap "rm -rf '$tmp'" EXIT
+  # every host's heading is filed before fzf starts, so a HEADING typed at once,
+  # or while its host's scan is out, finds its host: host, relay, label, then 1
+  # where the rows mark it unreachable
+  rows=$(picker_rows)
+  sed -n 's/^H.//p' <<<"$rows" >"$tmp/heads"
+  # a query starting with `!` or `:` is a command, not a filter: search is off,
+  # so the cursor stays on an item whatever the command says. The items are
+  # also filed as they come, for picker_replay to bring them back after `:connect`
+  close=$(picker_close_keys)
+  # the shown field is the seventh; the six before it are what is read back from
+  # the chosen item
+  out=$(fzf --delimiter $'\x1f' --with-nth 7 --ansi --layout reverse --no-sort --print-query \
+    ${close:+--bind "$close:abort"} \
+    --prompt 'start or show> ' --with-shell 'bash -c' \
+    --header 'enter: show or start   HEADING:PATH: new directory   ! COMMAND: run in the item'"'"'s directory   :connect: add a host   :wrap: ask a session what is left   tab: complete' \
+    --bind "change:transform:$(printf '%q ' "$self" picker-fzf change "$tmp")" \
+    --bind "tab:transform:$(printf '%q ' "$self" picker-fzf tab)" \
+    < <({ picker_items "$tmp" "$rows" | tee "$tmp/items"; : >"$tmp/items.done"; }))
+  status=$?
+  ((status == 0 || status == 1)) || return 0
+  { read -r query; read -r chosen; } <<<"$out"
+  query=${query#"${query%%[![:space:]]*}"}
+  query=${query%"${query##*[![:space:]]}"}
+  if [[ $query == :* ]]; then
+    picker_command "${query#:}" "$chosen"
+    return 0
+  fi
+  # no item matched: the text is a directory to start in, or says it is not one
+  if ((status == 1)); then
+    IFS=$'\x1f' read -r heading path < <(picker_path "$query")
+    if [[ -n $heading ]]; then
+      picker_start_typed "$heading" "$path" "$tmp"
+    else
+      tmux display-message "not a path: write HEADING:PATH, or a path from ~ or /"
+    fi
+    return 0
+  fi
+  [[ -n $chosen ]] || return 0
+  IFS=$'\x1f' read -r host relay pane id dir heading _ <<<"$chosen"
+  if [[ -z $dir ]]; then
+    tmux display-message "$heading is unreachable: nothing opened"
+  elif [[ $query == '!'* ]]; then
+    picker_run "$host" "$dir" "${query#!}"
+  else
+    picker_open "$host" "$relay" "$pane" "$id" "$dir"
+  fi
+}
+
+# the picker's command $1, which followed a `:`, with $2 the item chosen when
+# fzf exited. Esc, and a command that is not one, change nothing
+picker_command() { # $1 command text, $2 chosen item
+  local name=${1#"${1%%[![:space:]]*}"}
+  case $name in
+    connect | "connect "*) picker_connect "${name#connect}" "$2" ;;
+    wrap) picker_wrap "$2" ;;
+    *) tmux display-message "unknown command :${name//#/##}: try :connect or :wrap" ;;
+  esac
+}
+
+# the picker's items while the query reads `:connect`: one per alias that
+# connect_candidates lists and that holds the text after `:connect`, any case.
+# Six empty fields, which no session, repo or unreachable item has, then the
+# alias as shown
+picker_alias_items() { # $1 the query
+  local alias
+  connect_candidates "$(hosts_file)" | grep -iF -- "$(connect_filter "$1")" |
+    while IFS= read -r alias; do
+      printf '\x1f\x1f\x1f\x1f\x1f\x1f%s\n' "$alias"
+    done
+}
+
+# whether query $1 is the `:connect` command, with or without text after it
+is_connect_query() {
+  case $1 in
+    :connect | ":connect "*) return 0 ;;
+  esac
+  return 1
+}
+
+# the text of query $1 after `:connect`, with the spaces around it gone
+connect_filter() {
+  local rest=${1#:connect}
+  rest=${rest#"${rest%%[![:space:]]*}"}
+  printf '%s' "${rest%"${rest##*[![:space:]]}"}"
+}
+
+# fzf's own bindings in the picker, as `crustasium picker-fzf ACTION DIR`,
+# which print fzf actions for $FZF_QUERY (`tab` ignores DIR). `change` sets search for the kind of
+# query and reloads the items when the query enters or leaves `:connect`; `tab`
+# completes the query; `list` prints the items a reload shows, the aliases or
+# the sessions and repos, as the query last filed in DIR/query reads. Reloads
+# run apart from the typing and can end out of turn, so each shows the latest
+# query's items, not the query that started it
+picker_fzf() { # $1 action, $2 scratch directory
+  case $1 in
+    change) picker_change "$2" ;;
+    tab) picker_tab ;;
+    list) picker_list "$2" ;;
+  esac
+}
+
+picker_change() { # $1 scratch directory
+  local reload
+  printf '%s' "$FZF_QUERY" >"$1/query"
+  reload=$(printf '%q ' "$self" picker-fzf list "$1")
+  # the marker $1/connect is kept while the query reads `:connect`, so that
+  # leaving it knows the items on screen are the aliases
+  if is_connect_query "$FZF_QUERY"; then
+    : >"$1/connect"
+    printf 'disable-search+reload(%s)' "$reload"
+    return 0
+  fi
+  case $FZF_QUERY in
+    "!"* | ":"*) printf 'disable-search' ;;
+    *) printf 'enable-search' ;;
+  esac
+  # leaving `:connect`: the sessions and repos come back
+  [[ ! -e $1/connect ]] || { rm -f "$1/connect"; printf '+reload(%s)' "$reload"; }
+}
+
+picker_list() { # $1 scratch directory
+  local query
+  query=$(<"$1/query")
+  if is_connect_query "$query"; then
+    picker_alias_items "$query"
+  else
+    picker_replay "$1"
+  fi
+}
+
+# the completion of query $FZF_QUERY, as fzf's change-query: a partial command
+# after `:` to the command and a space, and after `:connect ` the alias the
+# filter leaves where it leaves one, whatever part of it was typed, or else the
+# longest prefix the aliases left share where that extends the text. Nothing is
+# printed where there is nothing to complete
+picker_tab() {
+  local typed matches common
+  case $FZF_QUERY in
+    ":connect "*)
+      typed=$(connect_filter "$FZF_QUERY")
+      # the alias is the seventh field, the one fzf shows, after the six
+      # picker_alias_items leaves empty
+      matches=$(picker_alias_items "$FZF_QUERY" | cut -d$'\x1f' -f7)
+      common=$(longest_common_prefix <<<"$matches")
+      # several aliases are matched inside as well as at the start, so only a
+      # prefix that extends what was typed is offered; one alias is the match
+      if [[ $matches != *$'\n'* && -n $matches && $matches != "$typed" ]] || [[ $common == "$typed"?* ]]; then
+        printf 'change-query(:connect %s)' "$common"
+      fi ;;
+    :*)
+      [[ connect == "${FZF_QUERY#:}"* ]] && printf 'change-query(:connect )' ;;
+  esac
+  return 0
+}
+
+# the longest prefix every line of stdin starts with; nothing for no lines
+longest_common_prefix() {
+  local line prefix
+  IFS= read -r prefix || return 0
+  while IFS= read -r line; do
+    while [[ $line != "$prefix"* ]]; do prefix=${prefix%?}; done
+  done
+  printf '%s' "$prefix"
+}
+
+# the picker's items again, from the file the picker keeps them in: what is
+# there, and what follows until the picker's scans are done
+picker_replay() { # $1 scratch directory
+  local line
+  exec 4<"$1/items"
+  while :; do
+    if IFS= read -r line <&4; then
+      printf '%s\n' "$line"
+    elif [[ -e $1/items.done ]]; then
+      cat <&4
+      return 0
+    else
+      sleep 0.1
+    fi
+  done
+}
+
+# the hosts file, where the loop reads it (see `gather.rs`)
+hosts_file() {
+  printf '%s\n' "${CLAUDE_SIDEBAR_HOSTS:-${XDG_CONFIG_HOME:-$HOME/.config}/crustasium/hosts.toml}"
+}
+
+# the concrete `Host` aliases of ~/.ssh/config and the files it `Include`s, one
+# per line, in the order read, with none the hosts file $1 has as an `ssh`.
+# Wildcard patterns (`*`, `?`, `!`) are left out, and so is an alias the table
+# could not hold, one with a quote, backslash or control character, which
+# picker_add_host would refuse. An Include is relative to
+# ~/.ssh unless it starts with `/` or `~`, and may be a glob; a file that is not
+# there is skipped
+connect_candidates() {
+  perl -e 'use strict; my ($home, $hosts) = @ARGV; my (%have, %seen);
+    if (open my $h, "<", $hosts) { while (<$h>) { $have{$1} = 1 if /^\s*ssh *= *"([^"]*)"/ } }
+    sub read_config { my ($file, $depth) = @_;
+      return if $depth > 8;
+      open my $fh, "<", $file or return;
+      while (my $line = <$fh>) {
+        $line =~ s/#.*//;
+        if ($line =~ /^\s*Include(?:\s+|\s*=\s*)(.+)/i) {
+          for my $pat (split " ", $1) {
+            $pat =~ s/^~/$home/;
+            $pat = "$home/.ssh/$pat" unless $pat =~ m{^/};
+            read_config($_, $depth + 1) for glob $pat;
+          }
+        } elsif ($line =~ /^\s*Host(?:\s+|\s*=\s*)(.+)/i) {
+          for my $alias (split " ", $1) {
+            next if $alias =~ /[*?!"\\[:cntrl:]]/ or $have{$alias};
+            next if $seen{$alias}++;
+            print "$alias\n";
+          }
+        }
+      }
+    }
+    read_config("$home/.ssh/config", 0)' "$HOME" "$1"
+}
+
+# `:connect`: add to the hosts file the host named by $1, the text after
+# `:connect`, when it is one of connect_candidates' aliases, and otherwise the
+# alias on the item $2 chosen in the picker. Nothing is added, and tmux's message
+# line says why, when neither is an alias
+picker_connect() { # $1 text after :connect, $2 chosen item
+  local file aliases host
+  file=$(hosts_file)
+  aliases=$(connect_candidates "$file")
+  if [[ -z $aliases ]]; then
+    tmux display-message "no host in ~/.ssh/config that the sidebar lacks"
+    return 0
+  fi
+  host=$(connect_filter ":connect$1")
+  grep -qxF -- "$host" <<<"$aliases" || host=
+  # an alias item, as picker_alias_items writes it, is six empty fields and the alias
+  if [[ -z $host && $2 == $'\x1f\x1f\x1f\x1f\x1f\x1f'* ]]; then
+    host=${2##*$'\x1f'}
+    grep -qxF -- "$host" <<<"$aliases" || host=
+  fi
+  if [[ -z $host ]]; then
+    tmux display-message "no host to add: ${1//#/##}"
+    return 0
+  fi
+  picker_add_host "$file" "$host"
+}
+
+# `:wrap`: show the session of item $1, chosen in the picker, and submit the
+# wrap skill's slash command into its prompt, as though typed there, so its
+# agent reports what is left before the session is closed. A session not idle
+# (working, waiting, or of a state not read) is shown and sent nothing, as its
+# prompt may not be taking a command. Nothing is shown or sent for an item that
+# is no session: a repo, or a host that did not answer
+picker_wrap() { # $1 chosen item
+  local host relay pane id dir heading state
+  IFS=$'\x1f' read -r host relay pane id dir heading _ state <<<"$1"
+  if [[ -z $pane && -z $id ]]; then
+    if [[ -z $heading ]]; then
+      tmux display-message "no session chosen: nothing sent"
+    elif [[ -z $dir ]]; then
+      tmux display-message "${heading//#/##} is unreachable: nothing sent"
+    else
+      tmux display-message "not a session: :wrap needs one chosen"
+    fi
+    return 0
+  fi
+  pane=${pane:-$(wrap_pane "$host" "$id")}
+  [[ -n $pane ]] || { tmux display-message "no pane found for ${heading//#/##}'s session: nothing sent"; return 0; }
+  picker_open "$host" "$relay" "$pane" "$id" "$dir"
+  if [[ $state != idle ]]; then
+    tmux display-message "the session is ${state:-in an unknown state}: shown, and nothing sent"
+    return 0
+  fi
+  if wrap_send "$host" "$pane"; then
+    tmux display-message "sent /$wrap_skill to ${heading//#/##}'s session"
+  else
+    tmux display-message "could not send /$wrap_skill to ${heading//#/##}'s session"
+  fi
+}
+
+# the pane of session $2 on ssh host $1 (empty for this one), as `attach` finds it,
+# opening one where none shows the session: for a stale item that has no pane
+wrap_pane() { # $1 ssh host, $2 session id
+  if [[ -z $1 ]]; then
+    attach "$2"
+  else
+    host_ssh "$1" crustasium attach "$(printf %q "$2")" </dev/null
+  fi
+}
+
+# type the wrap skill's slash command, then Enter, into pane $2 of ssh host $1
+# (empty for this one). Two sends, so the prompt reads the command and then a
+# keypress, not a paste
+wrap_send() { # $1 ssh host, $2 pane
+  local pane
+  if [[ -z $1 ]]; then
+    work send-keys -t "$2" -l "/$wrap_skill" && work send-keys -t "$2" Enter
+  else
+    pane=$(printf %q "$2")
+    host_ssh "$1" "tmux send-keys -t $pane -l '/$wrap_skill' && tmux send-keys -t $pane Enter" </dev/null
+  fi
+}
+
+# append a [[host]] table for ssh alias $2 to hosts file $1, after what is there,
+# which is left as it is. Its name is the alias with `.` and `:` made `-`, and
+# a number after it where another host, or `local`, already has the name. An
+# alias holding a quote, backslash or control character would break the table,
+# so is refused, and a write that fails is reported, not claimed
+picker_add_host() { # $1 hosts file, $2 ssh alias
+  local file=$1 base=${2//[.:]/-} name taken n=1
+  if [[ $2 == *[[:cntrl:]\"\\]* ]]; then
+    tmux display-message "${2//#/##} holds a quote, backslash or control character: add it to the hosts file by hand"
+    return 0
+  fi
+  name=$base
+  taken=$(sed -n 's/^[[:space:]]*name *= *"\([^"]*\)".*/\1/p' "$file" 2>/dev/null; echo local) # the sidebar's own host is headed `local`
+  while grep -qxF -- "$name" <<<"$taken"; do
+    n=$((n + 1))
+    name=$base-$n
+  done
+  mkdir -p "$(dirname "$file")"
+  # appended through a symlink, as the file may be one into a dotfiles repo; a
+  # last line with no newline gets one, and a blank line comes before the table
+  {
+    if [[ -s $file ]]; then
+      [[ -z $(tail -c1 "$file") ]] || echo
+      echo
+    fi
+    printf '[[host]]\nname = "%s"\nssh = "%s"\n' "$name" "$2"
+  } 2>/dev/null >>"$file" || {
+    tmux display-message "could not write ${file//#/##}"
+    return 1
+  }
+  tmux display-message "added ${2//#/##} to the sidebar as $name"
+  # the host takes the host side in the background; its summary replaces the
+  # message above, and the report goes to the log
+  tmux run-shell -b "$(printf '%q ' "$self" install-host --tmux "$2")"
+}
+
+# the heading and path of text $1 written HEADING:PATH or as a PATH, which is
+# on this host (`local`), joined by \x1f; nothing for any other text
+picker_path() {
+  case $1 in
+    /* | '~' | '~/'*) printf 'local\x1f%s\n' "$1" ;;
+    *:/* | *:'~' | *:'~/'*) printf '%s\x1f%s\n' "${1%%:*}" "${1#*:}" ;;
+  esac
+}
+
+# start a session in directory $2 on the host headed $1, which the hosts picker()
+# filed in $3/heads name, whether or not their scans have returned. A host the rows
+# marked down, or whose scan failed ($3/N.down, for its Nth line), opens nothing
+picker_start_typed() {
+  local host relay label down n=0 found=0
+  # the heads' last field, the colour, is read into `_`, so it is not left in down
+  while IFS=$'\x1f' read -r host relay label down _; do
+    if [[ $label == "$1" ]]; then
+      found=1
+      break
+    fi
+    n=$((n + 1))
+  done <"$3/heads"
+  if ((!found)); then
+    tmux display-message "no host headed $1"
+  elif ((down)) || [[ -e $3/$n.down ]]; then
+    tmux display-message "$1 is unreachable: nothing opened"
+  else
+    picker_open "$host" "$relay" '' '' "$2"
+  fi
+}
+
+# run command $3 in directory $2 on ssh host $1 (empty for this one)
+picker_run() {
+  local quoted
+  if [[ -n $1 ]]; then
+    quoted=$(printf %q "$2")
+    host_ssh -t "$1" "cd ${quoted/#\\\~/\~} && $3"
+  else
+    (cd "${2/#\~/$HOME}" && sh -c "$3")
+  fi
+}
+
+# show the session of pane $3 or id $4, or start one in directory $5 (as `start`
+# takes it), on ssh host $1 with relay session $2, as `jump` and `new` do, run by
+# the frame's tmux
+picker_open() { # $1 ssh host, $2 relay session, $3 pane, $4 session id, $5 directory
+  if [[ -n $3$4 ]]; then
+    tmux run-shell -b "$(printf '%q ' "$self" jump "$1" "$3" "$2" "$4")"
+  else
+    tmux run-shell -b "$(printf '%q ' "$self" new "$1" "$2" "$5")"
+  fi
+}
+
+case $1 in
+  rows) crustasium-loop rows ;;
+  pick) pick "$2" ;;
+  pin-shown) pin_shown "$2" ;;
+  kick) kick ;;
+  edge) edge "$2" "$3" "$4" "$5" ;;
+  jump) jump "$2" "$3" "$4" "$5" ;;
+  attach) attach "$2" ;;
+  push) shift; push "$@" ;;
+  install-host) shift; install_host_command "$@" ;;
+  new) new "$2" "$3" "$4" ;;
+  start) start "$2" ;;
+  repos) repos ;;
+  picker) picker ;;
+  picker-fzf) picker_fzf "$2" "$3" ;;
+  close-pane) close_pane ;;
+  close-entry) shift; close_entry "$@" ;;
+  keys) case $2 in frame) keys_frame ;; *) "$self" --help >&2; exit 2 ;; esac ;;
+  "")
+    link=$cache
+    cache=$link.$$
+    mkdir "$cache" && mkfifo "$cache/kick" && moved
+    claim &
+    claimer=$!
+    # the link goes only if it is still this sidebar's
+    trap 'kill $claimer 2>/dev/null; [[ $(readlink "$link") == "$cache" ]] && rm -f "$link"; rm -rf "$cache"' EXIT
+    # the loop owns this terminal. Errors to a log: written to the pane, they
+    # would stay over the list until it redraws
+    CLAUDE_SIDEBAR_SELF=$self crustasium-loop "$cache" 2>>"${TMPDIR:-/tmp}/crustasium.log"
+    ;;
+  *) "$self" --help >&2; exit 2 ;;
+esac

@@ -23,7 +23,7 @@ missing. Either surfaces only as a broken or empty host.
 - A host whose commit the workstation has not fetched counts as diverged.
 
 **Key interfaces:**
-- `claude-sessions`' output, gaining the host's commit and missing tools
+- `crustasium-sessions`' output, gaining the host's commit and missing tools
   without changing what existing readers parse
 - The gather's per-host record and the host heading the frames draw
 

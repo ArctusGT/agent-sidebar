@@ -25,7 +25,7 @@ show in the sidebar.
   recording its state
 
 **Key interfaces:**
-- `claude-sidebar push HOST` and its report, and `push --help`
+- `crustasium push HOST` and its report, and `push --help`
 - The README's section on what a host's configuration wires in
 
 **Acceptance criteria:**

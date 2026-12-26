@@ -63,7 +63,7 @@ age beside it tells them apart.
 - Changing the idle age shown
 
 **Context:**
-- Branch `prototype/clawd-poses`, `claude-sidebar-loop poses`: the
+- Branch `prototype/clawd-poses`, `crustasium-loop poses`: the
   candidates the Maintainer chose from; `zz D belly + z` is this animation,
   its poses `SLUMP`, `proto_z` and the belly row, its frame counts in
   `proto_candidates`

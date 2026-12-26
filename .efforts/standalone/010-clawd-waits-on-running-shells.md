@@ -44,6 +44,6 @@ stands still like a session with nothing running.
 - How shells are counted (standalone/008)
 
 **Context:**
-- Branch `prototype/clawd-poses`, `claude-sidebar-loop poses`: the
+- Branch `prototype/clawd-poses`, `crustasium-loop poses`: the
   candidates the Maintainer chose from; `$ D B then C` is this animation,
   its frame counts in `proto_candidates`

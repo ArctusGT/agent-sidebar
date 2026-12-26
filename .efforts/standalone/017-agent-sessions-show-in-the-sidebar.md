@@ -52,7 +52,7 @@ and it is shown as text, never used as a path, a pane or a command.
 
 **Key interfaces:**
 - The host's session gather, in both the loop's `sessions` and
-  `claude-sessions`, which hold the same rules
+  `crustasium-sessions`, which hold the same rules
 - The pane list both read from tmux, which gains the process tree under a
   pane's foreground `sudo`
 - The entry shape the list draws, which gains the account an entry runs as
@@ -61,7 +61,7 @@ and it is shown as text, never used as a path, a pane or a command.
 **Acceptance criteria:**
 - [x] A pane running `claude-agent <dir>` is listed under this host, with the
       title's name, `<dir>`'s repo and the account's name, in both
-      `claude-sidebar rows` and `claude-sessions`
+      `crustasium rows` and `crustasium-sessions`
 - [x] The entry is idle under `✳` and working under `◐` or `◑`, in a check
       that sets a pane's title
 - [x] A pane whose `sudo` runs anything but `claude` is not listed

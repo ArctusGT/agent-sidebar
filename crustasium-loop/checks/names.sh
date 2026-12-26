@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Check that no tracked file names the project, a command, a state directory or
+# the repository by a name it had before it became crustasium, except where the
+# compatibility links and the directory move name them.
+#   names.sh   (no arguments)
+# Searches what git tracks, leaving out .agents/ (the shared kit) and
+# .efforts/crustasium/ (the slices that describe the rename); the lines allowed
+# to name an old name are listed, by line, in `allowed` below. Changes nothing.
+usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
+[[ $1 == --help ]] && { usage; exit 0; }
+(( $# == 0 )) || { usage >&2; exit 2; }
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+fail=0
+check() { # $1 description, $2.. test
+  local what=$1; shift
+  if "$@"; then echo "ok    $what"; else echo "FAIL  $what"; fail=1; fi
+}
+# where an old name is the point, by line. install.sh: its header comment (the
+# comment lines before its first line of code), the table of former names, the
+# loop's and the pi extension's old paths and their messages, and the directory
+# move. bin/crustasium: install-host's lookup of a checkout through old links.
+# The checks: the lines that make or read the old links, state and config paths
+# and the old extension name
+allowed='^install\.sh:[0-9]+:(    crustasium[a-z-]*\) echo claude-|old_(loop|pi)=|  echo "install\.sh: ~/\.local/bin/claude-sidebar-loop links|move_into "\$(state|config)/crustasium"|.*\.claude-sidebar-loop\.new|    echo "linked ~/\.local/bin/claude-sidebar-loop")'
+allowed+='|^bin/crustasium:[0-9]+:for name in crustasium-sessions crustasium claude-sessions claude-sidebar; do$'
+allowed+='|^crustasium-loop/checks/(install|connect)\.sh:[0-9]+:.*(old_links="claude-|\) echo "\$repo/bin/crustasium|crustasium-loop claude-sidebar-loop"|\.local/bin/claude-sidebar-loop|\$legacy/bin/claude-|\.local/bin/claude-sessions|\$(state|config)/claude-|left ~/\.(local/state|config)/claude-|agent-sidebar\.ts)'
+allowed+='|^crustasium-loop/checks/names\.sh:'
+old='claude-sidebar|claude-sessions|claude-session-state|claude-statusline|claude-tmux-status|agent-sidebar'
+# install.sh's header ends at its first line that is not a comment
+header=$(awk '!/^#/ {print NR - 1; exit}' "$repo/install.sh")
+stray=$(git -C "$repo" grep -n -E "$old" -- . ':!.agents' ':!.efforts/crustasium' | grep -v -E "$allowed" |
+  awk -F: -v header="$header" '!($1 == "install.sh" && $2 <= header)')
+check "no tracked line outside the allowed ones names an old name" test -z "$stray"
+[[ -z $stray ]] || printf '%s\n' "$stray" >&2
+check "no file names the old repository" test -z "$(git -C "$repo" grep -n -E 'ArctusGT/agent-sidebar|share/agent-sidebar' -- . ':!.agents' ':!.efforts/crustasium' ':!crustasium-loop/checks/names.sh')"
+exit $fail

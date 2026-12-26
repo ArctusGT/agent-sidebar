@@ -56,7 +56,7 @@ marker() { # $1 event, $2 pid (agent-on only)
   [[ -n $session_id ]] || return 0
   jq -nc --arg s "$session_id" --arg a "$agent_id" --arg p "${2:-}" \
     '{session_id: $s, agent_id: $a} + (if $p == "" then {} else {run_pid: ($p | tonumber)} end)' |
-    claude-session-state "$1" 2>/dev/null
+    crustasium-state "$1" 2>/dev/null
 }
 
 # however this ends: stop pi if it still runs, clear the marker, print the path

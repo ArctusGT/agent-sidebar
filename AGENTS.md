@@ -1,6 +1,6 @@
 @.agents/AGENTS.md
 
-# agent-sidebar
+# crustasium
 
 The Claude sessions sidebar: a tmux frame with a sidebar listing every Claude
 session on this host and on each remote host it reaches, the Claude Code hooks
@@ -13,7 +13,7 @@ It runs on three kinds of host, and a change has to work on all of them:
 - a Linux workstation running Omarchy, kept on Omarchy's own tmux
   configuration
 - remote Linux hosts, which only run the hook side and answer the
-  workstation's `claude-sessions`
+  workstation's `crustasium-sessions`
 
 This project will be published, so tracked files name these roles and never a
 real host: checks, fixtures and slices write `remote-1`, `rpi-1` and `iot-1`

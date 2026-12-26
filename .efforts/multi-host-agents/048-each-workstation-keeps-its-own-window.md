@@ -39,7 +39,7 @@
 - How a relay attaches on its host, and the client tag 040 gave each
   workstation's relay
 - How a jump finds or opens the place its own relay shows a session
-- `claude-sessions`' `active` and `unseen`, and the loop's reading of
+- `crustasium-sessions`' `active` and `unseen`, and the loop's reading of
   this host's panes
 
 **Acceptance criteria:**
@@ -49,7 +49,7 @@
 - [ ] In stand-in tmux servers, a relay whose connection was cut and
       which reconnects leaves the window it showed marked by a turn
       ending there
-- [ ] `claude-sessions` and the loop's rows list each session once, with
+- [ ] `crustasium-sessions` and the loop's rows list each session once, with
       the same `active` and `unseen`, with zero, one or two
       workstations relaying to the host
 - [ ] **Maintainer:** Both frames, the Mac's and linux-ws's, on the same

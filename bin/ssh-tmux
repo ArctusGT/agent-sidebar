@@ -5,7 +5,7 @@
 # host has none, and records that client's pid on HOST as @relay_client_<workstation>,
 # the workstation being CLAUDE_SIDEBAR_WORKSTATION or else `uname -n` (its
 # first label, anything but letters, digits and `_` made `_`), as
-# `claude-sidebar` takes it. Other workstations' relays to HOST, and HOST's own
+# `crustasium` takes it. Other workstations' relays to HOST, and HOST's own
 # clients, are left attached. Detaching or exiting the remote tmux ends the
 # loop.
 # Inside tmux ($TMUX_PANE), tags the local window @ssh_tmux, which routes
@@ -20,7 +20,7 @@
 # (an ssh agent that would not sign, as when the screen is locked) the loop
 # waits 30s rather than 3s, so its retries do not get this workstation
 # blocked by sshd's PerSourcePenalties.
-# It opens the master connection `claude-sidebar` and its loop share, unless
+# It opens the master connection `crustasium` and its loop share, unless
 # one is open already, and the attach rides it: one login per connection, and
 # the one that a host listed with `login = false` in the hosts file is polled
 # through.
@@ -46,7 +46,7 @@ tmux -u new -A -s "${last:-main}" \; set -gF @relay_client_'$workstation' "#{cli
 prepare='dir=$HOME/.cache/ssh-tmux
 mkdir -p -m 700 "$dir" && rm -f "$dir/clipboard.sock" && echo "$dir/clipboard.sock"'
 ssh_opts=(-o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=10
-  -o ControlPath=/tmp/claude-sidebar-%C)
+  -o ControlPath=/tmp/crustasium-%C)
 
 # the clipboard listener: its socket sits in a directory of its own, as
 # unix socket paths are short and a directory made by mktemp is private.

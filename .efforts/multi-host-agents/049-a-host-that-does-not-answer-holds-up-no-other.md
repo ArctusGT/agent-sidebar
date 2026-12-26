@@ -12,7 +12,7 @@ does not answer (one that is asleep, such as a Steam Deck, or off the
 network) costs the whole ssh `ConnectTimeout` of 3 s, so every gather takes
 3 s while any listed host is down.
 
-Measured on the Mac with `time claude-sidebar-loop rows`: 3.03 s on each of
+Measured on the Mac with `time crustasium-loop rows`: 3.03 s on each of
 5 runs with the hosts file listing two unreachable hosts, 0.03 s with an
 empty hosts file (`CLAUDE_SIDEBAR_HOSTS` pointing at one).
 
@@ -66,7 +66,7 @@ to 6 s later.
 - [x] A kick has each remote poll again as soon as its current poll ends
 - [x] A jump to a session on a remote host leaves the cursor on it, and an
       answer kept from before the jump does not move it back
-- [x] `claude-sidebar-loop rows` prints the same list as before this slice
+- [x] `crustasium-loop rows` prints the same list as before this slice
 - [ ] The existing checks under `checks/` pass
 - [ ] **Maintainer:** On the Mac with the Steam Deck asleep, giving the
       session on show a hotkey and starting a session from the sesh picker
@@ -98,6 +98,6 @@ to 6 s later.
   each of `attach`, `clipboard`, `close-entry`, `close-pane`,
   `compare-sessions`, `e2e`, `install`, `interrupted-turn`, `keys`, `picker`,
   `push`, `respawn`, `stopped-subagents`, `wait-daemon` and `workstations`
-  run as `./<name>.sh` from `claude-sidebar-loop/checks/` of this branch's
+  run as `./<name>.sh` from `crustasium-loop/checks/` of this branch's
   worktree and of the main checkout before this slice, once each, counting
   the lines that begin `FAIL`; `picker.sh` was run more than once on each tree
