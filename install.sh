@@ -167,7 +167,8 @@ changed=0
 
 # $1 an old directory, $2 the new directory it is merged into: copy $1's files
 # into $2 and remove $1, never over a name $2 already holds. On a clash $1 is
-# left as it is, the clash is named, and the function fails
+# left as it is, the clash is named, and the function returns 1: a clash is
+# not a failure. A copy that fails ends the run, as every write here does
 merge_dir() {
   local old=$1 new=$2 name
   while IFS= read -r name; do
