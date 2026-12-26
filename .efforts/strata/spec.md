@@ -19,7 +19,7 @@
 - An MCP server for Strata
 - pi run on another host than the calling Claude session
 - Serving Strata from Slurm nodes, or choosing between Strata servers
-- Starting, stopping or watching Strata, which is the model-host repo's
+- Starting, stopping or watching Strata, which is the model server's own repo's
 - Configuring pi's Strata provider and its API key on each host, which the Maintainer does
 - Enforcing that Claude never reads a sensitive file: the boundary is the project split
 - Hermes Agent, kept as the fallback only if pi's one-shot proves unreliable
@@ -28,12 +28,12 @@
 **Premises:**
 - Research data under IP protection, and other sensitive material, must not be sent to Anthropic, and the Maintainer's organisation has no enterprise agreement that would change that. Proof: the Maintainer's word
 - Sensitivity is split by project: Claude works on infrastructure and on the example setups researchers share, and pi with Strata works where the real data is. The split is the boundary, kept by the Maintainer, and this route is best effort within it. Proof: the Maintainer's decision
-- The work always runs in three tiers: the primary agent, Claude on the Mac or linux-ws; its subagent, pi on that same host; and the Strata model on model-host. Proof: the Maintainer's decision
+- The work always runs in three tiers: the primary agent, Claude on the Mac or linux-ws; its subagent, pi on that same host; and the Strata model on the model server. Proof: the Maintainer's decision
 - Under the consumer terms, Claude Code content may be used for training unless Model Improvement is off, and it is off on the Maintainer's account. Proof: Anthropic's Consumer Terms §4 and Privacy Center, read this session; the Maintainer checked the setting
 - Unmodified Claude Code with a user-run tool that calls a local model is not barred: the terms restrict modifying or redistributing Claude Code, sharing credentials, and using Claude to build a competing product or train models. Proof: code.claude.com's legal and compliance page and the Consumer Terms §3, read this session. Unproven for local-model tools in particular, which no source addresses
-- Strata is served by a container on model-host as the Maintainer's tailnet node `model-server`, at `https://model-server.example.ts.net/v1`, OpenAI-compatible and behind an API key. Proof: `/v1/models` there answered `missing or wrong API key`, from linux-ws and from the Mac, this session
-- The Mac reaches the Maintainer's tailnet only through its userspace `tailscaled`, whose HTTP proxy is `localhost:1056` and SOCKS5 proxy `localhost:1055`. Proof: the launchd job's arguments, and `curl -x http://localhost:1056` reaching `model-server`, this session
-- pi on the Mac reaches Strata through that proxy, set as pi's own `httpProxy` setting. Proof: pi 1.11.0, installed by Homebrew on the Mac, answered `pi -p --provider strata --model qwen4-35b-a3b-balanced "What is the canary in this file?" @/tmp/strata-probe.txt` with the canary and exit 0, measured by the Maintainer
+- Strata is served by a model server on the Maintainer's tailnet, OpenAI-compatible and behind an API key. Proof: its `/v1/models` answered `missing or wrong API key`, from the Linux workstation and from the Mac, this session
+- The Mac reaches the tailnet only through its userspace `tailscaled`, which offers an HTTP proxy. Proof: the launchd job's arguments, and `curl` through that proxy reaching Strata, this session
+- pi on the Mac reaches Strata through the userspace `tailscaled`'s HTTP proxy, set as pi's own `httpProxy` setting. Proof: pi 1.11.0, installed by Homebrew on the Mac, answered `pi -p --provider strata --model qwen4-35b-a3b-balanced "What is the canary in this file?" @/tmp/strata-probe.txt` with the canary and exit 0, measured by the Maintainer
 - pi on linux-ws reaches Strata directly over the tailnet, with no proxy, its key read by `!secret-tool lookup service strata` while the desktop keyring is unlocked. Proof: pi 1.11.0, from the distribution's package, answered the same canary question with exit 0, measured by the Maintainer; pi 1.10.0 there sent no key Strata accepted, though curl with the same key was answered 200
 - pi's extension events tell working, waiting and idle apart: `agent_start` to `agent_settled` working, `ui_prompt_start` to `ui_prompt_end` waiting. Proof: herdr's `herdr-agent-state.ts` on linux-ws reports pi's state from `session_start`, `agent_start` and `agent_settled`; pi's extension docs list the prompt events. The prompt events as the waiting signal are unproven, settled by a stub pi session showing a prompt
 - `pi -p` answers one-shot on stdout and exits nonzero when the run fails. Proof: on the Mac, pi 1.11.0 answered against Strata with exit 0, and with `--api-key wrong-key` printed `401: {"type":"authentication_error","message":"missing or wrong API key"}` and exited 1, measured by the Maintainer. That line goes to stderr: with `2>/dev/null` only the exit status showed, measured by the Maintainer
