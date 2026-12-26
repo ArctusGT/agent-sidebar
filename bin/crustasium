@@ -259,6 +259,9 @@ self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 # as crustasium-loop's SSH_OPTS, so a jump rides the master its polls keep
 ssh_opts=(-o BatchMode=yes -o ConnectTimeout=3 -o ServerAliveInterval=2
   -o ServerAliveCountMax=2 -o ControlPath=/tmp/crustasium-%C)
+# a host not yet updated has only the old name of this script: host_ssh sets
+# $sb on the host to the name it has, which a command line there runs it by
+old_names='sb=crustasium; command -v crustasium >/dev/null 2>&1 || sb=claude-sidebar; '
 # run the command line $2… on ssh host $1, as one line for its shell, with
 # ~/.local/bin first on its PATH: a shell ssh starts need not read the file
 # that puts it there (Tailscale SSH's does not), and a host's system tmux may
@@ -268,7 +271,7 @@ host_ssh() { # [-t], $1 ssh host, then the command line
   [[ $1 == -t ]] && { tty=(-t); shift; }
   local host=$1
   shift
-  ssh "${ssh_opts[@]}" "${tty[@]}" "$host" "PATH=\$HOME/.local/bin:\$PATH; $*"
+  ssh "${ssh_opts[@]}" "${tty[@]}" "$host" "PATH=\$HOME/.local/bin:\$PATH; $old_names$*"
 }
 cache=${TMPDIR:-/tmp}/crustasium
 # this workstation's name, as `ssh-tmux` and the loop's gather take it: the
@@ -381,7 +384,7 @@ start_on() { # $1 ssh host, $2 directory
   if [[ -z $1 ]]; then
     start "$2"
   else
-    host_ssh "$1" crustasium start "$(printf %q "$2")" </dev/null
+    host_ssh "$1" '$sb' start "$(printf %q "$2")" </dev/null
   fi
 }
 
@@ -753,7 +756,7 @@ repos_on() { # $1 ssh host
   if [[ -z $1 ]]; then
     repos
   else
-    host_ssh "$1" crustasium repos </dev/null
+    host_ssh "$1" '$sb' repos </dev/null
   fi
 }
 
@@ -1048,7 +1051,7 @@ jump() { # $1 ssh host, $2 pane, $3 relay session, $4 session id
         done
         [ -n \"\$client\" ] || exit
         pane='$pane'
-        [ -n \"\$pane\" ] || pane=\$(crustasium attach '$id') || exit
+        [ -n \"\$pane\" ] || pane=\$(\$sb attach '$id') || exit
         tmux switch-client -c \"\$client\" -t \"\$pane\" \\; select-window -t \"\$pane\" \\; select-pane -t \"\$pane\""
         moved
         kick
@@ -1306,7 +1309,7 @@ close_entry() { # [--describe|--yes] $1 ssh host, $2 pane, $3 relay session, $4 
   local host=$1 pane=$2 id=$4 out status
   [[ -n $pane || -n $id ]] || return 0 # a header, or a hotkey's slot with no session
   if [[ $mode != ask && $mode != confirmed && -n $host ]]; then
-    host_ssh "$host" crustasium close-entry "--$mode" "''" "$(printf %q "$pane")" "''" "$(printf %q "$id")" </dev/null
+    host_ssh "$host" '$sb' close-entry "--$mode" "''" "$(printf %q "$pane")" "''" "$(printf %q "$id")" </dev/null
     return
   fi
   case $mode in
@@ -1867,7 +1870,7 @@ wrap_pane() { # $1 ssh host, $2 session id
   if [[ -z $1 ]]; then
     attach "$2"
   else
-    host_ssh "$1" crustasium attach "$(printf %q "$2")" </dev/null
+    host_ssh "$1" '$sb' attach "$(printf %q "$2")" </dev/null
   fi
 }
 

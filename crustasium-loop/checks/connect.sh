@@ -125,6 +125,18 @@ check "its links are now the new ones, into the checkout" links_into legacy "$le
 check "and its old names link to the new files" test "$(readlink "$(home_of legacy)/.local/bin/claude-sessions")" = "$legacy/bin/crustasium-sessions"
 check "the report ends in the installed summary" grep -qx "legacy: installed ${second:0:9}" "$run/legacy.out"
 
+# a host never updated, with only the old command names in ~/.local/bin: the
+# sidebar's commands the workstation runs there still reach it (the loop's own
+# listing of its sessions is checked in gather.rs's tests). The old
+# names here are this checkout's scripts, which do not look at the name they run as
+mkdir -p "$run/hosts/oldonly/home/.local/bin" "$run/hosts/oldonly/home/work/proj/.git"
+ln -s "$repo/bin/crustasium-sessions" "$run/hosts/oldonly/home/.local/bin/claude-sessions"
+ln -s "$repo/bin/crustasium" "$run/hosts/oldonly/home/.local/bin/claude-sidebar"
+# host_ssh and the stand-ins it puts before the command, as the script defines them
+eval "$(sed -n '/^old_names=/p; /^host_ssh() {/,/^}/p' "$sidebar")"
+ssh_opts=()
+check "a host with only the old names: repos, run by the new name, still lists its repos" grep -qx '~/work/proj' <(host_ssh oldonly '$sb' repos </dev/null 2>&1)
+
 # a commit the remote lacks leaves the host as it was
 echo '# three' >>"$run/co/bin/crustasium-tmux-status"
 git -C "$run/co" commit -q -am third

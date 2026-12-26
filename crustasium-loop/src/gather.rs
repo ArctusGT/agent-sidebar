@@ -36,10 +36,13 @@ const SSH_OPTS: [&str; 10] = [
 /// `@relay_client_<workstation>`, as `crustasium`'s `relay_client` finds
 /// it), so another workstation's relay, or the host's own frame, is not taken
 /// for it; with ~/.local/bin first on its PATH, as `crustasium`'s
-/// `host_ssh` runs its commands
+/// `host_ssh` runs its commands. A host not yet updated has only the old name
+/// of `crustasium-sessions`, which `$cs` then names
 fn remote_command(workstation: &str) -> String {
     format!(
-        "PATH=$HOME/.local/bin:$PATH; crustasium-sessions; printf '\\036'; \
+        "PATH=$HOME/.local/bin:$PATH; \
+         cs=crustasium-sessions; command -v $cs >/dev/null 2>&1 || cs=claude-sessions; \
+         $cs; printf '\\036'; \
          tmux list-clients -f \"#{{==:#{{client_pid}},$(tmux show -gqv @relay_client_{workstation})}}\" \
          -F '#{{pane_id}}' | head -1"
     )
@@ -642,6 +645,24 @@ mod tests {
             "-f \"#{==:#{client_pid},$(tmux show -gqv @relay_client_linux_ws)}\""
         ));
         assert!(!command.contains("tmux*"));
+    }
+
+    #[test]
+    fn the_remote_command_lists_the_sessions_of_a_host_with_only_the_old_name() {
+        let dir = std::env::temp_dir().join(format!("old-host-{}", std::process::id()));
+        let bin = dir.join(".local/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let old = bin.join("claude-sessions");
+        std::fs::write(&old, "#!/bin/sh\necho listed-by-old-name\n").unwrap();
+        std::fs::set_permissions(&old, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let out = Command::new("sh")
+            .args(["-c", &remote_command("linux_ws")])
+            .env("HOME", &dir)
+            .env("PATH", "/usr/bin:/bin")
+            .output()
+            .unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(String::from_utf8_lossy(&out.stdout).starts_with("listed-by-old-name\n"));
     }
 
     #[test]
