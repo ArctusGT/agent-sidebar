@@ -169,7 +169,7 @@ changed=0
 # into the new, which is not there yet. Done before anything is linked, so
 # that no hook runs the new commands over a directory that is not yet there
 move_into() {
-  local new=$1 old existed=0; shift
+  local new=$1 old name clash existed=0; shift
   [[ -e $new ]] && existed=1
   for old in "$@"; do
     [[ -d $old ]] || continue
@@ -178,6 +178,16 @@ move_into() {
       continue
     fi
     if [[ -d $new ]]; then
+      # the second old directory is merged in, never over a file the first
+      # brought; one that would clash is left where it is
+      clash=
+      while IFS= read -r name; do
+        [[ -e $new/$name || -L $new/$name ]] && clash=$name
+      done < <(ls -A "$old")
+      if [[ -n $clash ]]; then
+        echo "left $(shown "$old") in place: $(shown "$new") already holds $clash"
+        continue
+      fi
       cp -R "$old"/. "$new"/ && rm -rf "$old" || exit 1
     else
       mkdir -p "$(dirname "$new")" && mv "$old" "$new" || exit 1

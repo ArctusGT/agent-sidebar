@@ -67,3 +67,12 @@ keybindings in `claude-sidebar` under the XDG config directory. Every host's
 - Workstations installing from `~/.local/share` (crustasium/002)
 - Removing the old names (crustasium/003)
 - Renaming the Maintainer's working checkout folder
+
+**Noticed, for the Maintainer:**
+- The former names are written out four times: `install.sh`'s table, the
+  checks' `source_of` and `old_links`, `names.sh`'s allowed lines and the
+  hard-coded old directory names. A former-name column in `host-side`, read by
+  all of them, would keep the copies from drifting.
+- `CLAUDE_SIDEBAR_*` (for example `CLAUDE_SIDEBAR_HOSTS`) and the tmux option
+  `@claude_sidebar` keep their old names, since the table does not list them.
+  `names.sh` does not catch them: its match is case-sensitive and hyphenated.

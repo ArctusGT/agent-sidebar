@@ -270,6 +270,21 @@ moves_old_directories() { # $1 case
 }
 check "old state and config directories are moved into the new ones, the recorded sessions still listed" moves_old_directories moved
 
+# two old state directories holding a file of the same name: the second is left
+# in place, named, and nothing of the first is overwritten
+leaves_clashing_directory() { # $1 case
+  local state=$run/$1/.local/state
+  mkdir -p "$state/claude-sessions" "$state/claude-sidebar"
+  echo first >"$state/claude-sessions/pins"
+  echo second >"$state/claude-sidebar/pins"
+  echo other >"$state/claude-sidebar/other"
+  install_in "$1" host &&
+    [[ $(cat "$state/crustasium/pins") == first && ! -e $state/crustasium/other ]] &&
+    [[ $(cat "$state/claude-sidebar/pins") == second && -e $state/claude-sidebar/other ]] &&
+    grep -q 'left ~/.local/state/claude-sidebar in place' "$run/$1.out"
+}
+check "a second old state directory that clashes with the first is left, not merged over it" leaves_clashing_directory clash
+
 # where the new directories exist as well, the old are left, and the run says so
 leaves_old_directories_beside_new() { # $1 case
   local state=$run/$1/.local/state config=$run/$1/.config
