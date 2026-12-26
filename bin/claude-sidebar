@@ -207,8 +207,9 @@
 #                     of agent-sidebar on it, at COMMIT (default: the HEAD of
 #                     this checkout), as the picker's :connect runs it. The
 #                     checkout is the one the host's scripts in ~/.local/bin
-#                     already link into; with none, one is cloned from
-#                     $CLAUDE_SIDEBAR_REPO to ~/.local/share/agent-sidebar.
+#                     already link into; with none, one is cloned from the
+#                     public repository, https://github.com/ArctusGT/agent-sidebar,
+#                     to ~/.local/share/agent-sidebar.
 #                     It fetches, checks out COMMIT (detached) and runs
 #                     `install.sh host`, which links what host-side lists.
 #                     Also puts host-settings.json at ~/.claude/settings.json
@@ -217,7 +218,7 @@
 #                     Installs nothing and moves no checkout where COMMIT is not
 #                     on the remote (a fetch may update its refs; the summary
 #                     says to push it first), where the checkout has
-#                     uncommitted changes to tracked files (the
+#                     uncommitted changes (the
 #                     report names them), or where the host has no git. The
 #                     last line of the report is its summary. With --tmux the
 #                     report goes to ${TMPDIR:-/tmp}/claude-sidebar.log and
@@ -244,9 +245,6 @@
 #                     frame is not showing: one starting to wait, or ending
 #                     its turn. Unset, it plays them, through afplay, pw-play
 #                     or paplay, and none where the host has none
-# CLAUDE_SIDEBAR_REPO
-#                     the repository install-host clones and fetches on a host
-#                     (default https://github.com/ArctusGT/agent-sidebar)
 # CLAUDE_SIDEBAR_HOSTS
 #                     hosts file the remote hosts come from (default
 #                     claude-sidebar/hosts.toml in ${XDG_CONFIG_HOME:-~/.config}):
@@ -603,14 +601,14 @@ push() { # [--help] [--tmux] [--settings] HOST
 }
 
 # what `install-host` runs on the host, as the argument of `sh -c`: that `sh`
-# takes `sh` as $0, the commit as $1 and the repository URL as $2. The argument
+# takes `sh` as $0 and the commit as $1. The argument
 # sits in single quotes, so it holds no single quote. Prints a line per step
 # and, last, the summary. A host changes only once COMMIT is known to be in a
 # clone: a fresh clone is made in $HOME and moved to its place after the check.
 install_host_script() {
   cat <<'REMOTE'
 commit=$1
-url=$2
+url=https://github.com/ArctusGT/agent-sidebar
 short=$(printf %s "$commit" | cut -c1-9)
 bin=$HOME/.local/bin
 command -v git >/dev/null 2>&1 || { echo "no git on the PATH of the host: nothing changed"; echo "not installed, no git"; exit 1; }
@@ -633,7 +631,7 @@ if [ $cloning = 1 ]; then
   echo "cloned $url"
 else
   [ -e "$checkout/.git" ] || { echo "$checkout is no git checkout: nothing changed"; echo "not installed, $checkout is no checkout"; exit 1; }
-  dirty=$(git -C "$checkout" status --porcelain --untracked-files=no)
+  dirty=$(git -C "$checkout" status --porcelain)
   if [ -n "$dirty" ]; then
     echo "$checkout has uncommitted changes, left unchanged:"
     echo "$dirty"
@@ -689,20 +687,19 @@ REMOTE
 # (default: HEAD of the checkout this script runs from), and print what
 # happened, each line headed by the host and the last a summary. Fails where
 # the commit is unknown here or the host did not take it. Reaches the
-# network only from the host: a fresh clone comes from CLAUDE_SIDEBAR_REPO, an
+# network only from the host: a fresh clone comes from the public repository, an
 # existing checkout fetches from its own origin
 install_host() { # $1 ssh host, $2 commit or empty
-  local host=$1 script=$self repo commit url report status=0 line
+  local host=$1 script=$self repo commit report status=0 line
   [[ -L $script ]] && script=$(readlink "$script")
   repo=$(cd "$(dirname "$script")/.." && pwd)
   commit=$(git -C "$repo" rev-parse --verify --quiet "${2:-HEAD}^{commit}") || {
     echo "$host: not installed, ${2:-HEAD} is no commit in $repo"
     return 1
   }
-  url=${CLAUDE_SIDEBAR_REPO:-https://github.com/ArctusGT/agent-sidebar}
   # the master the loop's gather keeps, opened here if no gather has yet
   ssh_opts+=(-o ControlMaster=auto -o ControlPersist=60)
-  report=$(host_ssh "$host" "sh -c '$(install_host_script)' sh $commit $(printf %q "$url")" </dev/null 2>&1) || status=$?
+  report=$(host_ssh "$host" "sh -c '$(install_host_script)' sh $commit" </dev/null 2>&1) || status=$?
   while IFS= read -r line; do echo "$host: $line"; done <<<"$report"
   # the host's own refusals exit 1 after a summary; only ssh's 255 has none
   ((status != 255)) || echo "$host: not installed, ssh failed (255)"

@@ -5,7 +5,8 @@
 #   connect.sh       (no arguments)
 # The checkout is a scratch git repo holding copies of what a host installs, and
 # the remote it is cloned from is a bare repo beside it, named to the script by
-# CLAUDE_SIDEBAR_REPO, so nothing reaches the network. A stub ssh runs each
+# git config in the environment (url.<bare>.insteadOf), so nothing reaches
+# the network. A stub ssh runs each
 # command on a host of its own: a HOME under the scratch directory. Changes
 # nothing outside its temporary directory, under ${TMPDIR:-/tmp}.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
@@ -31,7 +32,7 @@ git -C "$run/co" commit -q -m first
 git clone -q --bare "$run/co" "$run/remote.git"
 git -C "$run/co" remote add origin "$run/remote.git"
 sidebar=$run/co/bin/claude-sidebar
-export CLAUDE_SIDEBAR_REPO=$run/remote.git
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.$run/remote.git.insteadOf GIT_CONFIG_VALUE_0=https://github.com/ArctusGT/agent-sidebar
 
 # a stub ssh: the host named is a HOME of its own, run through sh as ssh's remote would
 cat >"$run/bin/ssh" <<STUB
@@ -54,12 +55,17 @@ home_of() { echo "$run/hosts/$1/home"; }
 clone_of() { echo "$(home_of "$1")/.local/share/agent-sidebar"; }
 head_of() { git -C "$1" rev-parse HEAD; }
 here=$(head_of "$run/co")
-# the host-side scripts of host $1 are links into checkout $2
+# every file host-side lists for host $1 is a link into checkout $2, a line
+# naming a command only where the host has it, as install.sh reads it
 links_into() {
-  local name
-  for name in claude-sessions claude-session-state claude-sidebar; do
-    [[ $(readlink "$(home_of "$1")/.local/bin/$name") == "$2/bin/$name" ]] || return 1
-  done
+  local source name only_with home target
+  home=$(home_of "$1")
+  while read -r source name only_with; do
+    case $source in '' | '#'*) continue ;; esac
+    [[ -z $only_with ]] || PATH=$home/.local/bin:$PATH command -v "$only_with" >/dev/null || continue
+    case $name in '~/'*) target=$home/${name#\~/} ;; *) target=$home/.local/bin/$name ;; esac
+    [[ $(readlink "$target") == "$2/$source" ]] || return 1
+  done <"$run/co/host-side"
 }
 settings_of() { echo "$(home_of "$1")/.claude/settings.json"; }
 
@@ -69,7 +75,7 @@ check "a host with no checkout: ends in the installed summary" grep -qx "fresh: 
 check "it cloned to ~/.local/share/agent-sidebar" test -d "$(clone_of fresh)/.git"
 check "the clone is at the workstation's commit, detached" test "$(head_of "$(clone_of fresh)")" = "$here" -a -z "$(git -C "$(clone_of fresh)" branch --show-current)"
 check "the host side links into the clone" links_into fresh "$(cd "$(clone_of fresh)" && pwd -P)"
-check "it cloned from the repository CLAUDE_SIDEBAR_REPO names" test "$(git -C "$(clone_of fresh)" remote get-url origin)" = "$run/remote.git"
+check "it cloned from the public repository" test "$(git -C "$(clone_of fresh)" config remote.origin.url)" = https://github.com/ArctusGT/agent-sidebar
 check "a host with no settings gets host-settings.json" cmp -s "$run/co/host-settings.json" "$(settings_of fresh)"
 check "no half-made clone is left behind" test -z "$(ls -A "$(home_of fresh)" | grep '^\.agent-sidebar\.new\.')"
 
@@ -128,6 +134,14 @@ check "the summary says why nothing was installed" grep -q 'own: not installed, 
 check "the checkout is as it was, edit and commit" test "$(snapshot own "$own")" = "$before" -a "$(tail -1 "$own/bin/claude-statusline")" = '# edited'
 git -C "$own" checkout -q bin/claude-statusline
 
+# an untracked file counts too, and is named
+echo x >"$own/notes.txt"
+before=$(snapshot own "$own")
+install_host own "$here" >"$run/untracked.out" 2>&1
+check "an untracked file: the report names it" grep -q 'own: .*?? notes.txt' "$run/untracked.out"
+check "and nothing was installed" test "$(snapshot own "$own")" = "$before"
+rm "$own/notes.txt"
+
 # a settings.json of the host's own, file or link, is kept and the report says it differs
 echo '{"own": 1}' >"$run/dot.json"
 for kind in file link; do
@@ -162,7 +176,7 @@ check "--tmux: the log gets the whole report" grep -q 'tmuxhost: cloned ' "$run/
 check "a commit given by name is installed" test "$("$sidebar" install-host named "$here" | tail -1)" = "named: installed ${here:0:9}"
 check "a name that is no commit installs nothing" test "$("$sidebar" install-host bad nope 2>&1 | tail -1)" = "bad: not installed, nope is no commit in $(cd "$run/co" && pwd)"
 check "no host prints usage and exits 2" test "$("$sidebar" install-host 2>/dev/null; echo $?)" = 2
-check "install-host --help names CLAUDE_SIDEBAR_REPO" grep -q CLAUDE_SIDEBAR_REPO <("$sidebar" install-host --help)
+check "install-host --help says what it changes" grep -q "install.sh" <("$sidebar" install-host --help)
 # textual: it reads the source, it does not drive the picker
 check "the picker's :connect runs install-host" grep -q 'self" install-host --tmux "\$2"' "$repo/bin/claude-sidebar"
 exit $fail
