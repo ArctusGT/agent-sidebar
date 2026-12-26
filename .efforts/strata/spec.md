@@ -46,9 +46,9 @@
 agent-sidebar ships a pi extension: `install.sh` puts it in pi's extensions
 directory where `pi` is on the PATH or in `~/.local/bin`, and `push` on a
 remote host where `pi` is found likewise, beside any other extension there. A
-host where the extension, like any file `push` would put, is a link, as its
-own `install.sh host` makes it, is left untouched by `push`, whether or not pi
-is found there. It records a pi session's state as
+host where any of the scripts in `~/.local/bin`, a skill, or a file that needs
+a command (the pi extension is one) is a link, as its own `install.sh host`
+makes them, is left untouched by `push`, whether or not it has the command. It records a pi session's state as
 the Claude hooks record a Claude session's, so a pi session in a tmux pane is
 listed with a clawd, its state, idle age and repo, jumped to, and cleared when
 its process is gone. A pi session's row carries a label,
