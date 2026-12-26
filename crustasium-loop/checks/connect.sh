@@ -6,9 +6,9 @@
 # The checkout is a scratch git repo holding copies of what a host installs, and
 # the remote it is cloned from is a bare repo beside it, named to the script by
 # git config in the environment (url.<bare>.insteadOf), so nothing reaches
-# the network. A stub ssh runs each
-# command on a host of its own: a HOME under the scratch directory. Changes
-# nothing outside its temporary directory, under ${TMPDIR:-/tmp}.
+# the network. A stub ssh runs each command on a host of its own, with a HOME
+# under the scratch directory. Changes nothing outside its temporary directory,
+# under ${TMPDIR:-/tmp}.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
 (( $# == 0 )) || { usage >&2; exit 2; }
@@ -50,7 +50,7 @@ STUB
 chmod +x "$run/bin/ssh"
 export PATH=$run/bin:$PATH
 
-install_host() { "$sidebar" install-host "$@"; } # HOST [COMMIT], its report in the caller's hands
+install_host() { "$sidebar" install-host "$@"; } # HOST [COMMIT]; the report goes to stdout
 home_of() { echo "$run/hosts/$1/home"; }
 clone_of() { echo "$(home_of "$1")/.local/share/crustasium"; }
 head_of() { git -C "$1" rev-parse HEAD; }

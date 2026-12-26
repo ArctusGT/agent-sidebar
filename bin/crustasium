@@ -613,6 +613,8 @@ short=$(printf %s "$commit" | cut -c1-9)
 bin=$HOME/.local/bin
 command -v git >/dev/null 2>&1 || { echo "no git on the PATH of the host: nothing changed"; echo "not installed, no git"; exit 1; }
 checkout=
+# a checkout is found through a link one of the commands makes into it: the new
+# names first, then the old ones of a host not yet updated
 for name in crustasium-sessions crustasium claude-sessions claude-sidebar; do
   [ -L "$bin/$name" ] || continue
   dir=$(cd "$(dirname "$(readlink "$bin/$name")")/.." 2>/dev/null && pwd -P) || continue

@@ -51,7 +51,7 @@ old_name_of() {
     crustasium-tmux-status) echo claude-tmux-status ;;
   esac
 }
-old_name_for() { # $1 command name, $2 its source
+link_old_name() { # $1 command name, $2 its source
   local old
   old=$(old_name_of "$1")
   [[ -n $old ]] || return 0
@@ -81,7 +81,7 @@ while read -r source name only_with; do
   # a name written `~/PATH` is PATH under HOME, the rest are in ~/.local/bin
   case $name in
     '~/'*) link "$HOME/${name#\~/}" "$repo/$source" ;;
-    *) link "$bin/$name" "$repo/$source"; old_name_for "$name" "$repo/$source" ;;
+    *) link "$bin/$name" "$repo/$source"; link_old_name "$name" "$repo/$source" ;;
   esac
 done <"$repo/host-side"
 for name in "${scripts[@]}"; do link "$bin/$name" "$repo/bin/$name"; done
@@ -119,7 +119,8 @@ fi
 shown() { echo "~${1#"$HOME"}"; } # $1 a path under HOME, as ~/...
 
 # a target holding anything but the link this would make is the host's own;
-# todo holds the indices of the targets still absent
+# todo holds the indices of the targets to link: those absent, and this
+# checkout's own old links, which are re-pointed
 taken=0 todo=()
 is_old() { # $1 a target; whether it is a command's old name
   local old
@@ -164,9 +165,9 @@ fi
 
 changed=0
 
-# $1 an old directory, $2 the new one, which has the first old directory's
-# files: copy $1 into it and remove $1, never over a file the new one holds. A
-# name in both leaves $1 as it is, says which, and fails
+# $1 an old directory, $2 the new directory it is merged into: copy $1's files
+# into $2 and remove $1, never over a name $2 already holds. On a clash $1 is
+# left as it is, the clash is named, and the function fails
 merge_dir() {
   local old=$1 new=$2 name
   while IFS= read -r name; do
@@ -178,9 +179,11 @@ merge_dir() {
   cp -R "$old"/. "$new"/ && rm -rf "$old" || exit 1
 }
 
-# $1 the new directory, $2.. the old ones: the old ones that exist are moved
-# into the new, which is not there yet. Done before anything is linked, so
-# that no hook runs the new commands over a directory that is not yet there
+# $1 the new directory, $2.. the old ones. Each old one that exists is moved
+# into the new, or merged into it when an earlier one has already moved in; where
+# the new directory existed when the run began, the old one is left and named.
+# Done before anything is linked, so no hook runs the new commands over a
+# directory that is not there yet
 move_into() {
   local new=$1 old existed=0; shift
   [[ -e $new ]] && existed=1

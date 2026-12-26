@@ -312,6 +312,7 @@ replaces_old_extension() { # $1 case
     [[ $(cat "$dir/herdr-agent-state.ts") == 'export default function () {}' ]]
 }
 check "an old pi extension linking into this checkout is replaced by crustasium.ts" replaces_old_extension pi-old
+
 # whether host under HOME=$run/$1, with the old extension name already taken by
 # what $2 makes there, still has it as it was ($3 tests it) beside the new link
 leaves_other_old_extension() { # $1 case, $2 command making the file at its argument, $3 test of the file
