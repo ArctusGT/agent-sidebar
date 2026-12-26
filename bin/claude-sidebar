@@ -605,7 +605,7 @@ push() { # [--help] [--tmux] [--settings] HOST
 # takes `sh` as $0, the commit as $1 and the repository URL as $2. The argument
 # sits in single quotes, so it holds no single quote. Prints a line per step
 # and, last, the summary. A host changes only once COMMIT is known to be in a
-# clone: a fresh clone is made beside its place and moved there after the check.
+# clone: a fresh clone is made in $HOME and moved to its place after the check.
 install_host_script() {
   cat <<'REMOTE'
 commit=$1
@@ -627,7 +627,7 @@ fi
 work=$co
 if [ $fresh = 1 ]; then
   work=$HOME/.agent-sidebar.new.$$
-  trap "rm -rf $work" EXIT
+  trap "rm -rf \"$work\"" EXIT
   git clone -q "$url" "$work" 2>&1 || { echo "could not clone $url: nothing changed"; echo "not installed, clone failed"; exit 1; }
   echo "cloned $url"
 else
@@ -655,14 +655,20 @@ fi
 echo "checkout $co at $short"
 out=$(cd "$co" && ./install.sh host 2>&1) && status=0 || status=$?
 echo "$out"
-[ $status = 0 ] || { echo "not installed, install.sh host failed ($status)"; exit 1; }
+[ $status = 0 ] || { echo "checkout is at $short, install.sh host failed ($status)"; exit 1; }
 kept=0
 wrote=0
 settings=$HOME/.claude/settings.json
 if [ ! -e "$settings" ] && [ ! -L "$settings" ]; then
-  mkdir -p "$HOME/.claude" && cp "$co/host-settings.json" "$settings.new.$$" && mv -f "$settings.new.$$" "$settings" || { echo "could not write settings.json"; exit 1; }
-  echo "wrote settings.json"
-  wrote=1
+  if mkdir -p "$HOME/.claude" && cp "$co/host-settings.json" "$settings.new.$$" && mv -f "$settings.new.$$" "$settings"; then
+    echo "wrote settings.json"
+    wrote=1
+  else
+    rm -f "$settings.new.$$"
+    echo "could not write settings.json"
+    echo "installed $short, settings.json not written"
+    exit 0
+  fi
 elif cmp -s "$co/host-settings.json" "$settings"; then
   echo "unchanged settings.json"
 else
@@ -670,7 +676,9 @@ else
   kept=1
 fi
 summary="installed $short"
-[ "$before" = "$commit" ] && [ $wrote = 0 ] && case $out in *"nothing to change"*) summary="up to date at $short" ;; esac
+if [ "$before" = "$commit" ] && [ $wrote = 0 ]; then
+  case $out in *"nothing to change"*) summary="up to date at $short" ;; esac
+fi
 [ $kept = 0 ] || summary="$summary, differing settings.json kept"
 echo "$summary"
 REMOTE
@@ -680,7 +688,8 @@ REMOTE
 # (default: HEAD of the checkout this script runs from), and print what
 # happened, each line headed by the host and the last a summary. Fails where
 # the commit is unknown here or the host did not take it. Reaches the
-# repository named by CLAUDE_SIDEBAR_REPO from the host, never from here
+# network only from the host: a fresh clone comes from CLAUDE_SIDEBAR_REPO, an
+# existing checkout fetches from its own origin
 install_host() { # $1 ssh host, $2 commit or empty
   local host=$1 script=$self repo commit url report status=0 line
   [[ -L $script ]] && script=$(readlink "$script")
@@ -694,7 +703,8 @@ install_host() { # $1 ssh host, $2 commit or empty
   ssh_opts+=(-o ControlMaster=auto -o ControlPersist=60)
   report=$(host_ssh "$host" "sh -c '$(install_host_script)' sh $commit $(printf %q "$url")" </dev/null 2>&1) || status=$?
   while IFS= read -r line; do echo "$host: $line"; done <<<"$report"
-  ((!status)) || echo "$host: not installed, ssh or its commands failed ($status)"
+  # the host's own refusals exit 1 after a summary; only ssh's 255 has none
+  ((status != 255)) || echo "$host: not installed, ssh failed (255)"
   return $status
 }
 

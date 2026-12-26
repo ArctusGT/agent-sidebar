@@ -141,6 +141,18 @@ for kind in file link; do
 done
 check "own link: it is still the link" test -L "$(settings_of keeplink)"
 
+# install.sh refusing (a script of the host's own in the way): the summary says the checkout moved, and is the last line
+mkdir -p "$run/hosts/blocked/home/.local/bin"
+echo own >"$run/hosts/blocked/home/.local/bin/claude-sessions"
+check "install.sh host failing: the last line says the checkout is where it is" test "$(install_host blocked 2>&1 | tail -1)" = "blocked: checkout is at ${second:0:9}, install.sh host failed (1)"
+check "and the host's own script is as it was" test "$(cat "$run/hosts/blocked/home/.local/bin/claude-sessions")" = own
+# settings.json that cannot be written (~/.claude read-only, its skill directories in place): installed
+mkdir -p "$run/hosts/nosettings/home/.claude/skills/wrap" "$run/hosts/nosettings/home/.claude/skills/strata"
+chmod 555 "$run/hosts/nosettings/home/.claude"
+check "settings.json not writable: the summary says installed, not written" test "$(install_host nosettings 2>&1 | tail -1)" = "nosettings: installed ${second:0:9}, settings.json not written"
+check "and the host side is installed" links_into nosettings "$(cd "$(clone_of nosettings)" && pwd -P)"
+chmod 755 "$run/hosts/nosettings/home/.claude"
+
 # --tmux: the report to the log, the summary to tmux's message line
 printf '#!/bin/sh\necho "$@" >>"%s/messages"\n' "$run" >"$run/bin/tmux"
 chmod +x "$run/bin/tmux"
