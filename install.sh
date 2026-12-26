@@ -130,9 +130,8 @@ for i in "${!targets[@]}"; do
   target=${targets[i]}
   if [[ -L $target ]]; then
     now=$(readlink "$target")
-    if [[ $now == "${sources[i]}" ]]; then
-      :
-    elif is_old "$target" && [[ $now == "$repo"/* ]]; then
+    [[ $now == "${sources[i]}" ]] && continue
+    if is_old "$target" && [[ $now == "$repo"/* ]]; then
       # this checkout's own link to the file the old name was, now renamed
       todo+=("$i")
     else
@@ -165,11 +164,25 @@ fi
 
 changed=0
 
+# $1 an old directory, $2 the new one, which has the first old directory's
+# files: copy $1 into it and remove $1, never over a file the new one holds. A
+# name in both leaves $1 as it is, says which, and fails
+merge_dir() {
+  local old=$1 new=$2 name
+  while IFS= read -r name; do
+    if [[ -e $new/$name || -L $new/$name ]]; then
+      echo "left $(shown "$old") in place: $(shown "$new") already holds $name"
+      return 1
+    fi
+  done < <(ls -A "$old")
+  cp -R "$old"/. "$new"/ && rm -rf "$old" || exit 1
+}
+
 # $1 the new directory, $2.. the old ones: the old ones that exist are moved
 # into the new, which is not there yet. Done before anything is linked, so
 # that no hook runs the new commands over a directory that is not yet there
 move_into() {
-  local new=$1 old name clash existed=0; shift
+  local new=$1 old existed=0; shift
   [[ -e $new ]] && existed=1
   for old in "$@"; do
     [[ -d $old ]] || continue
@@ -178,17 +191,7 @@ move_into() {
       continue
     fi
     if [[ -d $new ]]; then
-      # the second old directory is merged in, never over a file the first
-      # brought; one that would clash is left where it is
-      clash=
-      while IFS= read -r name; do
-        [[ -e $new/$name || -L $new/$name ]] && clash=$name
-      done < <(ls -A "$old")
-      if [[ -n $clash ]]; then
-        echo "left $(shown "$old") in place: $(shown "$new") already holds $clash"
-        continue
-      fi
-      cp -R "$old"/. "$new"/ && rm -rf "$old" || exit 1
+      merge_dir "$old" "$new" || continue
     else
       mkdir -p "$(dirname "$new")" && mv "$old" "$new" || exit 1
     fi
@@ -215,9 +218,7 @@ if [[ $role == workstation ]]; then
     echo "installed ~/.local/bin/crustasium-loop"
     changed=1
   fi
-fi
-
-if [[ $role == workstation ]] && [[ -e $bin/crustasium-loop ]]; then
+  # the loop's old name, for a caller that still uses it: a link to the loop
   if [[ ! -L $old_loop ]]; then
     ln -s "$bin/crustasium-loop" "$bin/.claude-sidebar-loop.new" &&
       mv -f "$bin/.claude-sidebar-loop.new" "$old_loop" || exit 1
