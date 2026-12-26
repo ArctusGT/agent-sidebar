@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** The strata check's stub pi handles a mode its comment does not list
-**Status:** needs-triage
+**Status:** ready-for-agent
 
 **Current behavior:**
 The strata check builds a stub pi that acts by a mode variable. The comment
