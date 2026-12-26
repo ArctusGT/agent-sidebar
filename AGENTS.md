@@ -12,15 +12,13 @@ It runs on three kinds of host, and a change has to work on all of them:
 - the Mac workstation, where tmux is configured with Oh my tmux!
 - a Linux workstation running Omarchy, kept on Omarchy's own tmux
   configuration
-- remote Linux hosts such as remote-1, which only run the hook side and answer
-  the workstation's `claude-sessions`
+- remote Linux hosts, which only run the hook side and answer the
+  workstation's `claude-sessions`
 
-remote-1 runs tmux 3.8 built into `~/.local/opt` and linked as
-`~/.local/bin/tmux`; EL10's own `/usr/bin/tmux` (reports `next-3.4`) is still
-installed and aborts on any `capture-pane`, taking every session with it. So
-never reach tmux on remote-1 through a shell whose PATH lacks `~/.local/bin`
-(root, `sudo`, `env -i`), and prefer `display -p` or `list-windows -F` for
-reading state.
+A remote host may carry a system tmux that aborts on `capture-pane`, taking
+every session with it. Reach tmux there only through a PATH holding
+`~/.local/bin`, never as root, `sudo` or `env -i`, and prefer `display -p` or
+`list-windows -F` for reading state. `CLAUDE.local.md` says which host it is.
 
 Most rules under `.claude/rules/` and every skill under `.claude/skills/` are
 symlinks into `.agents/`, the shared kit. Editing one edits the kit and changes
