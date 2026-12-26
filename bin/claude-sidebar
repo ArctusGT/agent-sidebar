@@ -214,9 +214,10 @@
 #                     Also puts host-settings.json at ~/.claude/settings.json
 #                     where the host has none (a link counts as one); a host
 #                     that has one keeps it, and the report says it differs.
-#                     Changes nothing on the host where COMMIT is not on the
-#                     remote (the summary says to push it first), where the
-#                     checkout has uncommitted changes to tracked files (the
+#                     Installs nothing and moves no checkout where COMMIT is not
+#                     on the remote (a fetch may update its refs; the summary
+#                     says to push it first), where the checkout has
+#                     uncommitted changes to tracked files (the
 #                     report names them), or where the host has no git. The
 #                     last line of the report is its summary. With --tmux the
 #                     report goes to ${TMPDIR:-/tmp}/claude-sidebar.log and
@@ -613,73 +614,73 @@ url=$2
 short=$(printf %s "$commit" | cut -c1-9)
 bin=$HOME/.local/bin
 command -v git >/dev/null 2>&1 || { echo "no git on the PATH of the host: nothing changed"; echo "not installed, no git"; exit 1; }
-co=
+checkout=
 for name in claude-sessions claude-sidebar; do
   [ -L "$bin/$name" ] || continue
   dir=$(cd "$(dirname "$(readlink "$bin/$name")")/.." 2>/dev/null && pwd -P) || continue
-  [ -e "$dir/.git" ] && { co=$dir; break; }
+  [ -e "$dir/.git" ] && { checkout=$dir; break; }
 done
-fresh=0
-if [ -z "$co" ]; then
-  co=$HOME/.local/share/agent-sidebar
-  [ -e "$co" ] || fresh=1
+cloning=0
+if [ -z "$checkout" ]; then
+  checkout=$HOME/.local/share/agent-sidebar
+  [ -e "$checkout" ] || cloning=1
 fi
-work=$co
-if [ $fresh = 1 ]; then
+work=$checkout
+if [ $cloning = 1 ]; then
   work=$HOME/.agent-sidebar.new.$$
   trap "rm -rf \"$work\"" EXIT
   git clone -q "$url" "$work" 2>&1 || { echo "could not clone $url: nothing changed"; echo "not installed, clone failed"; exit 1; }
   echo "cloned $url"
 else
-  [ -e "$co/.git" ] || { echo "$co is no git checkout: nothing changed"; echo "not installed, $co is no checkout"; exit 1; }
-  dirty=$(git -C "$co" status --porcelain --untracked-files=no)
+  [ -e "$checkout/.git" ] || { echo "$checkout is no git checkout: nothing changed"; echo "not installed, $checkout is no checkout"; exit 1; }
+  dirty=$(git -C "$checkout" status --porcelain --untracked-files=no)
   if [ -n "$dirty" ]; then
-    echo "$co has uncommitted changes, left unchanged:"
+    echo "$checkout has uncommitted changes, left unchanged:"
     echo "$dirty"
-    echo "not installed, uncommitted changes in $co"
+    echo "not installed, uncommitted changes in $checkout"
     exit 1
   fi
-  git -C "$co" fetch -q origin 2>&1 || { echo "could not fetch in $co: nothing changed"; echo "not installed, fetch failed"; exit 1; }
+  git -C "$checkout" fetch -q origin 2>&1 || { echo "could not fetch in $checkout: nothing changed"; echo "not installed, fetch failed"; exit 1; }
 fi
 if ! git -C "$work" cat-file -e "$commit^{commit}" 2>/dev/null; then
   echo "commit $short is not on $url: nothing changed"
   echo "not installed, commit $short is not on the remote: push it first"
   exit 1
 fi
-before=$(git -C "$work" rev-parse HEAD 2>/dev/null)
-git -C "$work" checkout -q --detach "$commit" 2>&1 || { echo "could not check out $short in $co"; echo "not installed, checkout failed"; exit 1; }
-if [ $fresh = 1 ]; then
-  mkdir -p "$(dirname "$co")" && mv "$work" "$co" || { echo "not installed, cannot move the clone to $co"; exit 1; }
+already_at=$(git -C "$work" rev-parse HEAD 2>/dev/null)
+git -C "$work" checkout -q --detach "$commit" 2>&1 || { echo "could not check out $short in $checkout"; echo "not installed, checkout failed"; exit 1; }
+if [ $cloning = 1 ]; then
+  mkdir -p "$(dirname "$checkout")" && mv "$work" "$checkout" || { echo "not installed, cannot move the clone to $checkout"; exit 1; }
   trap - EXIT
 fi
-echo "checkout $co at $short"
-out=$(cd "$co" && ./install.sh host 2>&1) && status=0 || status=$?
-echo "$out"
+echo "checkout $checkout at $short"
+install_out=$(cd "$checkout" && ./install.sh host 2>&1) && status=0 || status=$?
+echo "$install_out"
 [ $status = 0 ] || { echo "checkout is at $short, install.sh host failed ($status)"; exit 1; }
-kept=0
-wrote=0
+settings_kept=0
+settings_written=0
 settings=$HOME/.claude/settings.json
 if [ ! -e "$settings" ] && [ ! -L "$settings" ]; then
-  if mkdir -p "$HOME/.claude" && cp "$co/host-settings.json" "$settings.new.$$" && mv -f "$settings.new.$$" "$settings"; then
+  if mkdir -p "$HOME/.claude" && cp "$checkout/host-settings.json" "$settings.new.$$" && mv -f "$settings.new.$$" "$settings"; then
     echo "wrote settings.json"
-    wrote=1
+    settings_written=1
   else
     rm -f "$settings.new.$$"
     echo "could not write settings.json"
     echo "installed $short, settings.json not written"
     exit 0
   fi
-elif cmp -s "$co/host-settings.json" "$settings"; then
+elif cmp -s "$checkout/host-settings.json" "$settings"; then
   echo "unchanged settings.json"
 else
   echo "settings.json: it differs from host-settings.json at $short, left as it is"
-  kept=1
+  settings_kept=1
 fi
 summary="installed $short"
-if [ "$before" = "$commit" ] && [ $wrote = 0 ]; then
-  case $out in *"nothing to change"*) summary="up to date at $short" ;; esac
+if [ "$already_at" = "$commit" ] && [ $settings_written = 0 ]; then
+  case $install_out in *"nothing to change"*) summary="up to date at $short" ;; esac
 fi
-[ $kept = 0 ] || summary="$summary, differing settings.json kept"
+[ $settings_kept = 0 ] || summary="$summary, differing settings.json kept"
 echo "$summary"
 REMOTE
 }
