@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# Check `claude-sidebar install-host HOST` (what the picker's :connect runs)
+# against stub hosts: the clone, the checkout it uses, what it refuses, and the
+# settings it writes.
+#   connect.sh       (no arguments)
+# The checkout is a scratch git repo holding copies of what a host installs, and
+# the remote it is cloned from is a bare repo beside it, named to the script by
+# CLAUDE_SIDEBAR_REPO, so nothing reaches the network. A stub ssh runs each
+# command on a host of its own: a HOME under the scratch directory. Changes
+# nothing outside its temporary directory, under ${TMPDIR:-/tmp}.
+usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
+[[ $1 == --help ]] && { usage; exit 0; }
+(( $# == 0 )) || { usage >&2; exit 2; }
+source "$(dirname "$0")/lib.sh"
+run=$(mktemp -d "${TMPDIR:-/tmp}/chkconnect.XXXXXX")
+trap 'rm -rf "$run"' EXIT
+export TMPDIR=$run GIT_AUTHOR_NAME=x GIT_AUTHOR_EMAIL=x@x GIT_COMMITTER_NAME=x GIT_COMMITTER_EMAIL=x@x
+
+# a checkout with what a host installs, install.sh among it, in one commit, and
+# a bare repo it was pushed to: the remote a host clones from
+mkdir -p "$run/co/bin" "$run/bin"
+cp "$repo/host-side" "$repo/host-settings.json" "$repo/install.sh" "$run/co/"
+while read -r source _; do
+  case $source in '' | '#'*) continue ;; esac
+  mkdir -p "$run/co/$(dirname "$source")"
+  cp -p "$repo/$source" "$run/co/$source"
+done <"$repo/host-side"
+git -C "$run/co" init -q -b main
+git -C "$run/co" add .
+git -C "$run/co" commit -q -m first
+git clone -q --bare "$run/co" "$run/remote.git"
+git -C "$run/co" remote add origin "$run/remote.git"
+sidebar=$run/co/bin/claude-sidebar
+export CLAUDE_SIDEBAR_REPO=$run/remote.git
+
+# a stub ssh: the host named is a HOME of its own, run through sh as ssh's remote would
+cat >"$run/bin/ssh" <<STUB
+#!/bin/sh
+while [ "\${1#-}" != "\$1" ]; do
+  case \$1 in -o) shift ;; esac
+  shift
+done
+host=\$1
+shift
+dir=$run/hosts/\$host
+mkdir -p "\$dir/home"
+exec env -u XDG_STATE_HOME HOME=\$dir/home sh -c "\$*"
+STUB
+chmod +x "$run/bin/ssh"
+export PATH=$run/bin:$PATH
+
+install_host() { "$sidebar" install-host "$@"; } # HOST [COMMIT], its report in the caller's hands
+home_of() { echo "$run/hosts/$1/home"; }
+clone_of() { echo "$(home_of "$1")/.local/share/agent-sidebar"; }
+head_of() { git -C "$1" rev-parse HEAD; }
+here=$(head_of "$run/co")
+# the host-side scripts of host $1 are links into checkout $2
+links_into() {
+  local name
+  for name in claude-sessions claude-session-state claude-sidebar; do
+    [[ $(readlink "$(home_of "$1")/.local/bin/$name") == "$2/bin/$name" ]] || return 1
+  done
+}
+settings_of() { echo "$(home_of "$1")/.claude/settings.json"; }
+
+# no checkout on the host: one is cloned, at the commit, and linked into
+install_host fresh >"$run/fresh.out" 2>&1
+check "a host with no checkout: ends in the installed summary" grep -qx "fresh: installed ${here:0:9}" "$run/fresh.out"
+check "it cloned to ~/.local/share/agent-sidebar" test -d "$(clone_of fresh)/.git"
+check "the clone is at the workstation's commit, detached" test "$(head_of "$(clone_of fresh)")" = "$here" -a -z "$(git -C "$(clone_of fresh)" branch --show-current)"
+check "the host side links into the clone" links_into fresh "$(cd "$(clone_of fresh)" && pwd -P)"
+check "it cloned from the repository CLAUDE_SIDEBAR_REPO names" test "$(git -C "$(clone_of fresh)" remote get-url origin)" = "$run/remote.git"
+check "a host with no settings gets host-settings.json" cmp -s "$run/co/host-settings.json" "$(settings_of fresh)"
+check "no half-made clone is left behind" test -z "$(ls -A "$(home_of fresh)" | grep new)"
+
+# a second run at the same commit changes nothing
+install_host fresh >"$run/fresh2.out" 2>&1
+check "a second run reports up to date" grep -qx "fresh: up to date at ${here:0:9}" "$run/fresh2.out"
+
+# the workstation moves on and pushes: the host's checkout follows
+echo '# two' >>"$run/co/bin/claude-tmux-status"
+git -C "$run/co" commit -q -am second
+git -C "$run/co" push -q origin main
+second=$(head_of "$run/co")
+install_host fresh >"$run/fresh3.out" 2>&1
+check "a new commit on the remote is fetched and checked out" test "$(head_of "$(clone_of fresh)")" = "$second"
+check "the report ends in the installed summary" grep -qx "fresh: installed ${second:0:9}" "$run/fresh3.out"
+
+# a host whose scripts link into a checkout of its own: that one is used
+mkdir -p "$run/hosts/own/home/work"
+git clone -q "$run/remote.git" "$run/hosts/own/home/work/agent-sidebar"
+HOME=$(home_of own) "$run/hosts/own/home/work/agent-sidebar/install.sh" host >"$run/own-install.out" 2>&1
+own=$(cd "$run/hosts/own/home/work/agent-sidebar" && pwd -P)
+check "install.sh host linked the host's own checkout for the next case" links_into own "$own"
+git -C "$own" checkout -q --detach "$here"
+install_host own >"$run/own.out" 2>&1
+check "a host with its own checkout: it is moved to the workstation's commit" test "$(head_of "$own")" = "$second"
+check "no second clone is made" test ! -e "$(clone_of own)"
+check "the links are still into it" links_into own "$own"
+check "the report ends in the installed summary" grep -qx "own: installed ${second:0:9}" "$run/own.out"
+
+# a commit the remote lacks leaves the host as it was
+echo '# three' >>"$run/co/bin/claude-tmux-status"
+git -C "$run/co" commit -q -am third
+snapshot() { (cd "$run/hosts/$1" && find . -not -path '*/.git/*' | sort; git -C "$2" rev-parse HEAD); }
+before=$(snapshot own "$own")
+install_host own >"$run/unpushed.out" 2>&1
+check "a commit the remote lacks: the summary says to push first" grep -qx "own: not installed, commit $(git -C "$run/co" rev-parse HEAD | cut -c1-9) is not on the remote: push it first" "$run/unpushed.out"
+check "the host's checkout is still at its commit and nothing was added" test "$(snapshot own "$own")" = "$before"
+install_host newhost >"$run/unpushed-fresh.out" 2>&1
+check "the same for a host that would have been cloned: push first" grep -q 'newhost: not installed, commit .* is not on the remote: push it first' "$run/unpushed-fresh.out"
+check "and it has no clone, nor a half-made one" test ! -e "$(home_of newhost)/.local/share"
+git -C "$run/co" reset -q --hard "$second"
+
+# uncommitted changes to the host's checkout: left as they are, and named
+echo '# edited' >>"$own/bin/claude-statusline"
+before=$(snapshot own "$own")
+install_host own "$here" >"$run/dirty.out" 2>&1
+check "a checkout with uncommitted changes: the report names the file" grep -q 'own: .*M bin/claude-statusline' "$run/dirty.out"
+check "the summary says why nothing was installed" grep -q 'own: not installed, uncommitted changes in ' "$run/dirty.out"
+check "the checkout is as it was, edit and commit" test "$(snapshot own "$own")" = "$before" -a "$(tail -1 "$own/bin/claude-statusline")" = '# edited'
+git -C "$own" checkout -q bin/claude-statusline
+
+# a settings.json of the host's own, file or link, is kept and the report says it differs
+echo '{"own": 1}' >"$run/dot.json"
+for kind in file link; do
+  mkdir -p "$run/hosts/keep$kind/home/.claude"
+  if [[ $kind == file ]]; then cp "$run/dot.json" "$(settings_of keep$kind)"; else ln -s "$run/dot.json" "$(settings_of keep$kind)"; fi
+  install_host keep$kind >"$run/keep$kind.out" 2>&1
+  check "own $kind: the settings.json is as it was" test "$(cat "$(settings_of keep$kind)")" = '{"own": 1}'
+  check "own $kind: the report says it differs" grep -q "keep$kind: settings.json: it differs from host-settings.json at ${second:0:9}, left as it is" "$run/keep$kind.out"
+  check "own $kind: the summary says it was kept" grep -qx "keep$kind: installed ${second:0:9}, differing settings.json kept" "$run/keep$kind.out"
+  check "own $kind: the host side is installed all the same" links_into keep$kind "$(cd "$(clone_of keep$kind)" && pwd -P)"
+done
+check "own link: it is still the link" test -L "$(settings_of keeplink)"
+
+# --tmux: the report to the log, the summary to tmux's message line
+printf '#!/bin/sh\necho "$@" >>"%s/messages"\n' "$run" >"$run/bin/tmux"
+chmod +x "$run/bin/tmux"
+"$sidebar" install-host --tmux tmuxhost
+check "--tmux: the message line gets the summary" grep -qxF "display-message tmuxhost: installed ${second:0:9}" "$run/messages"
+check "--tmux: the log gets the whole report" grep -q 'tmuxhost: cloned ' "$run/claude-sidebar.log"
+check "a commit given by name is installed" test "$("$sidebar" install-host named "$here" | tail -1)" = "named: installed ${here:0:9}"
+check "a name that is no commit installs nothing" test "$("$sidebar" install-host bad nope 2>&1 | tail -1)" = "bad: not installed, nope is no commit in $(cd "$run/co" && pwd)"
+check "no host prints usage and exits 2" test "$("$sidebar" install-host 2>/dev/null; echo $?)" = 2
+check "install-host --help names CLAUDE_SIDEBAR_REPO" grep -q CLAUDE_SIDEBAR_REPO <("$sidebar" install-host --help)
+check "the picker's :connect runs install-host" grep -q 'self" install-host --tmux "\$2"' "$repo/bin/claude-sidebar"
+exit $fail

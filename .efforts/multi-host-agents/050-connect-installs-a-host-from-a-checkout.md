@@ -36,16 +36,16 @@ that runs `install.sh host` from its own checkout is left untouched by
 - `install.sh host`, unchanged in what it links
 
 **Acceptance criteria:**
-- [ ] Connecting a stub host with no checkout clones one, checks out the
+- [x] Connecting a stub host with no checkout clones one, checks out the
       workstation's commit and links the host side into it
       (validated by: test)
-- [ ] Connecting a stub host whose scripts link into an existing checkout
+- [x] Connecting a stub host whose scripts link into an existing checkout
       uses that checkout, and makes no second clone (validated by: test)
-- [ ] A workstation commit that the remote lacks leaves the host unchanged,
+- [x] A workstation commit that the remote lacks leaves the host unchanged,
       and the summary says to push first (validated by: test)
-- [ ] A host checkout with uncommitted changes is left unchanged, and the
+- [x] A host checkout with uncommitted changes is left unchanged, and the
       report names the changed files (validated by: test)
-- [ ] A host with no Claude settings gets `host-settings.json`, and one
+- [x] A host with no Claude settings gets `host-settings.json`, and one
       with its own settings keeps them (validated by: test)
 - [ ] From the Mac, `:connect` to a host the sidebar has never had shows
       its sessions in the sidebar at the next gather (validated by: maintainer)
