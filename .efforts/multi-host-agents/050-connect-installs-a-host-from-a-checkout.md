@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** `:connect HOST` gives a remote host its own checkout of agent-sidebar at the workstation's commit and runs `install.sh host` there, in place of copying files with `push`
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 **Current behavior:**
 The picker's `:connect` adds a host to the hosts file and runs
@@ -23,9 +23,11 @@ that runs `install.sh host` from its own checkout is left untouched by
   `host-settings.json`, as `push` gives it today (multi-host-agents/045). A
   host with settings of its own keeps them, and the report says they
   differ.
-- Where the workstation's commit is not on GitHub, nothing on the host
-  changes, and the report says to push it first. The same holds where the
-  host's checkout has uncommitted changes, which are named.
+- Where the workstation's commit is not on GitHub, the host installs
+  nothing and moves no checkout (a fetch may update the checkout's
+  remote-tracking refs), and the report says to push it first. The same
+  holds where the host's checkout has uncommitted changes, untracked files
+  included, which are named.
 - The report goes to the sidebar's log and its summary to tmux's message
   line, as `push --tmux` does now.
 
@@ -36,16 +38,18 @@ that runs `install.sh host` from its own checkout is left untouched by
 - `install.sh host`, unchanged in what it links
 
 **Acceptance criteria:**
-- [ ] Connecting a stub host with no checkout clones one, checks out the
+- [x] Connecting a stub host with no checkout clones one, checks out the
       workstation's commit and links the host side into it
       (validated by: test)
-- [ ] Connecting a stub host whose scripts link into an existing checkout
+- [x] Connecting a stub host whose scripts link into an existing checkout
       uses that checkout, and makes no second clone (validated by: test)
-- [ ] A workstation commit that the remote lacks leaves the host unchanged,
-      and the summary says to push first (validated by: test)
-- [ ] A host checkout with uncommitted changes is left unchanged, and the
-      report names the changed files (validated by: test)
-- [ ] A host with no Claude settings gets `host-settings.json`, and one
+- [x] A workstation commit that the remote lacks installs nothing and moves
+      no checkout (a fetch may update its remote-tracking refs), and the
+      summary says to push first (validated by: test)
+- [x] A host checkout with uncommitted changes, untracked files included, is
+      left unchanged, and the report names the changed files
+      (validated by: test)
+- [x] A host with no Claude settings gets `host-settings.json`, and one
       with its own settings keeps them (validated by: test)
 - [ ] From the Mac, `:connect` to a host the sidebar has never had shows
       its sessions in the sidebar at the next gather (validated by: maintainer)

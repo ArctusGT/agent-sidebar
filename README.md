@@ -60,10 +60,12 @@ A remote host needs no clone and no build. From the workstation:
     claude-sidebar push HOST
 
 puts the host side on HOST (an ssh destination, as the hosts file names
-them) from the clone's last commit, never its working tree, and `:connect` in
-the picker runs it for the host it adds. The host side is what `host-side`
-lists, which `install.sh host` links from a clone on the host itself and `push`
-copies as files: `claude-sessions`, the three scripts the hooks and status line
+them) from the clone's last commit, never its working tree. `:connect` in the
+picker runs `claude-sidebar install-host HOST [COMMIT]` instead; the commit must
+be on the host's origin first (GitHub, for a fresh clone), and
+`install-host --help` says the rest. The host side is what `host-side` lists,
+which `install.sh host` links from a clone on the host itself and `push` copies
+as files: `claude-sessions`, the three scripts the hooks and status line
 call (`claude-session-state`, `claude-statusline`, `claude-tmux-status`),
 `claude-sidebar`, which the workstation runs there as
 `claude-sidebar attach` to open a background session, `claude-sidebar repos` to
@@ -141,8 +143,8 @@ wildcards left out) that the file lacks, filtered by what follows it, Tab
 completes it, and Enter appends the one picked, or the one named, as a table,
 its `name` the alias with `.` and `:` made `-` (and a number after it where
 another host, or `local`, has the name). The loop rereads the file at each
-gather. The new host runs the hook side once `:connect` has pushed it there
-(its summary, such as `iot-1: pushed, missing jq`, shows in tmux's message
+gather. The new host runs the hook side once `:connect` has installed it there
+(its summary, such as `HOST: installed 1a2b3c4d5`, shows in tmux's message
 line, and the whole report is in `${TMPDIR:-/tmp}/claude-sidebar.log`).
 
 A relay's client on its host is recorded there, by pid, as
