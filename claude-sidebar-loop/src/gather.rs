@@ -637,16 +637,16 @@ mod tests {
 
     #[test]
     fn the_remote_command_finds_the_client_this_workstations_relay_recorded() {
-        let command = remote_command("linux-ws");
+        let command = remote_command("linux_ws");
         assert!(command.contains(
-            "-f \"#{==:#{client_pid},$(tmux show -gqv @relay_client_linux-ws)}\""
+            "-f \"#{==:#{client_pid},$(tmux show -gqv @relay_client_linux_ws)}\""
         ));
         assert!(!command.contains("tmux*"));
     }
 
     #[test]
     fn a_workstation_name_is_its_first_label_made_safe_for_an_option_name() {
-        assert_eq!(sanitized("linux-ws.lan"), "linux-ws");
+        assert_eq!(sanitized("linux-ws.lan"), "linux_ws");
         assert_eq!(sanitized("glen's mac-1"), "glen_s_mac_1");
         assert_eq!(sanitized(""), "");
         assert_eq!(sanitized("café"), "caf__");
