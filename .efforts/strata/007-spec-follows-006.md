@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** The strata spec still describes where the pi extension goes as it stood before 006
-**Status:** needs-triage
+**Status:** ready-for-agent
 
 **Current behavior:**
 The spec's "Behaviour to build" says `install.sh` puts the pi extension where
