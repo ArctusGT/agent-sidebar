@@ -36,8 +36,8 @@ const SSH_OPTS: [&str; 10] = [
 /// `@relay_client_<workstation>`, as `crustasium`'s `relay_client` finds
 /// it), so another workstation's relay, or the host's own frame, is not taken
 /// for it; with ~/.local/bin first on its PATH, as `crustasium`'s
-/// `host_ssh` runs its commands. A host not yet updated has only the old name
-/// of `crustasium-sessions`, which `$cs` then names
+/// `host_ssh` runs its commands. A host with only the old name
+/// of `crustasium-sessions` is run by it, through `$cs`
 fn remote_command(workstation: &str) -> String {
     format!(
         "PATH=$HOME/.local/bin:$PATH; \
@@ -663,6 +663,26 @@ mod tests {
             .unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(String::from_utf8_lossy(&out.stdout).starts_with("listed-by-old-name\n"));
+    }
+
+    #[test]
+    fn the_remote_command_runs_the_new_name_where_a_host_has_both() {
+        let dir = std::env::temp_dir().join(format!("both-names-{}", std::process::id()));
+        let bin = dir.join(".local/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        for (name, says) in [("claude-sessions", "old"), ("crustasium-sessions", "new")] {
+            let path = bin.join(name);
+            std::fs::write(&path, format!("#!/bin/sh\necho listed-by-{says}-name\n")).unwrap();
+            std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        }
+        let out = Command::new("sh")
+            .args(["-c", &remote_command("linux_ws")])
+            .env("HOME", &dir)
+            .env("PATH", "/usr/bin:/bin")
+            .output()
+            .unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(String::from_utf8_lossy(&out.stdout).starts_with("listed-by-new-name\n"));
     }
 
     #[test]

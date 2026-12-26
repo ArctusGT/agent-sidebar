@@ -259,7 +259,7 @@ self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 # as crustasium-loop's SSH_OPTS, so a jump rides the master its polls keep
 ssh_opts=(-o BatchMode=yes -o ConnectTimeout=3 -o ServerAliveInterval=2
   -o ServerAliveCountMax=2 -o ControlPath=/tmp/crustasium-%C)
-# a host not yet updated has only the old name of this script: host_ssh sets
+# a host with only the old name of this script: host_ssh sets
 # $sb on the host to the name it has, which a command line there runs it by
 old_names='sb=crustasium; command -v crustasium >/dev/null 2>&1 || sb=claude-sidebar; '
 # run the command line $2… on ssh host $1, as one line for its shell, with
