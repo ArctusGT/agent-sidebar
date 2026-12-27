@@ -136,18 +136,20 @@ run_one() { # $1 tree, $2 log directory, $3 name
   echo $? >"$2/$3.exit"
 }
 
-# what failed in the run logged as $1/$2, nothing where it passed. The run's
-# own paths are made one word, so two trees' lines compare
+# what failed in the run logged as $1/$2, nothing where it exited 0: its
+# failing lines, or how it ended where they do not say. The run's own paths are
+# made one word, so two trees' lines compare
 failing() { # $1 log directory, $2 name
   local status lines
   status=$(cat "$1/$2.exit")
+  ((status != 0)) || return 0
   lines=$(grep -E '^FAIL|^DIFFER|DIFFER$|^test .* FAILED$|^error' "$1/$2.log" | sed "s#$dir/[^ :'\"]*#PATH#g")
   case $status in
-    0 | 1) [[ $status == 0 || -n $lines ]] || lines="exited 1 with no failing line" ;;
+    1) lines=${lines:-"exited 1 with no failing line"} ;;
     124) lines+=${lines:+$'\n'}"timed out after ${check_seconds}s" ;;
     *) lines+=${lines:+$'\n'}"exited $status" ;;
   esac
-  [[ -z $lines ]] || printf '%s\n' "$lines"
+  printf '%s\n' "$lines"
 }
 
 # --work DIR COMMIT [CHECK...]: the run itself, in DIR/w and, for COMMIT, DIR/a

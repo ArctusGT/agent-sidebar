@@ -83,10 +83,18 @@ echo changed >"$fix/data"
 echo new >"$fix/new"
 echo secret >"$fix/ignored.txt"
 stub copy.sh <<'STUB'
-[[ $(cat data) == changed ]] && echo "ok    changed" || echo "FAIL  the change is missing"
-[[ -e new ]] && echo "ok    new" || echo "FAIL  the new file is missing"
-[[ ! -e ignored.txt ]] && echo "ok    ignored" || echo "FAIL  an ignored file was copied"
+st=0
+[[ $(cat data) == changed ]] && echo "ok    changed" || { echo "FAIL  the change is missing"; st=1; }
+[[ -e new ]] && echo "ok    new" || { echo "FAIL  the new file is missing"; st=1; }
+[[ ! -e ignored.txt ]] && echo "ok    ignored" || { echo "FAIL  an ignored file was copied"; st=1; }
 pwd >"$SEEN/tree"
+exit $st
+STUB
+# passes, printing lines that read like a failure's
+stub noisy.sh <<'STUB'
+echo "FAIL  as a case name"
+echo "error: as expected"
+echo "outputs DIFFER"
 STUB
 # a process that leaves the check's group and session, as a tmux server does
 stub daemon.sh <<'STUB'
@@ -165,6 +173,11 @@ reset
 out=$(on remote-1 --against HEAD fail.sh 2>&1); status=$?
 check "with --against only the commit's failures exits 0" test "$status" = 0
 check "and says the check is known" grep -q '^known fail.sh' <<<"$out"
+
+reset
+out=$(on remote-1 noisy.sh 2>&1); status=$?
+check "a check that exits 0 passes, whatever it prints" \
+  test "$status" = 0 -a "$(grep -c '^ok    noisy.sh$' <<<"$out")" = 1
 
 reset
 on remote-1 daemon.sh >/dev/null 2>&1
