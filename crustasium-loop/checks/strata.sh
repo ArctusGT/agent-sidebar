@@ -128,8 +128,11 @@ in_scratch "$repo/bin/ask-strata" --help </dev/null >"$run/help" 2>&1
 check "--help names the arguments, the result file and the exit statuses" \
   bash -c 'grep -q "PATH  *a file" "$0" && grep -q "QUESTION" "$0" && grep -q "answer.txt" "$0" &&
     grep -q "^  0  pi answered" "$0" && grep -q "^  1  no answer" "$0" && grep -q "^  2  usage" "$0"' "$run/help"
+# the provider and model are read from the assignments in ask-strata, not copied here
 check "--help names no provider, model or pi version" \
-  bash -c '! sed -e "s/ask-strata//g; s/strata\.XXXXXX//g" "$0" | grep -Eiq "strata|qwen|[0-9]+\.[0-9]+\.[0-9]+|--provider|--model"' "$run/help"
+  bash -c '! sed -e "s/ask-strata//g; s/strata\.XXXXXX//g" "$0" | grep -Fiq -e "$1" -e "$2" &&
+    ! grep -Eq "[0-9]+\.[0-9]+\.[0-9]+" "$0"' "$run/help" \
+  "$(sed -n 's/^provider=//p' "$repo/bin/ask-strata")" "$(sed -n 's/^model=//p' "$repo/bin/ask-strata")"
 check "--help lists the signal exit statuses and the environment it reads" \
   bash -c 'grep -q "^ *129, 130, 143  ended by" "$0" && grep -q "^Environment: CLAUDE_CODE_SESSION_ID" "$0"' "$run/help"
 in_scratch "$repo/bin/ask-strata" onlyone </dev/null >/dev/null 2>&1
