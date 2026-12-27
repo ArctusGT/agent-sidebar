@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A workstation runs crustasium from its own checkout under `~/.local/share/crustasium` at a chosen commit, so the working checkout is only a working copy
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [crustasium/001-rename-keeping-the-old-names-working]
 
 **Current behavior:**
@@ -26,10 +26,10 @@ already install from a checkout under `~/.local/share` (multi-host-agents/050).
 - The install entry point `:connect` uses (multi-host-agents/050)
 
 **Acceptance criteria:**
-- [ ] `install.sh workstation` run from a working checkout leaves every link
+- [x] `install.sh workstation` run from a working checkout leaves every link
       pointing into `~/.local/share/crustasium`, at the working checkout's
       commit (validated by: test)
-- [ ] Editing a tracked file in the working checkout changes nothing the
+- [x] Editing a tracked file in the working checkout changes nothing the
       links reach (validated by: test)
 - [ ] On the Mac, the sidebar runs from `~/.local/share/crustasium`, and a
       change reaches it only after a push and `:update` (validated by: maintainer)
