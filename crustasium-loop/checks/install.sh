@@ -194,8 +194,8 @@ refuses_dirty_installed_checkout() { # $1 case
 check "workstation: an installed checkout with uncommitted changes is named and left alone" refuses_dirty_installed_checkout moved-links
 
 # whether a second run under HOME=$run/$1 says nothing changed, and nothing
-# under it was created, removed or written, but for the files cargo touches in
-# its build directory on every build
+# under it was created, removed or written, but for the crate's whole target
+# directory, where cargo touches files on every build
 second_run_changes_nothing() { # $1 case, $2 role
   local home=$run/$1 before
   before=$(find "$home" | sort)
@@ -236,6 +236,17 @@ refuses_foreign_hooks() { # $1 case
     grep -q 'core.hooksPath is .husky' "$run/$1.out" && [[ -z $(ls -A "$run/$1") ]] &&
     [[ $(git config --file "$run/$1.gitconfig" core.hooksPath) == .husky ]]
 }
+# a host's link into another checkout is the host's own, as it always was: named, left
+refuses_host_link_into_other_checkout() { # $1 case
+  local home=$run/$1 bin=$run/$1/.local/bin
+  mkdir -p "$bin"
+  ln -s "$work/bin/crustasium-state" "$bin/crustasium-state"
+  ! install_in "$1" host &&
+    grep -qF "~/.local/bin/crustasium-state" "$home.out" &&
+    [[ $(readlink "$bin/crustasium-state") == "$work/bin/crustasium-state" ]]
+}
+check "host: a link into another checkout is named and left, as before" refuses_host_link_into_other_checkout host-other-link
+
 check "a core.hooksPath set elsewhere is named, exit non-zero, nothing changed" refuses_foreign_hooks hooks
 
 # an old-name link into a git repo that has an install.sh but is not this

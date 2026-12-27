@@ -5,8 +5,8 @@
 # ~/.local/bin/crustasium-loop. Run from another checkout, `workstation`
 # first installs that checkout's HEAD in the installed one, detached at that
 # commit and fetched from the checkout's path, so nothing need be pushed; the
-# installed checkout's origin is the working checkout's, and an uncommitted
-# edit is not installed. On a workstation nothing links into the checkout it
+# installed checkout's origin is the working checkout's, where it has one, and
+# an uncommitted edit is not installed. On a workstation nothing links into the checkout it
 # ran from. Links that an earlier install made into another checkout are
 # pointed at the installed one. Run from the installed checkout, as
 # `crustasium install-host` does on a remote, it installs what is checked out
@@ -42,7 +42,8 @@
 # into a checkout is removed; any other file there is left.
 # HOME chooses where things land, and XDG_STATE_HOME and XDG_CONFIG_HOME the
 # state and config directories. GIT_CONFIG, if set, is where core.hooksPath is
-# read and written.
+# read and written. PATH is where the prerequisites are found, and where the
+# command that a line of host-side names is looked for.
 # Written for bash 3.2, macOS's own, so that it can name bash 5 as missing.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 repo=$(cd "$(dirname "$0")" && pwd -P)
@@ -202,14 +203,19 @@ is_old() { # $1 a target; whether it is a command's old name
   for old in ${old_targets[@]+"${old_targets[@]}"}; do [[ $old == "$1" ]] && return 0; done
   return 1
 }
+# whether path $1 is in a checkout an earlier install may have linked into: on
+# a workstation any checkout of this project, on a host only this one
+is_ours() {
+  if [[ $role == workstation ]]; then [[ -n $(checkout_of "$1") ]]; else [[ $1 == "$repo"/* ]]; fi
+}
 for i in "${!targets[@]}"; do
   target=${targets[i]}
   if [[ -L $target ]]; then
     now=$(readlink "$target")
     [[ $now == "${sources[i]}" ]] && continue
-    if [[ -n $(checkout_of "$now") ]] && { is_old "$target" || [[ $now == */"${sources[i]#"$repo"/}" ]]; }; then
-      # an earlier install's link into a checkout, this one or a working copy:
-      # to the file an old name was, now renamed, or to this file in another checkout
+    if is_ours "$now" && { is_old "$target" || [[ $role == workstation && $now == */"${sources[i]#"$repo"/}" ]]; }; then
+      # an earlier install's link: to the file an old name was, now renamed, or
+      # on a workstation to this file in another checkout, a working copy
       todo+=("$i")
     else
       echo "install.sh: $(shown "$target") links to $now, not this checkout" >&2; taken=1
@@ -305,10 +311,12 @@ if [[ $role == workstation ]]; then
     changed=1
   fi
 fi
-# an old pi extension linked to a checkout's own pi extension file is removed
+# an old pi extension is removed where it links to a checkout's own pi extension
+# file on a workstation, or into this checkout on a host
 pi_target=$(readlink "$old_pi" 2>/dev/null)
 pi_checkout=$(checkout_of "$pi_target")
-if [[ -n $pi_checkout && $pi_target == "$pi_checkout/pi/agent-sidebar.ts" ]]; then
+if [[ $role == workstation && -n $pi_checkout && $pi_target == "$pi_checkout/pi/agent-sidebar.ts" ]] ||
+   [[ $role != workstation && -L $old_pi && $pi_target == "$repo"/* ]]; then
   rm -f "$old_pi" || exit 1
   echo "removed $(shown "$old_pi"): the extension is crustasium.ts now"
   changed=1
