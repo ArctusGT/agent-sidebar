@@ -52,7 +52,7 @@ A host on its own checkout is updated only by hand, with a pull and
       the working checkout's commit (validated by: test)
 - [x] After `:update` rebuilds a loop, the running sidebar's pane runs it and
       its neighbours are untouched (validated by: test)
-- [ ] From the Mac, after a commit is pushed, `:update remote-1` brings
+- [x] From the Mac, after a commit is pushed, `:update remote-1` brings
       remote-1's heading back to no mark (validated by: maintainer)
 - [ ] From the Mac, `:update linux-ws` brings linux-ws to the Mac's commit,
       and its own sidebar runs the rebuilt loop (validated by: maintainer)
