@@ -226,6 +226,7 @@ refuses_foreign_hooks() { # $1 case
     grep -q 'core.hooksPath is .husky' "$run/$1.out" && [[ -z $(ls -A "$run/$1") ]] &&
     [[ $(git config --file "$run/$1.gitconfig" core.hooksPath) == .husky ]]
 }
+check "a taken target, after the installed checkout moved, is refused saying it moved" grep -q 'is now at .*no link changed' "$run/real.out"
 check "a core.hooksPath set elsewhere is named, exit non-zero, nothing changed" refuses_foreign_hooks hooks
 
 # whether host under HOME=$run/$1, with the checkout's core.hooksPath
@@ -426,5 +427,8 @@ is_own_extension() { [[ ! -L $1 && $(cat "$1") == mine ]]; }
 is_foreign_link() { [[ $(readlink "$1") == /usr/bin/true ]]; }
 check "a file of its own at the old extension name is left alone" leaves_other_old_extension pi-own-file own_extension is_own_extension
 check "a link elsewhere at the old extension name is left alone" leaves_other_old_extension pi-other-link foreign_link is_foreign_link
+other_file_in_checkout() { ln -s "$repo/pi/crustasium.ts" "$1"; }
+is_link_into_checkout() { [[ $(readlink "$1") == "$repo/pi/crustasium.ts" ]]; }
+check "a link to another file in a checkout at the old extension name is left alone" leaves_other_old_extension pi-other-file other_file_in_checkout is_link_into_checkout
 
 exit $fail

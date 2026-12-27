@@ -42,7 +42,9 @@
 # into a checkout is removed; any other file there is left.
 # HOME chooses where things land, and XDG_STATE_HOME and XDG_CONFIG_HOME the
 # state and config directories. GIT_CONFIG, if set, is where core.hooksPath is
-# read and written.
+# read and written. INSTALL_SH_MOVED_TO is set by `workstation` for the
+# installed checkout's own run, to the commit it has just moved that checkout
+# to, so that a refusal there says so rather than "changed nothing".
 # Written for bash 3.2, macOS's own, so that it can name bash 5 as missing.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 repo=$(cd "$(dirname "$0")" && pwd -P)
@@ -165,6 +167,7 @@ if [[ $role == workstation && ! $repo -ef $share ]]; then
     git -C "$share" fetch -q "$repo" "$commit" &&
       git -C "$share" checkout -q --detach "$commit" || { echo "install.sh: could not check out ${commit:0:9} in $(shown "$share")" >&2; exit 1; }
     echo "checkout $(shown "$share") at ${commit:0:9}"
+    export INSTALL_SH_MOVED_TO=${commit:0:9}
   fi
   "$share/install.sh" workstation || exit $?
   if [[ -z $hooks ]]; then
@@ -229,7 +232,14 @@ if hooks_foreign; then
   echo "install.sh: this checkout's core.hooksPath is $hooks, not dev/githooks" >&2
   taken=1
 fi
-(( taken )) && { echo "install.sh: changed nothing; move those aside and run it again" >&2; exit 1; }
+if (( taken )); then
+  if [[ -n $INSTALL_SH_MOVED_TO ]]; then
+    echo "install.sh: $(shown "$repo") is now at $INSTALL_SH_MOVED_TO; no link changed; move those aside and run it again" >&2
+  else
+    echo "install.sh: changed nothing; move those aside and run it again" >&2
+  fi
+  exit 1
+fi
 
 changed=0
 
@@ -298,7 +308,9 @@ if [[ $role == workstation ]]; then
     changed=1
   fi
 fi
-if [[ -L $old_pi && -n $(checkout_of "$(readlink "$old_pi")") ]]; then
+# the old pi extension is removed where it is a link to the file a checkout had it as
+old_pi_checkout=$([[ -L $old_pi ]] && checkout_of "$(readlink "$old_pi")")
+if [[ -n $old_pi_checkout && $(readlink "$old_pi") == "$old_pi_checkout/pi/agent-sidebar.ts" ]]; then
   rm -f "$old_pi" || exit 1
   echo "removed $(shown "$old_pi"): the extension is crustasium.ts now"
   changed=1
