@@ -6,8 +6,8 @@
 # first installs that checkout's HEAD in the installed one, detached at that
 # commit and fetched from the checkout's path, so nothing need be pushed; the
 # installed checkout's origin is the working checkout's, where it has one, and
-# an uncommitted edit is not installed. On a workstation nothing links into the checkout it
-# ran from. Links that an earlier install made into another checkout are
+# an uncommitted edit is not installed. On a workstation nothing links into the
+# checkout it ran from. Links that an earlier install made into another checkout are
 # pointed at the installed one. Run from the installed checkout, as
 # `crustasium install-host` does on a remote, it installs what is checked out
 # there. A host needs no checkout: `crustasium push` from a workstation puts on
@@ -311,12 +311,10 @@ if [[ $role == workstation ]]; then
     changed=1
   fi
 fi
-# an old pi extension is removed where it links to a checkout's own pi extension
-# file on a workstation, or into this checkout on a host
+# an old pi extension is removed where it links into a checkout of this project
+# on a workstation, or into this checkout on a host
 pi_target=$(readlink "$old_pi" 2>/dev/null)
-pi_checkout=$(checkout_of "$pi_target")
-if [[ $role == workstation && -n $pi_checkout && $pi_target == "$pi_checkout/pi/agent-sidebar.ts" ]] ||
-   [[ $role != workstation && -L $old_pi && $pi_target == "$repo"/* ]]; then
+if [[ -n $pi_target ]] && is_ours "$pi_target"; then
   rm -f "$old_pi" || exit 1
   echo "removed $(shown "$old_pi"): the extension is crustasium.ts now"
   changed=1

@@ -44,22 +44,9 @@ On the workstation, from a clone of this repo:
 
     ./install.sh workstation
 
-The sidebar then runs from `~/.local/share/crustasium`, and an edit in the
-clone reaches it only after a commit and another `./install.sh workstation`.
-`workstation` installs the host side below and adds `ssh-tmux`,
-`ssh-tmux-clipboard`, which `ssh-tmux` runs, `tmux-frame` and `tmux-mirror`.
-
-The clone's HEAD is installed in `~/.local/share/crustasium`, a checkout of its
-own detached at that commit, fetched from the clone's path so nothing need be
-pushed; its origin is the clone's, where the clone has one. Each script lands
-in `~/.local/bin` as a symlink into that checkout, and the frame's config as
-`~/.tmux-frame.conf`. The binary is built there and copied to
-`~/.local/bin/crustasium-loop`. Nothing links into the clone. A workstation
-whose links point into a clone that still exists is moved over by its next
-run; a link into a clone that has been removed is refused, and is removed by
-hand. Run as `./install.sh workstation` (or `./install.sh host`, as
-`install-host` runs it on a remote) from `~/.local/share/crustasium` itself,
-`install.sh` installs what is checked out there.
+The sidebar now runs from `~/.local/share/crustasium`. `workstation` installs
+the host side below and adds `ssh-tmux`, `ssh-tmux-clipboard`, which `ssh-tmux`
+runs, `tmux-frame` and `tmux-mirror`.
 
 `install.sh` names any prerequisite that is missing (`--help` lists them per
 role), or a target already holding a file or a link elsewhere, and then
@@ -95,6 +82,13 @@ there, which it leaves alone.
 `crustasium push --help` says the rest: the state a host keeps, and its
 `~/.claude/settings.json`. A host where any of the scripts, a skill or the
 extension is a link, as its own `install.sh host` makes them, is left untouched.
+
+`install.sh workstation` installs the clone's HEAD into
+`~/.local/share/crustasium`, so an edit in the clone reaches the sidebar only
+after a commit and another run, and nothing links into the clone. Links an
+earlier install made into a clone that still exists are moved over; a link into
+a removed clone is refused and removed by hand. `./install.sh --help` says the
+rest: the checkout, its origin, the prerequisites and the old names.
 
 ## What a host's configuration wires in
 

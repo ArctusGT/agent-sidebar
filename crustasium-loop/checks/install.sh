@@ -236,7 +236,7 @@ refuses_foreign_hooks() { # $1 case
     grep -q 'core.hooksPath is .husky' "$run/$1.out" && [[ -z $(ls -A "$run/$1") ]] &&
     [[ $(git config --file "$run/$1.gitconfig" core.hooksPath) == .husky ]]
 }
-# a host's link into another checkout is the host's own, as it always was: named, left
+# a host's link into another checkout is the host's own: named, left
 refuses_host_link_into_other_checkout() { # $1 case
   local home=$run/$1 bin=$run/$1/.local/bin
   mkdir -p "$bin"
@@ -245,7 +245,7 @@ refuses_host_link_into_other_checkout() { # $1 case
     grep -qF "~/.local/bin/crustasium-state" "$home.out" &&
     [[ $(readlink "$bin/crustasium-state") == "$work/bin/crustasium-state" ]]
 }
-check "host: a link into another checkout is named and left, as before" refuses_host_link_into_other_checkout host-other-link
+check "host: a link into another checkout is named and left" refuses_host_link_into_other_checkout host-other-link
 
 check "a core.hooksPath set elsewhere is named, exit non-zero, nothing changed" refuses_foreign_hooks hooks
 
@@ -464,13 +464,13 @@ is_own_extension() { [[ ! -L $1 && $(cat "$1") == mine ]]; }
 is_foreign_link() { [[ $(readlink "$1") == /usr/bin/true ]]; }
 check "a file of its own at the old extension name is left alone" leaves_other_old_extension pi-own-file own_extension is_own_extension
 check "a link elsewhere at the old extension name is left alone" leaves_other_old_extension pi-other-link foreign_link is_foreign_link
-# on a workstation, a link to another file in a checkout at the old name is left
-leaves_other_file_in_working_checkout() { # $1 case
+# on a workstation, the old name linked to any file of a working checkout is removed
+removes_other_file_in_working_checkout() { # $1 case
   local dir=$run/$1/.pi/agent/extensions
   mkdir -p "$dir"
   ln -s "$work/pi/crustasium.ts" "$dir/agent-sidebar.ts"
-  install_in_work "$1" workstation && [[ $(readlink "$dir/agent-sidebar.ts") == "$work/pi/crustasium.ts" ]]
+  install_in_work "$1" workstation && [[ ! -e $dir/agent-sidebar.ts && ! -L $dir/agent-sidebar.ts ]]
 }
-check "workstation: a link to another file in a checkout at the old extension name is left alone" leaves_other_file_in_working_checkout pi-hop-other
+check "workstation: the old pi extension name linked to any file of a working checkout is removed" removes_other_file_in_working_checkout pi-hop-other
 
 exit $fail
