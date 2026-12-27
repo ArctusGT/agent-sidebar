@@ -128,6 +128,8 @@ in_scratch "$repo/bin/ask-strata" --help </dev/null >"$run/help" 2>&1
 check "--help names the arguments, the result file and the exit statuses" \
   bash -c 'grep -q "PATH  *a file" "$0" && grep -q "QUESTION" "$0" && grep -q "answer.txt" "$0" &&
     grep -q "^  0  pi answered" "$0" && grep -q "^  1  no answer" "$0" && grep -q "^  2  usage" "$0"' "$run/help"
+check "--help names no provider, model or pi version" \
+  bash -c '! sed -e "s/ask-strata//g; s/strata\.XXXXXX//g" "$0" | grep -Eiq "strata|qwen|[0-9]+\.[0-9]+\.[0-9]+|--provider|--model"' "$run/help"
 in_scratch "$repo/bin/ask-strata" onlyone </dev/null >/dev/null 2>&1
 check "one argument: exits 2" test $? = 2
 
