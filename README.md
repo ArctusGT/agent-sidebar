@@ -44,9 +44,7 @@ On the workstation, from a clone of this repo:
 
     ./install.sh workstation
 
-The sidebar now runs from `~/.local/share/crustasium`. `workstation` installs
-the host side below and adds `ssh-tmux`, `ssh-tmux-clipboard`, which `ssh-tmux`
-runs, `tmux-frame` and `tmux-mirror`.
+That installs the sidebar under `~/.local/share/crustasium`.
 
 `install.sh` names any prerequisite that is missing (`--help` lists them per
 role), or a target already holding a file or a link elsewhere, and then
@@ -83,12 +81,9 @@ there, which it leaves alone.
 `~/.claude/settings.json`. A host where any of the scripts, a skill or the
 extension is a link, as its own `install.sh host` makes them, is left untouched.
 
-`install.sh workstation` installs the clone's HEAD into
-`~/.local/share/crustasium`, so an edit in the clone reaches the sidebar only
-after a commit and another run, and nothing links into the clone. Links an
-earlier install made into a clone that still exists are moved over; a link into
-a removed clone is refused and removed by hand. `./install.sh --help` says the
-rest: the checkout, its origin, the prerequisites and the old names.
+Links an earlier install made into a checkout that still exists are moved over
+by the next `./install.sh workstation`; a link into a removed checkout is
+refused and has to be removed by hand. `./install.sh --help` says the rest.
 
 ## What a host's configuration wires in
 

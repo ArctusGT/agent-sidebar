@@ -7,14 +7,14 @@
 # commit and fetched from the checkout's path, so nothing need be pushed; the
 # installed checkout's origin is the working checkout's, where it has one, and
 # an uncommitted edit is not installed. On a workstation nothing links into the
-# checkout it ran from. Links that an earlier install made into another checkout are
-# pointed at the installed one. Run from the installed checkout, as
-# `crustasium install-host` does on a remote, it installs what is checked out
-# there. A host needs no checkout: `crustasium push` from a workstation puts on
-# it what `host` links, as listed in `host-side`. Also points the checkout it
-# ran from, and the installed one, at dev/githooks (core.hooksPath), which git
-# never takes up from a pull: post-merge there removes an agent's worktree once
-# merged.
+# checkout it ran from. Links that an earlier install made into another
+# checkout are pointed at the installed one. Run from the installed checkout,
+# as `crustasium install-host` does on a remote, it installs what is checked
+# out there. A host needs no checkout: `crustasium push` from a workstation
+# puts on it what `host` links, as listed in `host-side`. Also points the
+# checkout it ran from, and the installed one, at dev/githooks
+# (core.hooksPath), which git never takes up from a pull: post-merge there
+# removes an agent's worktree once merged.
 #   install.sh host          a remote whose sessions a workstation's sidebar
 #                            lists and opens: what `host-side` lists, each at
 #                            the name it gives, xclip among them, a stand-in
