@@ -464,8 +464,13 @@ is_own_extension() { [[ ! -L $1 && $(cat "$1") == mine ]]; }
 is_foreign_link() { [[ $(readlink "$1") == /usr/bin/true ]]; }
 check "a file of its own at the old extension name is left alone" leaves_other_old_extension pi-own-file own_extension is_own_extension
 check "a link elsewhere at the old extension name is left alone" leaves_other_old_extension pi-other-link foreign_link is_foreign_link
-other_file_in_checkout() { ln -s "$repo/pi/crustasium.ts" "$1"; }
-is_link_into_checkout() { [[ $(readlink "$1") == "$repo/pi/crustasium.ts" ]]; }
-check "a link to another file in a checkout at the old extension name is left alone" leaves_other_old_extension pi-other-file other_file_in_checkout is_link_into_checkout
+# on a workstation, a link to another file in a checkout at the old name is left
+leaves_other_file_in_working_checkout() { # $1 case
+  local dir=$run/$1/.pi/agent/extensions
+  mkdir -p "$dir"
+  ln -s "$work/pi/crustasium.ts" "$dir/agent-sidebar.ts"
+  install_in_work "$1" workstation && [[ $(readlink "$dir/agent-sidebar.ts") == "$work/pi/crustasium.ts" ]]
+}
+check "workstation: a link to another file in a checkout at the old extension name is left alone" leaves_other_file_in_working_checkout pi-hop-other
 
 exit $fail
