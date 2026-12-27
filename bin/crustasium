@@ -282,9 +282,10 @@
 #                     rides that master only, and fails at once where it has
 #                     closed
 #                     With --tmux each step (connecting, waiting on a login,
-#                     cloning or fetching, checking out, linking) and then the
-#                     outcome also show in the frame's progress overlay
-#                     (`progress-view`); with no frame running, nowhere
+#                     cloning or fetching, checking out, building on a
+#                     workstation, linking) and then the outcome also show in
+#                     the frame's progress overlay (`progress-view`); with no
+#                     frame running, nowhere
 #   progress-view DIR
 #                     what the progress overlay runs: a floating pane at the
 #                     top right of the frame, one line per background job
@@ -758,7 +759,9 @@ progress_view() { # $1 jobs directory
   local window pane_width pane_height width=60 lines shown=
   stty -echo 2>/dev/null
   printf '\e[?1049h\e[?1000h\e[?25l\e[?7l'
-  # a click on the overlay would focus it: give the focus back to where it was
+  # a click on the overlay would focus it: give the focus back to where it was.
+  # The hook has an index of its own, so each overlay sets it over the last one's
+  # and leaves any other hook of this event
   tmux set-hook -g 'window-pane-changed[54]' "if -F '#{m:$progress_pattern,#{pane_start_command}}' last-pane"
   while :; do
     progress_lines "$1" $((width - 2)) # the border takes a cell each side
@@ -970,7 +973,7 @@ wait_for_relay_master() { # $1 ssh host, $2 relay session, $3 seconds
   # deadline made from it can fall up to a second short of the bound
   for ((polls = seconds * 2; polls > 0; polls--)); do
     master_up "$host" && return 0
-    # a second on with no master, the relay is waiting on its login
+    # no master a second on is taken to mean the relay is waiting on its login
     ((polls == seconds * 2 - 2)) && job_step "$host" "waiting on you: approve the ssh login, or answer the relay in $relay"
     sleep 0.5
   done

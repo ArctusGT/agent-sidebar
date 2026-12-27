@@ -2,9 +2,10 @@
 # Check `crustasium install-host HOST` (what the picker's :connect runs)
 # against stub hosts: the clone, the checkout it uses, what it refuses, and the
 # settings it writes; that the host `:connect` adds has `login = false` and its
-# relay opened before the install; that an install gives up, saying
-# authentication timed out, where ssh never finishes authenticating; and that an
-# install with no master to ride fails at once and installs nothing. The stub
+# relay opened before the install; that the host's script marks its steps,
+# which the report leaves out; that an install gives up, saying authentication
+# timed out, where ssh never finishes authenticating; and that an install with
+# no master to ride fails at once and installs nothing. The stub
 # ssh gives a host named `hang` no end of authenticating, answers `-O check`
 # for a host holding a master file, and a stub ssh-tmux makes that file
 # half a second after it runs.
