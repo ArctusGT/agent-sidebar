@@ -108,8 +108,14 @@
 #                     exactly, to the hosts file as a [[host]] table, which
 #                     the sidebar lists from its next gather, and deleting
 #                     back past `:connect` brings the sessions and repos back.
-#                     `:update HOST` runs `update` on the host headed HOST,
-#                     and `:update` alone on every host it names.
+#                     Once it reads `:update` the items are an entry for every
+#                     marked host, then the hosts file's hosts; text after it
+#                     leaves only the hosts whose names hold it, any case.
+#                     Enter runs `update` on the host under the cursor, or on
+#                     the host the text names exactly; on the first entry, as
+#                     `:update` alone does, on every host `update` with no HOST
+#                     takes in. Text no host's name holds updates nothing,
+#                     and tmux's message line says so.
 #                     Tab completes the query: `:con` to `:connect `, `:up` to
 #                     `:update `, a partial HOST as it does an alias, and a
 #                     partial alias to the one alias the list leaves, wherever
@@ -1942,6 +1948,7 @@ picker() {
   # a query starting with `!` or `:` is a command, not a filter: search is off,
   # so the cursor stays on an item whatever the command says. The items are
   # also filed as they come, for picker_replay to bring them back after `:connect`
+  # or `:update`
   close=$(picker_close_keys)
   # the shown field is the seventh; the six before it are what is read back from
   # the chosen item
@@ -1988,7 +1995,7 @@ picker_command() { # $1 command text, $2 chosen item
   local name=${1#"${1%%[![:space:]]*}"}
   case $name in
     connect | "connect "*) picker_connect "${name#connect}" "$2" ;;
-    update | "update "*) picker_update "${name#update}" ;;
+    update | "update "*) picker_update "${name#update}" "$2" ;;
     wrap) picker_wrap "$2" ;;
     *) tmux display-message "unknown command :${name//#/##}: try :connect, :update or :wrap" ;;
   esac
@@ -2006,10 +2013,11 @@ picker_alias_items() { # $1 the query
     done
 }
 
-# whether query $1 is the `:connect` command, with or without text after it
-is_connect_query() {
+# whether query $1 is `:connect` or `:update`, with or without text after it,
+# the commands whose items are a list of their own
+has_own_items() {
   case $1 in
-    :connect | ":connect "*) return 0 ;;
+    :connect | ":connect "* | :update | ":update "*) return 0 ;;
   esac
   return 1
 }
@@ -2023,26 +2031,58 @@ trim() {
 # the text of query $1 after `:connect`, with the spaces around it gone
 connect_filter() { trim "${1#:connect}"; }
 
-# `:update`: run `update` on the host headed $1, the text after `:update`, or on
-# every host where there is none, by the frame's tmux, so the float is gone and
-# a slow host does not hold it open
-picker_update() { # $1 text after :update
-  local host
+# the picker's items while the query reads `:update`: one for every marked host,
+# first, where no text follows, then one per host matching_hosts lists. Six
+# fields, then the item as shown. The first field is `update-all` or `update`,
+# which no other item has, and a host item's second is the text it was listed
+# for, which tells picker_update a current item from one left on screen. The rest
+# are empty, so `:wrap` and a plain Enter see no session, directory or heading
+picker_update_items() { # $1 the query
+  local filter name
+  filter=$(update_filter "$1")
+  [[ -n $filter ]] || printf 'update-all\x1f\x1f\x1f\x1f\x1f\x1fevery marked host\n'
+  matching_hosts "$filter" | while IFS= read -r name; do
+    printf 'update\x1f%s\x1f\x1f\x1f\x1f\x1f%s\n' "$filter" "$name"
+  done
+}
+
+# the hosts file's names that hold text $1, any case
+matching_hosts() { host_names | grep -iF -- "$1"; }
+
+# the text of query $1 after `:update`, with the spaces around it gone
+update_filter() { trim "${1#:update}"; }
+
+# `:update`: run `update` on the host headed $1, the text after `:update`, when
+# the hosts file names it, and otherwise on the host of item $2 chosen in the
+# picker, when that item was listed for this text. With neither text nor such an
+# item, `update` runs bare, on every host: the item is then the one for every
+# marked host, or one left on screen by a reload that had not finished. Text
+# that names no host, with no such item, runs nothing, and tmux's message line
+# says so. `update` is run by the frame's tmux, so the float is gone and a slow
+# host does not hold it open
+picker_update() { # $1 text after :update, $2 chosen item
+  local host chosen=
   host=$(trim "$1")
-  if [[ -n $host ]] && ! host_names | grep -qxF -- "$host"; then
-    tmux display-message "no host headed ${host//#/##}"
-    return 0
+  # a host's item, as picker_update_items writes it for this text
+  [[ $2 != update$'\x1f'"$host"$'\x1f'* ]] || chosen=${2##*$'\x1f'}
+  if [[ -z $host ]] || ! host_names | grep -qxF -- "$host"; then
+    if [[ -n $host && -z $chosen ]]; then
+      tmux display-message "no host headed ${host//#/##}"
+      return 0
+    fi
+    host=$chosen
   fi
   tmux run-shell -b "$(printf '%q ' "$self" update --tmux ${host:+"$host"})"
 }
 
 # fzf's own bindings in the picker, as `crustasium picker-fzf ACTION DIR`,
-# which print fzf actions for $FZF_QUERY (`tab` ignores DIR). `change` sets search for the kind of
-# query and reloads the items when the query enters or leaves `:connect`; `tab`
-# completes the query; `list` prints the items a reload shows, the aliases or
-# the sessions and repos, as the query last filed in DIR/query reads. Reloads
-# run apart from the typing and can end out of turn, so each shows the latest
-# query's items, not the query that started it
+# which print fzf actions for $FZF_QUERY (`tab` ignores DIR). `change` sets
+# search for the kind of query and reloads the items when the query enters,
+# changes within or leaves `:connect` or `:update`; `tab` completes the query;
+# `list` prints the items a reload shows, the aliases, the hosts or the sessions
+# and repos, as the query last filed in DIR/query reads. Reloads run apart from
+# the typing and can end out of turn, so each shows the latest query's items,
+# not the query that started it
 picker_fzf() { # $1 action, $2 scratch directory
   case $1 in
     change) picker_change "$2" ;;
@@ -2055,29 +2095,32 @@ picker_change() { # $1 scratch directory
   local reload
   printf '%s' "$FZF_QUERY" >"$1/query"
   reload=$(printf '%q ' "$self" picker-fzf list "$1")
-  # the marker $1/connect is kept while the query reads `:connect`, so that
-  # leaving it knows the items on screen are the aliases
-  if is_connect_query "$FZF_QUERY"; then
-    : >"$1/connect"
-    printf 'disable-search+reload(%s)' "$reload"
+  # the marker $1/own-items is kept while the query has a list of its own, so
+  # that leaving it knows the items on screen are not the sessions and repos.
+  # fzf keeps the cursor's position across a reload, so `first` moves it to the
+  # first item. Without that, `:update` and Enter would take whichever host is at
+  # the position the cursor had among the sessions, not every marked host
+  if has_own_items "$FZF_QUERY"; then
+    : >"$1/own-items"
+    printf 'disable-search+reload(%s)+first' "$reload"
     return 0
   fi
   case $FZF_QUERY in
     "!"* | ":"*) printf 'disable-search' ;;
     *) printf 'enable-search' ;;
   esac
-  # leaving `:connect`: the sessions and repos come back
-  [[ ! -e $1/connect ]] || { rm -f "$1/connect"; printf '+reload(%s)' "$reload"; }
+  # leaving a list of its own: the sessions and repos come back
+  [[ ! -e $1/own-items ]] || { rm -f "$1/own-items"; printf '+reload(%s)' "$reload"; }
 }
 
 picker_list() { # $1 scratch directory
   local query
   query=$(<"$1/query")
-  if is_connect_query "$query"; then
-    picker_alias_items "$query"
-  else
-    picker_replay "$1"
-  fi
+  case $query in
+    :connect | ":connect "*) picker_alias_items "$query" ;;
+    :update | ":update "*) picker_update_items "$query" ;;
+    *) picker_replay "$1" ;;
+  esac
 }
 
 # the completion of query $FZF_QUERY, as fzf's change-query: a partial command
@@ -2094,8 +2137,8 @@ picker_tab() {
       # picker_alias_items leaves empty
       picker_complete connect "$(connect_filter "$FZF_QUERY")" "$(picker_alias_items "$FZF_QUERY" | cut -d$'\x1f' -f7)" ;;
     ":update "*)
-      typed=$(trim "${FZF_QUERY#:update}")
-      picker_complete update "$typed" "$(host_names | grep -iF -- "$typed")" ;;
+      typed=$(update_filter "$FZF_QUERY")
+      picker_complete update "$typed" "$(matching_hosts "$typed")" ;;
     :*)
       for command in connect update; do
         [[ $command == "${FZF_QUERY#:}"* ]] && matching+=("$command")

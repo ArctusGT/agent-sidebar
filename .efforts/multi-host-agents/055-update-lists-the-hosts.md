@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** The picker lists the hosts to choose from while the query reads `:update`, as it lists aliases for `:connect`
-**Status:** ready-for-agent
+**Status:** ready-for-closure
 **blocked-by:** []
 
 **Current behavior:**
@@ -28,14 +28,14 @@ names are offered only through Tab, and Enter ignores the chosen item.
 - `picker_update`: takes the chosen item, as `picker_connect` does
 
 **Acceptance criteria:**
-- [ ] With the query `:update `, the picker shows the entry for every marked
+- [x] With the query `:update `, the picker shows the entry for every marked
       host first, then each host in the hosts file, and no session or repo
       (validated by: test)
-- [ ] `:update` and part of a host's name, then Enter, updates the chosen
+- [x] `:update` and part of a host's name, then Enter, updates the chosen
       host alone (validated by: test)
-- [ ] `:update` and Enter, with nothing else typed or moved, runs the bare
+- [x] `:update` and Enter, with nothing else typed or moved, runs the bare
       `:update` (validated by: test)
-- [ ] Clearing the query brings the sessions and repos back, and changing it
+- [x] Clearing the query brings the sessions and repos back, and changing it
       to `:connect` shows the aliases (validated by: test)
 
 **Out of scope:**

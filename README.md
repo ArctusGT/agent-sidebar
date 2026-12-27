@@ -149,8 +149,10 @@ line, and the whole report is in `${TMPDIR:-/tmp}/crustasium.log`).
 
 `:update HOST` in the picker brings a host already listed to the workstation's
 commit, through the same install as `:connect` and with the same refusals. HOST
-is the host's `name`, which Tab completes. `:update` alone does it for this
-workstation and then for every host that needs it. `crustasium update --help`
+is the host's `name`, which Tab completes. As soon as `:update` is typed the
+picker lists the hosts, below an item for all that need an update. Text narrows
+the hosts and Enter updates the one chosen. `:update` and Enter alone updates
+this workstation and then every host that needs it. `crustasium update --help`
 says which those are and what is refused.
 
 A host with the loop installed is a workstation itself. `:connect` and

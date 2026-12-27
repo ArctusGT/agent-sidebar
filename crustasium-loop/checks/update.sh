@@ -3,8 +3,9 @@
 # hosts: `update HOST` brings a host to the workstation's commit through the
 # install path `:connect` uses, and `update` alone this workstation and then
 # every host that needs it. Also what the headings say of an update, the
-# restart of a sidebar whose loop was rebuilt, and the picker's dispatch and
-# Tab completion of `:update`.
+# restart of a sidebar whose loop was rebuilt, and the picker's dispatch, Tab
+# completion and items of `:update`, the items by typing into the picker, fzf and
+# all, on a tmux server of the check's own.
 #   update.sh        (no arguments)
 # Environment: BINARY, the crustasium-loop the workstation runs (default: this
 # crate's release build, built if absent).
@@ -505,16 +506,25 @@ printf '[[host]]\nname = "%s"\nssh = "%s"\n\n' behind behind current current >"$
 
 # the picker: :update HOST runs `update --tmux HOST`, and Tab completes the
 # command and the names of the hosts file
-picker_command() { # $1 the text after `:`; prints what tmux was asked to do
+picker_command() { # $1 the text after `:`, $2 the chosen item; prints what tmux was asked to do
   (tmux() { echo "$1 ${*: -1}"; }
     self=crustasium
     PATH=$run/home/.local/bin:$PATH
     eval "$(sed -n '/^host_names() /p; /^trim() {/,/^}/p; /^picker_update() {/,/^}/p; /^picker_command() {/,/^}/p' "$co/bin/crustasium")"
-    CLAUDE_SIDEBAR_HOSTS=$run/hosts.toml picker_command "$1" '')
+    CLAUDE_SIDEBAR_HOSTS=$run/hosts.toml picker_command "$1" "$2")
 }
 check ":update HOST runs update on it" test "$(picker_command 'update behind')" = "run-shell crustasium update --tmux behind "
 check ":update alone updates them all" test "$(picker_command update)" = "run-shell crustasium update --tmux "
 check ":update of no host of the hosts file says so" test "$(picker_command 'update nope')" = "display-message no host headed nope"
+# items a reload that had not finished can leave under the cursor
+item() { printf '%s\x1f%s\x1f\x1f\x1f\x1f\x1f%s' "$1" "$2" "$3"; } # $1 first field, $2 the text it was listed for, $3 shown
+session=$'\x1f\x1fx\x1f\x1f~\x1flocal\x1fsession'
+check "a session left on screen is not taken for a host" test "$(picker_command update "$session")" = "run-shell crustasium update --tmux "
+check "nor is an alias of :connect" test "$(picker_command update "$(item '' '' current)")" = "run-shell crustasium update --tmux "
+check "text and a session left on screen update nothing" test "$(picker_command 'update beh' "$session")" = "display-message no host headed beh"
+check "text and the entry for every host left on screen update nothing" test "$(picker_command 'update beh' "$(item update-all '' 'every marked host')")" = "display-message no host headed beh"
+check "text and a host listed for other text update nothing" test "$(picker_command 'update beh' "$(item update '' current)")" = "display-message no host headed beh"
+check "a host listed for text since deleted runs the bare update" test "$(picker_command update "$(item update beh behind)")" = "run-shell crustasium update --tmux "
 tab() { FZF_QUERY=$1 ws "$run/home/.local/bin/crustasium" picker-fzf tab; }
 check "Tab completes :up to :update and its space" test "$(tab ':up')" = 'change-query(:update )'
 check "Tab completes :con to :connect still" test "$(tab ':con')" = 'change-query(:connect )'
@@ -522,5 +532,90 @@ check "Tab leaves a bare : alone, two commands starting with it" test -z "$(tab 
 check "Tab completes a host name" test "$(tab ':update be')" = 'change-query(:update behind)'
 check "Tab completes a name matched inside the text" test "$(tab ':update rren')" = 'change-query(:update current)'
 check "Tab with no name matching changes nothing" test -z "$(tab ':update zzz')"
+# the picker itself, fzf and all, in a pane of a tmux server of its own, with a
+# stub tmux first on its PATH that records what the picker asks of tmux
+printf '[[host]]\nname = "%s"\nssh = "%s"\n\n' behind-2 behind-2 behind behind current current >"$run/hosts.toml"
+mkdir -p "$run/pick/crustasium" "$run/pickbin"
+printf '#!/bin/sh\necho "$*" >>"%s"\n' "$run/asked" >"$run/pickbin/tmux"
+chmod +x "$run/pickbin/tmux"
+ws env TMPDIR="$run/pick" crustasium-loop rows >"$run/pick/crustasium/rows.0"
+picker_tmux() { env -u TMUX "$real_tmux" -L chkupdpick "$@"; }
+screen() { picker_tmux capture-pane -p -t pick: 2>/dev/null; }
+# the items on screen: the lines under fzf's header, less the cursor's mark
+items() { screen | sed -n '/enter: show or start/,$p' | sed -e 1d -e 's/^[> ]*//' -e 's/ *$//' | grep . | tr '\n' ';'; }
+items_are() { [[ $(items) == "$1" ]]; }
+typed() { picker_tmux send-keys -t pick: -l "$1"; }
+key() { picker_tmux send-keys -t pick: "$@"; }
+shows() { screen | grep -qF -- "$1"; }
+open_picker() {
+  picker_tmux kill-server 2>/dev/null
+  : >"$run/asked"
+  picker_tmux -f /dev/null new-session -d -s pick -x 140 -y 40 "env HOME='$run/home' \
+    PATH='$run/pickbin:$run/home/.local/bin:$PATH' TMPDIR='$run/pick' CLAUDE_SIDEBAR_HOSTS='$run/hosts.toml' \
+    FZF_DEFAULT_OPTS='--no-unicode --no-scrollbar' '$run/home/.local/bin/crustasium' picker"
+  until_true shows ' repo '
+}
+all_hosts='every marked host;behind-2;behind;current;'
+
+open_picker
+typed ':update '
+until_true items_are "$all_hosts"
+check ":update lists the entry for every marked host, then the hosts, and nothing else" test "$(items)" = "$all_hosts"
+# type $1, wait for the items $2, send the keys after them, then Enter
+enter_on() { # $1 query, $2 items, $3.. keys before Enter
+  open_picker
+  typed "$1"
+  until_true items_are "$2"
+  (($# < 3)) || key "${@:3}"
+  key Enter
+  until_true test -s "$run/asked"
+}
+runs_update() { [[ $(cat "$run/asked") == "run-shell -b $run/home/.local/bin/crustasium update --tmux $1" ]]; } # $1 the host and a space, or nothing
+enter_on ':update rren' 'current;'
+check ":update and part of a name, then Enter, updates that host alone" runs_update 'current '
+enter_on ':update beh' 'behind-2;behind;' Down
+check "and the one chosen where several hold the text" runs_update 'behind '
+enter_on ':update ' "$all_hosts" Down Down Down
+check "Enter on a host moved to updates it" runs_update 'current '
+enter_on ':update behind' 'behind-2;behind;'
+check "a name typed in full wins over a longer one under the cursor" runs_update 'behind '
+enter_on ':update zzz' ''
+check "text no host holds updates nothing, and says so" test "$(cat "$run/asked")" = "display-message no host headed zzz"
+enter_on ':update' "$all_hosts"
+check ":update and Enter runs the bare update" runs_update ''
+# the cursor moved down among the sessions and repos before the command is typed
+open_picker
+# every host's repos are in, so there are items to move down through
+until_true shows ' 4/4 '
+key Down Down
+typed ':update'
+until_true items_are "$all_hosts"
+key Enter
+until_true test -s "$run/asked"
+check "and so it does with the cursor moved down before :update was typed" runs_update ''
+# the sessions and repos come back, and `:connect`'s aliases take the hosts' place
+mkdir -p "$run/home/.ssh"
+printf 'Host direct\n' >"$run/home/.ssh/config"
+erase() { local n; for ((n = 0; n < $1; n++)); do key BSpace; done; } # $1 characters of the query
+open_picker
+until_true shows ' 4/4 '
+sessions_and_repos=$(items)
+typed ':update'
+until_true items_are "$all_hosts"
+erase 7
+until_true items_are "$sessions_and_repos"
+check "clearing :update brings the sessions and repos back" test "$(items)" = "$sessions_and_repos"
+typed ':update'
+until_true items_are "$all_hosts"
+erase 6
+typed 'connect'
+until_true items_are 'direct;'
+check "changing :update to :connect shows the aliases" test "$(items)" = 'direct;'
+open_picker
+typed ':update rre'
+key Tab
+until_true items_are 'current;'
+check "Tab completes a host name in the picker, and lists that host" shows 'start or show> :update current'
+picker_tmux kill-server 2>/dev/null
 ((!fail)) || cat "$run/headings"
 exit $fail
