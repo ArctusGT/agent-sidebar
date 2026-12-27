@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A workstation runs crustasium from its own checkout under `~/.local/share/crustasium` at a chosen commit, so the working checkout is only a working copy
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** [crustasium/001-rename-keeping-the-old-names-working]
 
 **Current behavior:**
@@ -31,7 +31,7 @@ already install from a checkout under `~/.local/share` (multi-host-agents/050).
       commit (validated by: test)
 - [x] Editing a tracked file in the working checkout changes nothing the
       links reach (validated by: test)
-- [ ] On the Mac, the sidebar runs from `~/.local/share/crustasium`, and a
+- [x] On the Mac, the sidebar runs from `~/.local/share/crustasium`, and a
       change reaches it only after a push and `:update` (validated by: maintainer)
 
 **Out of scope:**
