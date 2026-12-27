@@ -13,6 +13,9 @@ command, and moves old state and config directories into the new ones.
 - `install.sh` no longer links the old command names and no longer moves
   old directories. Where an old name is still a link into this checkout,
   it removes the link.
+- A workstation calls only the new names on a host: the loop's remote
+  command and `host_ssh` no longer fall back to `claude-sessions` and
+  `claude-sidebar` where the host lacks the new ones.
 - Nothing tracked names the old commands, directories or repository.
 
 **Key interfaces:**
@@ -20,7 +23,8 @@ command, and moves old state and config directories into the new ones.
 
 **Acceptance criteria:**
 - [ ] Every host the Maintainer uses has `~/.claude/settings.json` calling
-      only the new names (validated by: maintainer)
+      only the new names, and has the new commands installed
+      (validated by: maintainer)
 - [ ] After `install.sh host` on a stub host that had the old links, no old
       command name remains in `~/.local/bin` (validated by: test)
 - [ ] No tracked file outside `.agents/` names an old command, directory

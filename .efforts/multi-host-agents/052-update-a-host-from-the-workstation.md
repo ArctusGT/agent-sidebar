@@ -3,7 +3,7 @@
 **Category:** enhancement
 **Summary:** A picker command brings a host to the workstation's commit through the same install path `:connect` uses
 **Status:** ready-for-agent
-**blocked-by:** [multi-host-agents/050-connect-installs-a-host-from-a-checkout, multi-host-agents/051-a-hosts-heading-shows-its-health]
+**blocked-by:** [multi-host-agents/050-connect-installs-a-host-from-a-checkout, multi-host-agents/051-a-hosts-heading-shows-its-health, crustasium/002-workstations-install-from-local-share]
 
 **Current behavior:**
 A host on its own checkout is updated only by hand, with a pull and
@@ -20,6 +20,13 @@ A host on its own checkout is updated only by hand, with a pull and
   update shows **update failed** and its reason until the next gather shows
   the host matching, or the next update.
 - Tab completes `:update` and the host names, as it does for `:connect`.
+- A host that is itself a workstation, one with the loop installed, is
+  updated in its installed checkout like any host, and reruns
+  `install.sh workstation` there, rebuilding its loop. Its working checkout
+  is left alone.
+- `:update` with no host also brings this workstation's own installed
+  checkout to the working checkout's commit, and rebuilds the loop where
+  its sources changed.
 
 **Key interfaces:**
 - The picker's command dispatch and completion
@@ -32,8 +39,15 @@ A host on its own checkout is updated only by hand, with a pull and
       hosts that match alone (validated by: test)
 - [ ] A refused update shows **update failed** with the reason in the
       heading (validated by: test)
+- [ ] `:update` on a stub host with the loop installed moves its installed
+      checkout to the workstation's commit and reruns `install.sh workstation`,
+      leaving its working checkout unchanged (validated by: test)
+- [ ] `:update` with no host moves this workstation's installed checkout to
+      the working checkout's commit (validated by: test)
 - [ ] From the Mac, after a commit is pushed, `:update remote-1` brings
       remote-1's heading back to no mark (validated by: maintainer)
+- [ ] From the Mac, `:update linux-ws` brings linux-ws to the Mac's commit,
+      and its own sidebar runs the rebuilt loop (validated by: maintainer)
 
 **Out of scope:**
 - Updating hosts by themselves at each gather

@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** `:connect HOST` gives a remote host its own checkout of crustasium at the workstation's commit and runs `install.sh host` there, in place of copying files with `push`
-**Status:** ready-for-human
+**Status:** ready-for-agent
 
 **Current behavior:**
 The picker's `:connect` adds a host to the hosts file and runs
@@ -30,6 +30,13 @@ that runs `install.sh host` from its own checkout is left untouched by
   included, which are named.
 - The report goes to the sidebar's log and its summary to tmux's message
   line, as `push --tmux` does now.
+- `:connect` adds the host with `login = false` and opens its `ssh-tmux`
+  relay, so the install and every poll ride the master the relay opens,
+  and the host's one approval prompt is the relay's. The loop never logs in
+  to a host `:connect` added.
+- An install whose ssh has not finished authenticating within a bound
+  gives up, and the report says authentication timed out. It never waits
+  on a signature with no end.
 
 **Key interfaces:**
 - The picker's `:connect` command and the host install it starts
@@ -51,11 +58,27 @@ that runs `install.sh host` from its own checkout is left untouched by
       (validated by: test)
 - [x] A host with no Claude settings gets `host-settings.json`, and one
       with its own settings keeps them (validated by: test)
-- [ ] From the Mac, `:connect` to a host the sidebar has never had shows
-      its sessions in the sidebar at the next gather (validated by: maintainer)
+- [ ] A host `:connect` adds is written with `login = false`, and its relay
+      is opened before the install starts (validated by: test)
+- [ ] An install against a stub host whose authentication never finishes
+      ends within the bound, and the report says authentication timed out
+      (validated by: test)
+- [ ] From the Mac, `:connect` to a host the sidebar lacks shows its
+      sessions in the sidebar at the next gather, after one approval prompt
+      in its relay (validated by: maintainer)
 
 **Out of scope:**
 - Reporting a host's version or missing tools (multi-host-agents/051)
 - Updating an already-connected host (multi-host-agents/052)
 - Removing `push` (multi-host-agents/053)
+- Showing an install's progress while it runs (multi-host-agents/054)
 - Private repositories or credentials: the repository is public
+
+**For the Maintainer's check:**
+A host `push` filled holds plain copies, which `install.sh host` refuses.
+Cleared, it is a host the sidebar lacks:
+- remove its `[[host]]` block from the hosts file
+- on the host, remove push's copies: each name `host-side` gives in
+  `~/.local/bin`, each `~/.claude/skills/*/SKILL.md` it names, and push's
+  `stamp` and `commit` in the old state directory
+- then `:connect` it at once, since its hooks fail until it is installed
