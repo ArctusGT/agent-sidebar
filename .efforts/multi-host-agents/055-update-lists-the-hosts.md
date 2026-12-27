@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** The picker lists the hosts to choose from while the query reads `:update`, as it lists aliases for `:connect`
-**Status:** ready-for-agent
+**Status:** ready-for-closure
 **blocked-by:** []
 
 **Current behavior:**
