@@ -314,8 +314,9 @@ fn render_session(
 }
 
 /// a host's heading: its ssh host and relay session, then its label in
-/// `colour`, `unreachable` if it did not answer, then a blank second line, so
-/// the heading stands apart from the entries
+/// `colour`, `unreachable` if it did not answer, how its checkout stands
+/// against the workstation's where it differs, the tools it lacks, then a
+/// blank second line, so the heading stands apart from the entries
 fn header(host: &Host, colour: &str) -> String {
     // the seven fields, then an empty one so the join ends in the tab
     // before the label, as `Entry::new` builds `fields`
@@ -328,6 +329,12 @@ fn header(host: &Host, colour: &str) -> String {
     );
     if host.down {
         item += &format!("  {}", paint("unreachable", RED));
+    }
+    if let Some(standing) = host.health.standing {
+        item += &format!("  {}", paint(standing.word(), YELLOW));
+    }
+    if !host.health.missing.is_empty() {
+        item += &format!("  {}", paint(&format!("missing {}", host.health.missing.join(", ")), RED));
     }
     // a braille blank (U+2800) for the heading's second line
     item + "\n\u{2800}\0"
@@ -1119,6 +1126,7 @@ mod tests {
             down: false,
             on_show: None,
             sessions,
+            health: Default::default(),
         }
     }
 
@@ -1247,9 +1255,21 @@ mod tests {
             down: false,
             on_show: None,
             sessions: vec![],
+            health: Default::default(),
         };
         let f: Vec<String> = header(&host, BLUE).split('\t').map(String::from).collect();
         assert_eq!(f[..7], ["remote-1", "", "remote-1", "", "", "", ""]);
+    }
+
+    #[test]
+    fn a_heading_names_how_its_host_stands_and_what_it_lacks() {
+        use crate::gather::{Health, Standing};
+        let mut host = host_of("remote-1", &[]);
+        let plain = |host: &Host| header(host, BLUE).split_once('\n').unwrap().0.split('\t').last().unwrap().replace(RESET, "");
+        assert!(!plain(&host).contains("  "));
+        host.health = Health { standing: Some(Standing::Behind), missing: vec!["jq".into(), "tmux".into()] };
+        let line = plain(&host);
+        assert!(line.contains("behind") && line.contains("missing jq, tmux"));
     }
 
     #[test]
@@ -1298,6 +1318,7 @@ mod tests {
                 down: false,
                 on_show: None,
                 sessions: vec![],
+                health: Default::default(),
             };
             let place = Place {
                 number: None,
@@ -1334,6 +1355,7 @@ mod tests {
                 down: false,
                 on_show: None,
                 sessions: vec![],
+                health: Default::default(),
             };
             let entry = Entry::new(
                 &session,
@@ -1377,6 +1399,7 @@ mod tests {
                 down: false,
                 on_show: None,
                 sessions: vec![],
+                health: Default::default(),
             };
             let entry = Entry::new(
                 &session,

@@ -28,11 +28,11 @@ missing. Either surfaces only as a broken or empty host.
 - The gather's per-host record and the host heading the frames draw
 
 **Acceptance criteria:**
-- [ ] A stub host at the workstation's commit shows no mark, and one
+- [x] A stub host at the workstation's commit shows no mark, and one
       behind, ahead or diverged shows that word (validated by: test)
-- [ ] A stub host with no checkout shows **not a checkout** (validated by: test)
-- [ ] A stub host lacking jq shows jq as missing (validated by: test)
-- [ ] The gather makes the same number of ssh calls per host as before
+- [x] A stub host with no checkout shows **not a checkout** (validated by: test)
+- [x] A stub host lacking jq shows jq as missing (validated by: test)
+- [x] The gather makes the same number of ssh calls per host as before
       (validated by: test)
 - [ ] On the Mac, remote-1's heading matches what `git -C <its checkout>
       rev-parse HEAD` says on it (validated by: maintainer)
