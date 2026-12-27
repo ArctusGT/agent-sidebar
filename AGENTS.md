@@ -45,9 +45,9 @@ every agent worktree's whole copy of the repo too, so leave
 ## The checks
 
 On the Mac, run the suite on the Linux workstation, with `dev/checks-on
-linux-ws --against main`, in the background, as it takes several minutes. On
-the Mac never run the whole suite, `decoy.sh` or `e2e.sh` locally, which can
-hang its kernel. `dev/checks-on --help` says what it takes and reports.
+linux-ws --against main`, in the background, as it takes several minutes. The
+suite can hang the Mac's kernel, so never run it whole there, nor `decoy.sh` or
+`e2e.sh`. `dev/checks-on --help` says what it takes and reports.
 
 ## Worktrees
 

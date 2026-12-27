@@ -16,7 +16,7 @@ unset TMUX TMUX_PANE
 # a tmux that names no socket and runs without the stub (a PATH without the
 # scratch bin, `env -i`) reaches a default server the check owns. The directory
 # is under /tmp rather than TMPDIR, to keep the socket's path under macOS's
-# 104-byte limit. CHECKS_TMP, a short path, holds it elsewhere.
+# 104-byte limit. CHECKS_TMP names another short directory for it.
 TMUX_TMPDIR=$(mktemp -d "${CHECKS_TMP:-/tmp}/tt.XXXXXX") || exit 1
 export TMUX_TMPDIR
 # a background watcher kills each server on it and removes it when the

@@ -23,26 +23,26 @@ check() { # $1 description, $2.. test
   if "$@"; then echo "ok    $what"; else echo "FAIL  $what"; fail=1; fi
 }
 
-run=$(mktemp -d "${TMPDIR:-/tmp}/chkon.XXXXXX") || exit 1
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/chkon.XXXXXX") || exit 1
 # what the stub checks record, for this script to look for
-export SEEN=$run/seen
-trap 'kill $(cat "$SEEN"/pids 2>/dev/null) 2>/dev/null; rm -rf "$run"' EXIT
-mkdir -p "$run/bin" "$run/home" "$run/state/crustasium" "$run/tmp" "$SEEN"
+export SEEN=$scratch/seen
+trap 'kill $(cat "$SEEN"/pids 2>/dev/null) 2>/dev/null; rm -rf "$scratch"' EXIT
+mkdir -p "$scratch/bin" "$scratch/home" "$scratch/state/crustasium" "$scratch/tmp" "$SEEN"
 
 # -O check succeeds where $SEEN/no-master is absent. Anything else runs its last
 # argument apart from this process, on the same input and output, so that
 # killing this one ends neither, as with a real ssh
-cat >"$run/bin/ssh" <<'STUB'
+cat >"$scratch/bin/ssh" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" | head -1 >>"$SEEN/ssh"
 if [[ " $* " == *" -O check "* ]]; then [[ ! -e $SEEN/no-master ]]; exit; fi
 for last; do :; done
 exec perl -MPOSIX -e 'if (my $p = fork) { waitpid $p, 0; exit($? >> 8) } POSIX::setsid(); exec "bash", "-c", $ARGV[0]' "$last"
 STUB
-chmod +x "$run/bin/ssh"
-for tool in cargo tmux mise; do printf '#!/bin/sh\nexit 0\n' >"$run/bin/$tool"; chmod +x "$run/bin/$tool"; done
+chmod +x "$scratch/bin/ssh"
+for tool in cargo tmux mise; do printf '#!/bin/sh\nexit 0\n' >"$scratch/bin/$tool"; chmod +x "$scratch/bin/$tool"; done
 
-export HOME=$run/home XDG_STATE_HOME=$run/state TMPDIR=$run/tmp PATH=$run/bin:$PATH
+export HOME=$scratch/home XDG_STATE_HOME=$scratch/state TMPDIR=$scratch/tmp PATH=$scratch/bin:$PATH
 export GIT_AUTHOR_NAME=check GIT_AUTHOR_EMAIL=check@example.invalid
 export GIT_COMMITTER_NAME=check GIT_COMMITTER_EMAIL=check@example.invalid
 unset XDG_CONFIG_HOME CARGO_HOME
@@ -50,13 +50,13 @@ session=11111111-2222-3333-4444-555555555555
 export CLAUDE_CODE_SESSION_ID=$session
 
 # the repository that is checked
-fix=$run/fix
-checks=$fix/crustasium-loop/checks
-mkdir -p "$fix/dev" "$checks"
-cp "$repo/dev/checks-on" "$fix/dev/"
-ln -s "$repo/bin" "$fix/bin"
-echo ignored.txt >"$fix/.gitignore"
-echo committed >"$fix/data"
+fixture=$scratch/fix
+checks=$fixture/crustasium-loop/checks
+mkdir -p "$fixture/dev" "$checks"
+cp "$repo/dev/checks-on" "$fixture/dev/"
+ln -s "$repo/bin" "$fixture/bin"
+echo ignored.txt >"$fixture/.gitignore"
+echo committed >"$fixture/data"
 stub() { # $1 name; stdin its body
   { echo '#!/usr/bin/env bash'; cat; } >"$checks/$1"
   chmod +x "$checks/$1"
@@ -74,13 +74,13 @@ stub once.sh <<'STUB'
 echo "FAIL  the first time"
 exit 1
 STUB
-git -C "$fix" init -q -b main
-git -C "$fix" add -A
-git -C "$fix" commit -qm base
+git -C "$fixture" init -q -b main
+git -C "$fixture" add -A
+git -C "$fixture" commit -qm base
 # from here on uncommitted: a changed file, a new one, an ignored one, checks
-echo changed >"$fix/data"
-echo new >"$fix/new"
-echo secret >"$fix/ignored.txt"
+echo changed >"$fixture/data"
+echo new >"$fixture/new"
+echo secret >"$fixture/ignored.txt"
 stub copy.sh <<'STUB'
 st=0
 [[ $(cat data) == changed ]] && echo "ok    changed" || { echo "FAIL  the change is missing"; st=1; }
@@ -110,15 +110,15 @@ while :; do sleep 0.2; done
 STUB
 
 # the local side runs under /bin/bash, which on a Mac is 3.2
-on() { /bin/bash "$fix/dev/checks-on" "$@"; }
+on() { /bin/bash "$fixture/dev/checks-on" "$@"; }
 reset() { rm -rf "$SEEN"; mkdir -p "$SEEN"; }
 # the calling session, live as long as this script
 printf '{"session_id":"%s","pid":%d,"cwd":"/r","state":"idle","since":1}\n' "$session" $$ \
-  >"$run/state/crustasium/$session.json"
+  >"$scratch/state/crustasium/$session.json"
 subagents() { "$repo/bin/crustasium-sessions" | jq -r --arg s "$session" 'select(.session_id == $s) | .subagents'; }
 # whether nothing a run recorded is left: its directory on the host, its
 # processes and the subagent marker
-gone() {
+nothing_left() {
   local tree pid dir
   tree=$(cat "$SEEN/tree") || return 1
   dir=${tree%/*}
@@ -140,7 +140,7 @@ out=$(on remote-1 copy.sh 2>&1); status=$?
 check "an uncommitted change and a new file reach the copy, an ignored file does not" \
   test "$status" = 0 -a "$(grep -c '^ok    copy.sh$' <<<"$out")" = 1
 ((status == 0)) || echo "$out"
-check "after a run nothing of it is left" gone
+check "after a run nothing of it is left" nothing_left
 
 reset
 out=$(on remote-1 pass.sh fail.sh once.sh 2>&1); status=$?
@@ -167,7 +167,7 @@ out=$(on remote-1 --against HEAD fail.sh 2>&1); status=$?
 check "with --against the checkout's own line is reported" grep -qF "FAIL  only the checkout's" <<<"$out"
 check "with --against a line both trees fail is not" test "$(grep -c 'in both trees' <<<"$out")" = 0
 check "with --against an own line exits 1" test "$status" = 1
-git -C "$fix" show HEAD:crustasium-loop/checks/fail.sh >"$checks/fail.sh"
+git -C "$fixture" show HEAD:crustasium-loop/checks/fail.sh >"$checks/fail.sh"
 reset
 out=$(on remote-1 --against HEAD fail.sh 2>&1); status=$?
 check "with --against only the commit's failures exits 0" test "$status" = 0
@@ -181,14 +181,14 @@ check "a check that exits 0 passes, whatever it prints" \
 
 reset
 on remote-1 daemon.sh >/dev/null 2>&1
-check "after a run a daemonised process of it is gone" gone
+check "after a run a daemonised process of it is gone" nothing_left
 
 # a run that hangs, ended by signal $1
 interrupted() { # $1 signal
   local pid during status
   reset
   # INT is ignored in a background command unless reset before bash starts
-  perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV' /bin/bash "$fix/dev/checks-on" remote-1 hang.sh >/dev/null 2>&1 &
+  perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV' /bin/bash "$fixture/dev/checks-on" remote-1 hang.sh >/dev/null 2>&1 &
   pid=$!
   within 60 test -e "$SEEN/hanging"
   during=$(subagents)
@@ -197,7 +197,7 @@ interrupted() { # $1 signal
   wait "$pid" 2>/dev/null
   status=$?
   check "$1 ends the command nonzero" test "$status" != 0
-  check "after $1 nothing of the run is left" within 20 gone
+  check "after $1 nothing of the run is left" within 20 nothing_left
 }
 interrupted TERM
 interrupted INT
