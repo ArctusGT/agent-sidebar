@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A picker command brings a host to the workstation's commit through the same install path `:connect` uses
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** [multi-host-agents/050-connect-installs-a-host-from-a-checkout, multi-host-agents/051-a-hosts-heading-shows-its-health, crustasium/002-workstations-install-from-local-share]
 
 **Current behavior:**
@@ -54,7 +54,7 @@ A host on its own checkout is updated only by hand, with a pull and
       its neighbours are untouched (validated by: test)
 - [x] From the Mac, after a commit is pushed, `:update remote-1` brings
       remote-1's heading back to no mark (validated by: maintainer)
-- [ ] From the Mac, `:update linux-ws` brings linux-ws to the Mac's commit,
+- [x] From the Mac, `:update linux-ws` brings linux-ws to the Mac's commit,
       and its own sidebar runs the rebuilt loop (validated by: maintainer)
 
 **Before the maintainer checks:** run `./install.sh workstation` once from
