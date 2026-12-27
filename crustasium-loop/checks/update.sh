@@ -592,6 +592,29 @@ until_true items_are "$all_hosts"
 key Enter
 until_true test -s "$run/asked"
 check "and so it does with the cursor moved down before :update was typed" runs_update ''
+# the sessions and repos come back, and `:connect`'s aliases take the hosts' place
+mkdir -p "$run/home/.ssh"
+printf 'Host direct\n' >"$run/home/.ssh/config"
+erase() { local n; for ((n = 0; n < $1; n++)); do key BSpace; done; } # $1 characters of the query
+open_picker
+until_true shows ' 4/4 '
+repos=$(items)
+typed ':update'
+until_true items_are "$all_hosts"
+erase 7
+until_true items_are "$repos"
+check "clearing :update brings the sessions and repos back" test "$(items)" = "$repos"
+typed ':update'
+until_true items_are "$all_hosts"
+erase 6
+typed 'connect'
+until_true items_are 'direct;'
+check "changing :update to :connect shows the aliases" test "$(items)" = 'direct;'
+open_picker
+typed ':update rre'
+key Tab
+until_true items_are 'current;'
+check "Tab completes a host name in the picker, and lists that host" shows 'start or show> :update current'
 picker_tmux kill-server 2>/dev/null
 ((!fail)) || cat "$run/headings"
 exit $fail

@@ -35,7 +35,7 @@ names are offered only through Tab, and Enter ignores the chosen item.
       host alone (validated by: test)
 - [x] `:update` and Enter, with nothing else typed or moved, runs the bare
       `:update` (validated by: test)
-- [ ] Clearing the query brings the sessions and repos back, and changing it
+- [x] Clearing the query brings the sessions and repos back, and changing it
       to `:connect` shows the aliases (validated by: test)
 
 **Out of scope:**
