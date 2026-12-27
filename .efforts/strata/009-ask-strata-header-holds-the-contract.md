@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** `ask-strata --help` carries a measurement and repeats values its code sets
-**Status:** ready-for-agent
+**Status:** ready-for-closure
 
 **Current behavior:**
 `ask-strata --help` prints the header comment. That header:
