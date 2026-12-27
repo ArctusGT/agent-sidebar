@@ -78,7 +78,9 @@ there, which it leaves alone.
 `~/.claude/settings.json`. A host where any of the scripts, a skill or the
 extension is a link, as its own `install.sh host` makes them, is left untouched.
 
-A host also gets `ask-strata`; `ask-strata --help` says what it does and takes.
+A host also gets `ask-strata`, which hands a Claude session's question about a
+file to Strata, a self-hosted model server, and returns only the answer;
+`ask-strata --help` says the rest.
 
 Links an earlier install made into a checkout that still exists are moved over
 by the next `./install.sh workstation`; a link into a removed checkout is
