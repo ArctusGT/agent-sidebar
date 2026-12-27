@@ -74,7 +74,7 @@ result() { cat "$(cat "$run/stdout")"; }
 check "the stub's comment names every mode its case handles" bash -c '
   comment=$(awk "/^# a stub pi:/ {on=1} /^cat >/ {on=0} on" "$0")
   for mode in $(sed -n "/^case /,/^esac/ s/^ *\([a-z_]*\)) .*/\1/p" "$1/pi-bin/pi"); do
-    grep -Eq "(^|[^a-z_])$mode([^a-z_]|\$)" <<<"$comment" || { echo "unlisted: $mode"; exit 1; }
+    grep -Eq "(^|[^a-z_])$mode \\(" <<<"$comment" || { echo "unlisted: $mode"; exit 1; }
   done' "$0" "$run"
 
 PI_MODE=answer run_ask_strata "$run/data.txt" "what is the canary?"
