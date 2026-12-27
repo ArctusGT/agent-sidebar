@@ -144,11 +144,21 @@ run_one() { # $1 tree, $2 log directory, $3 name
   echo $? >"$2/$3.exit"
 }
 
+# whether the run logged as $1/$2 recorded how it ended
+finished_run() { # $1 log directory, $2 name
+  [[ $(cat "$1/$2.exit" 2>/dev/null) =~ ^[0-9]+$ ]]
+}
+
 # what failed in the run logged as $1/$2, nothing where it exited 0: its
-# failing lines, or how it ended where they do not say. The run's own paths are
-# made one word, so two trees' lines compare
+# failing lines, or how it ended where they do not say, a run with no exit
+# status recorded as not finished. The run's own paths are made one word, so
+# two trees' lines compare
 failing_lines() { # $1 log directory, $2 name
   local status lines
+  if ! finished_run "$1" "$2"; then
+    echo "did not finish: no exit status recorded"
+    return 0
+  fi
   status=$(cat "$1/$2.exit")
   ((status != 0)) || return 0
   lines=$(grep -E '^FAIL|^DIFFER|DIFFER$|^test .* FAILED$|^error' "$1/$2.log" | sed "s#$dir/[^ :'\"]*#PATH#g")
@@ -193,7 +203,7 @@ report() { # $1 log directory, $2 commit or empty, $3.. names
       continue
     fi
     own=$again
-    if [[ -e $logs/against/$name.exit ]]; then
+    if finished_run "$logs/against" "$name"; then
       own=$(grep -vxF -f <(failing_lines "$logs/against" "$name") <<<"$again")
     fi
     if [[ -z $own ]]; then
@@ -230,8 +240,10 @@ work() {
   # cargo first and alone, so the checks find the build made
   run_one "$dir/w" "$logs" 'cargo test'
   run_one "$dir/w" "$logs" 'cargo build'
+  # under sh, which outlives a --one that is killed: xargs starts no more once
+  # one of its own children dies by a signal
   printf '%s\n' "${checks[@]}" |
-    xargs -P "$jobs_at_once" -I{} bash "$dir/w/dev/checks-on" --one "$dir/w" "$logs" {}
+    xargs -P "$jobs_at_once" -I{} sh -c 'bash "$@" || :' sh "$dir/w/dev/checks-on" --one "$dir/w" "$logs" {}
 
   items=('cargo test' 'cargo build' "${checks[@]}")
   for name in "${items[@]}"; do

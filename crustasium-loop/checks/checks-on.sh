@@ -95,6 +95,21 @@ echo "FAIL  as a case name"
 echo "error: as expected"
 echo "outputs DIFFER"
 STUB
+# kills the process running it, the first time, so no exit status is recorded
+stub die.sh <<'STUB'
+[[ -e $SEEN/died ]] && { echo "ok    second time"; exit 0; }
+: >"$SEEN/died"
+kill -KILL $(ps -o ppid= -p $PPID)
+STUB
+# nowhere for its exit status to be written, either time
+stub noexit.sh <<'STUB'
+mkdir -p ../logs/noexit.sh.exit ../logs/again/noexit.sh.exit
+STUB
+for n in 1 2 3 4 5 6; do
+  stub "slow$n.sh" <<'STUB'
+sleep 1
+STUB
+done
 # a process that leaves the check's group and session, as a tmux server does
 stub daemon.sh <<'STUB'
 pwd >"$SEEN/tree"
@@ -182,6 +197,19 @@ reset
 out=$(on remote-1 noisy.sh 2>&1); status=$?
 check "a check that exits 0 passes, whatever it prints" \
   test "$status" = 0 -a "$(grep -c '^ok    noisy.sh$' <<<"$out")" = 1
+
+reset
+out=$(on remote-1 die.sh slow1.sh slow2.sh slow3.sh slow4.sh slow5.sh slow6.sh 2>&1); status=$?
+check "a check with no exit status recorded is not ok" \
+  test "$(grep -c '^ok    die.sh$' <<<"$out")" = 0
+check "and its line says it did not finish" grep -q '^        did not finish' <<<"$out"
+check "and the checks after it are still run beside each other" \
+  test "$(grep -c '^ok    slow' <<<"$out")" = 6
+
+reset
+out=$(on remote-1 noexit.sh 2>&1); status=$?
+check "a check that never records an exit status fails the run" \
+  test "$status" = 1 -a "$(grep -c '^FAIL  noexit.sh$' <<<"$out")" = 1
 
 reset
 on remote-1 daemon.sh >/dev/null 2>&1
