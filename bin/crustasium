@@ -1070,7 +1070,7 @@ update() { # [--help] [--tmux] [HOST]
     update_host "$1" "$to_tmux"
   else
     update_every_host "$to_tmux"
-  fi
+  fi || ((to_tmux)) # tmux's run-shell would show the status over the summary
 }
 
 # the git repos under the home directory, one per line written from `~`, with
