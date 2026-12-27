@@ -149,8 +149,10 @@ line, and the whole report is in `${TMPDIR:-/tmp}/crustasium.log`).
 `:update HOST` in the picker brings a host already listed to the workstation's
 commit, through the same install and with the same refusals: a commit the
 public repository lacks, or uncommitted changes in the host's checkout. HOST is
-the host's `name`, which Tab completes. `:update` alone updates every host
-whose heading says `behind`, `unknown` or `not a checkout`, one at a time.
+the host's `name`, which Tab completes. `:update` alone first brings this
+workstation's installed checkout to the commit of the working checkout it was
+last installed from, then updates every host whose heading says `behind`,
+`unknown` or `not a checkout`, one at a time.
 `crustasium update --help` says the rest.
 
 A host with the loop installed is a workstation itself. `:update` moves its

@@ -42,7 +42,7 @@ A host on its own checkout is updated only by hand, with a pull and
 - [x] `:update` on a stub host with the loop installed moves its installed
       checkout to the workstation's commit and reruns `install.sh workstation`,
       leaving its working checkout unchanged (validated by: test)
-- [ ] `:update` with no host moves this workstation's installed checkout to
+- [x] `:update` with no host moves this workstation's installed checkout to
       the working checkout's commit (validated by: test)
 - [ ] From the Mac, after a commit is pushed, `:update remote-1` brings
       remote-1's heading back to no mark (validated by: maintainer)

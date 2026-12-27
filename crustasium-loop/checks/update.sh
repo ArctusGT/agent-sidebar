@@ -260,6 +260,33 @@ for h in linux-ws old-ws; do
   check "$h: the report ends in the installed summary" test "$(tail -1 "$run/$h.out")" = "$h: installed $(head_of "$share" | cut -c1-9)"
 done
 
+# update alone first brings this workstation's installed checkout to the
+# working checkout's commit, then the hosts to it
+rm -rf "$run/hosts" "$run/hosts.toml" "$run/home/.local/state/crustasium/update"
+add_host behind
+add_host current
+echo '# eighth' >>"$co/bin/crustasium-tmux-status"
+git -C "$co" commit -q -am eighth
+git -C "$co" push -q origin main
+: >"$run/cargo.log"
+update >"$run/local.out" 2>&1
+check "update alone moves the installed checkout to the working checkout's commit" test "$(head_of "$share")" = "$(head_of "$co")"
+check "and builds the loop there" grep -qxF -- "$share/crustasium-loop/Cargo.toml" "$run/cargo.log"
+check "and reports it" grep -qx "local: installed $(head_of "$co" | cut -c1-9)" "$run/local.out"
+check "a host that matched before is then behind, and is updated" test "$(head_of "$(clone_of behind)")" = "$(head_of "$co")"
+# a local update that is refused shows under the local heading, until the next
+local_heading() {
+  ws crustasium-loop rows | perl -0ne 'chomp; @f = split /\t/, $_, -1;
+    next unless $f[0] eq "" && $f[1] eq "" && $f[2] eq "" && $f[3] eq "" && $f[4] eq "" && $f[7] =~ /local/;
+    $f[7] =~ s/\e\[[0-9;]*m//g; $f[7] =~ s/\x{e2}\x{a0}\x{80}//g; $f[7] =~ s/\n\s*/ /g; $f[7] =~ s/\s+$//; print "$f[7]\n"' | tr -d ' '
+}
+echo x >"$share/notes.txt"
+update >"$run/local-dirty.out" 2>&1
+check "a refused local update shows under the local heading, with why" grep -q '^localupdatefailed.*hasuncommittedchanges' <(local_heading)
+rm "$share/notes.txt"
+update >"$run/local-fixed.out" 2>&1
+check "and the next one that goes through clears it" test "$(local_heading)" = local
+
 # the picker: :update HOST runs `update --tmux HOST`, and Tab completes the
 # command and the names of the hosts file
 picker_command() { # $1 the text after `:`; prints what tmux was asked to do

@@ -126,7 +126,11 @@
 #   update [--tmux] [HOST]
 #                     bring the host headed HOST in the hosts file to this
 #                     workstation's commit, as `install-host` does, with the
-#                     same refusals. With no HOST, every host a gather of its
+#                     same refusals. With no HOST, first this workstation's
+#                     installed checkout, to the commit of the working checkout
+#                     `install.sh workstation` last installed it from, by that
+#                     checkout's `install.sh workstation`, under the `local`
+#                     heading, then every host a gather of its
 #                     own marks behind, unknown or not a checkout, one at a
 #                     time, as the hosts file lists them. A host listed with `login = false` is
 #                     updated through its relay, opened if none is. While it
@@ -872,7 +876,11 @@ update_reason() { # $1 ssh host or empty, $2 report
   why=${why#"$1: "}
   why=${why#not installed, }
   complaint=$(grep -m1 "^${1:+$1: }install.sh: " <<<"$2")
-  [[ -z $complaint ]] || why="$why: ${complaint#*install.sh: }"
+  # here, with no host, the complaint is the whole reason
+  if [[ -n $complaint ]]; then
+    complaint=${complaint#*install.sh: }
+    if [[ -n $1 ]]; then why="$why: $complaint"; else why=$complaint; fi
+  fi
   printf '%s' "$why"
 }
 
@@ -931,10 +939,29 @@ hosts_to_update() {
     print "$f[2]\n" if $line =~ /^\Q$f[2]\E  (?:behind|unknown|not a checkout)(?:  |$)/'
 }
 
-# update every host hosts_to_update names, one at a time, one that fails not
-# stopping the next
+# install working checkout $1's commit on this workstation, as its
+# `install.sh workstation` does, cargo being where rustup puts it
+install_from() { # $1 working checkout
+  PATH=$PATH:$HOME/.cargo/bin "$1/install.sh" workstation || return
+  echo "local: installed $(git -C "$1" rev-parse --short=9 HEAD)"
+}
+
+# bring this workstation's installed checkout to its working checkout's commit.
+# `install.sh` records the working checkout there; with none recorded there is
+# nothing to bring it to
+update_local() { # $1 1 for --tmux
+  local script=$self working
+  [[ -L $script ]] && script=$(readlink "$script")
+  working=$(cat "$(dirname "$script")/../.git/crustasium-working-checkout" 2>/dev/null)
+  [[ -n $working ]] || return 0
+  update_marked local "" "$1" install_from "$working"
+}
+
+# update this workstation, then every host hosts_to_update names against the
+# commit that leaves it at, one at a time, one that fails not stopping the next
 update_every_host() { # $1 1 for --tmux
   local names name status=0
+  update_local "$1" || status=1
   mapfile -t names < <(hosts_to_update)
   ((${#names[@]})) || update_report "$1" "no host to update"
   for name in "${names[@]}"; do
