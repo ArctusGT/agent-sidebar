@@ -250,6 +250,7 @@ check "an upload that goes silent is given up, its directory removed" \
 wait "$pid" 2>/dev/null
 status=$?
 check "and the run is reported unfinished" test "$status" = 4
+kill $(cat "$SEEN/pids") 2>/dev/null
 
 reset
 on remote-1 daemon.sh >/dev/null 2>&1

@@ -7,7 +7,8 @@
 #            take no argument
 #   --against COMMIT
 #            run what failed in COMMIT's tree too, and report only the failing
-#            lines this checkout has and COMMIT does not
+#            lines this checkout has and COMMIT does not. A COMMIT whose lib.sh
+#            ignores CHECKS_TMP may leave its /tmp/tt.* on HOST
 # What is copied is the working tree, uncommitted and new files included,
 # ignored files left out. On HOST the run keeps to a new directory, /tmp/cr.*,
 # which holds its HOME, TMPDIR and tmux sockets; that directory and every
@@ -28,8 +29,9 @@
 #   4  the run did not finish
 #  129, 130, 143  ended by HUP, INT or TERM
 # Environment: CLAUDE_CODE_SESSION_ID, as above; TMPDIR places the log
-# directory. Changes nothing on this host but that directory and the session's
-# subagent marker.
+# directory; on HOST, CARGO_HOME and RUSTUP_HOME say where its cargo is
+# (default ~/.cargo and ~/.rustup). Changes nothing on this host but that log
+# directory and the session's subagent marker.
 #
 # The script also runs itself on HOST, from the copy, as --on-host, --work and
 # --one, which are not for a caller.
