@@ -52,7 +52,7 @@ shift
 dir=$run/hosts/\$host
 if [ -n "\$op" ]; then [ -e "\$dir/master" ]; exit; fi
 echo "\$host master=\$([ -e "\$dir/master" ] && echo yes || echo no)" >>$run/ssh.log
-[ "\$host" = hang ] && exec sleep 600
+[ "\$host" = hang ] && { echo \$\$ >$run/hang.pid; exec sleep 600; }
 mkdir -p "\$dir/home"
 path=\$PATH
 # the old-only hosts are bare: the workstation's own ~/.local/bin is not on their PATH
@@ -63,7 +63,7 @@ chmod +x "$run/bin/ssh"
 # the relay: it logs the host it was run for and, a second on, opens the master
 cat >"$run/bin/ssh-tmux" <<STUB
 #!/bin/sh
-echo "\$1" >>$run/relay.log
+echo "\$1 \$TMUX" >>$run/relay.log
 [ "\$1" = nomaster ] && exit
 sleep 1
 mkdir -p $run/hosts/\$1
@@ -72,6 +72,7 @@ STUB
 chmod +x "$run/bin/ssh-tmux"
 export PATH=$run/bin:$PATH
 
+not_running() { ! kill -0 "$1" 2>/dev/null; } # $1 pid
 install_host() { "$sidebar" install-host "$@"; } # HOST [COMMIT]; the report goes to stdout
 home_of() { echo "$run/hosts/$1/home"; }
 clone_of() { echo "$(home_of "$1")/.local/share/crustasium"; }
@@ -250,7 +251,7 @@ elapsed=$(( (${EPOCHREALTIME/./} - ${start/./}) / 1000 ))
 check "ssh that never authenticates: the report says authentication timed out" grep -qx 'hang: not installed, authentication timed out after 2s' "$run/hang.out"
 check "it ends within the bound, with a margin, not at the real one" test "$elapsed" -ge 1500 -a "$elapsed" -lt 6000
 check "and nothing is left of it on the host" test ! -e "$(home_of hang)/.local"
-check "the hung ssh is killed, not left running" test -z "$(ps -axo command | grep '^sleep 600$')"
+check "the hung ssh is killed, not left running" not_running "$(cat "$run/hang.pid")"
 install_host --tmux hang >/dev/null 2>&1
 check "--tmux: the log's last line, the summary, is the timeout" test "$(tail -1 "$run/crustasium.log")" = 'hang: not installed, authentication timed out after 2s'
 
@@ -270,7 +271,8 @@ add_host "$run/conf/hosts.toml" relayed
 check ":connect writes the host with login = false" grep -qx 'login = false' "$run/conf/hosts.toml"
 check ":connect runs install-host with the relay session named for the host" grep -q 'install-host --tmux --relay relayed relayed' "$run/run-shell"
 sh -c "$(cat "$run/run-shell")" >/dev/null 2>&1
-check "the relay was opened for the host" test "$(cat "$run/relay.log")" = relayed
+check "the relay was opened for the host" test "$(cut -d" " -f1 "$run/relay.log")" = relayed
+check "the relay ran in the check's own tmux, not the usual one" test "$(cut -d" " -f2 "$run/relay.log" | cut -d, -f1 | xargs dirname | xargs dirname)" = "$(cd "$TMUX_TMPDIR" && pwd -P)"
 check "every ssh of the install came after the master was up" test "$(sort -u "$run/ssh.log")" = 'relayed master=yes'
 check "the install went through" grep -qx "relayed: installed ${second:0:9}" "$run/crustasium.log"
 # a relay that opens no master: the bound passes, nothing is installed

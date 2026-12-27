@@ -710,8 +710,8 @@ REMOTE
 # the commit is unknown here or the host did not take it. Reaches the
 # network only from the host: a fresh clone comes from the public repository, an
 # existing checkout fetches from its own origin
-install_host() { # $1 ssh host, $2 commit or empty; $relay_session as install_host_command sets it
-  local host=$1 script=$self repo commit report status=0 line
+install_host() { # $1 ssh host, $2 commit or empty, $3 relay session or empty
+  local host=$1 relay=$3 script=$self repo commit report status=0 line
   [[ -L $script ]] && script=$(readlink "$script")
   repo=$(cd "$(dirname "$script")/.." && pwd)
   commit=$(git -C "$repo" rev-parse --verify --quiet "${2:-HEAD}^{commit}") || {
@@ -720,7 +720,7 @@ install_host() { # $1 ssh host, $2 commit or empty; $relay_session as install_ho
   }
   # the master the loop's gather keeps, opened here if no gather has yet
   ssh_opts+=(-o ControlMaster=auto -o ControlPersist=60)
-  host_authenticated "$host" || return 1
+  host_authenticated "$host" "$relay" || return 1
   report=$(host_ssh "$host" "sh -c '$(install_host_script)' sh $commit" </dev/null 2>&1) || status=$?
   while IFS= read -r line; do echo "$host: $line"; done <<<"$report"
   # the host's own refusals exit 1 after a summary; only ssh's 255 has none
@@ -732,7 +732,9 @@ install_host() { # $1 ssh host, $2 commit or empty; $relay_session as install_ho
 auth_bound() { echo "${CLAUDE_SIDEBAR_AUTH_TIMEOUT:-60}"; }
 
 # run command $2… for at most $1 seconds: status 124 if it was killed for
-# taking longer, else its own. macOS has no `timeout`, so a watcher kills it
+# taking longer, else its own. macOS has no `timeout`, so a watcher kills it.
+# The command must be an executable, not a function or a subshell: only the
+# direct child is killed, and a function'"'"'s ssh would be left running
 bounded() { # $1 seconds, then a command
   local secs=$1 pid watcher status
   shift
@@ -758,16 +760,16 @@ bounded() { # $1 seconds, then a command
 master_up() { ssh "${ssh_opts[@]}" -O check "$1" >/dev/null 2>&1; }
 
 # make sure ssh host $1 is authenticated before the install starts, within
-# auth_bound, and say why not where it is not. With $relay_session the host's
-# relay is opened first and its master waited for, so the one approval the host
+# auth_bound, and say why not where it is not. With a relay session $2 the
+# host's relay is opened first and its master waited for, so the one approval the host
 # asks comes in the relay, where its owner can see it; otherwise the master is
 # opened here. The install itself, which has no fixed length, is not bounded
-host_authenticated() { # $1 ssh host
-  local host=$1 bound deadline status=0
+host_authenticated() { # $1 ssh host, $2 relay session or empty
+  local host=$1 relay=$2 bound deadline status=0
   bound=$(auth_bound)
-  if [[ -n $relay_session ]]; then
-    [[ -n $(relay_window "$host") ]] || open_in "$relay_session" -d ssh-tmux "$host" || {
-      echo "$host: not installed, could not open its relay in $relay_session"
+  if [[ -n $relay ]]; then
+    open_relay "$host" "$relay" >/dev/null || {
+      echo "$host: not installed, could not open its relay in $relay"
       return 1
     }
     deadline=$((SECONDS + bound))
@@ -792,23 +794,22 @@ host_authenticated() { # $1 ssh host
 # to the log and its last line to tmux's message line, for a caller with no
 # terminal
 install_host_command() { # [--help] [--tmux] [--relay SESSION] HOST [COMMIT]
-  local report summary to_tmux=0 log=${TMPDIR:-/tmp}/crustasium.log
-  relay_session=
+  local report summary to_tmux=0 relay= log=${TMPDIR:-/tmp}/crustasium.log
   if [[ $1 == --help ]]; then
     awk 'NR>1 && /^#   install-host / {p=1; sub(/^# ?/, ""); print; next} p && /^#     / {sub(/^# ?/, ""); print; next} p {exit}' "$self"
     return 0
   fi
   [[ $1 == --tmux ]] && { to_tmux=1; shift; }
-  [[ $1 == --relay && -n $2 ]] && { relay_session=$2; shift 2; }
+  [[ $1 == --relay && -n $2 ]] && { relay=$2; shift 2; }
   [[ $# -ge 1 && $# -le 2 && $1 != -* ]] || { "$self" --help >&2; return 2; }
   if ((to_tmux)); then
-    report=$(install_host "$@" 2>&1)
+    report=$(install_host "$1" "$2" "$relay" 2>&1)
     printf '%s\n' "$report" >>"$log"
     summary=${report##*$'\n'}
     tmux display-message "${summary//#/##}"
     return 0
   fi
-  install_host "$@"
+  install_host "$1" "$2" "$relay"
 }
 
 # the git repos under the home directory, one per line written from `~`, with
@@ -1071,6 +1072,18 @@ picker_close_keys() {
   echo "${out[*]}"
 }
 
+# the window of ssh host $1's relay, opened in tmux session $2 (created if
+# absent) where none is, without taking focus; prints its window id
+open_relay() { # $1 ssh host, $2 relay session
+  local window
+  window=$(relay_window "$1")
+  if [[ -n $window ]]; then
+    echo "$window"
+  else
+    open_in "$2" -d -P -F '#{window_id}' ssh-tmux "$1"
+  fi
+}
+
 # the workstation's window holding ssh host $1's relay, tagged by ssh-tmux
 relay_window() { # $1 ssh host
   work list-windows -a -F '#{window_id} #{@ssh_tmux}' | awk -v h="$1" '$2 == h {print $1; exit}'
@@ -1107,8 +1120,7 @@ jump() { # $1 ssh host, $2 pane, $3 relay session, $4 session id
   else
     # the host's relay, opened in its relay session if none is
     local window
-    window=$(relay_window "$host")
-    [[ -n $window ]] || window=$(open_in "$relay" -P -F '#{window_id}' ssh-tmux "$host") || return
+    window=$(open_relay "$host" "$relay") || return
     moving
     work switch-client "${client[@]}" -t "$window" \; select-window -t "$window"
     # a heading or empty slot: the relay is all there is to show
