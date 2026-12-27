@@ -128,6 +128,23 @@ pub struct Health {
     pub missing: Vec<String>,
 }
 
+impl Health {
+    /// what a heading says of a host that answered with `facts`, or with none,
+    /// its script predating `--host`, as compared with the workstation's `head`
+    fn of(facts: Option<&Facts>, head: Option<&Head>) -> Health {
+        let Some(facts) = facts else {
+            return Health { standing: Some(Standing::Unknown), missing: Vec::new() };
+        };
+        let standing = match (&facts.commit, head) {
+            (None, _) => Some(Standing::NotCheckout),
+            (Some(commit), Some(head)) => head.standing(commit),
+            // nothing to compare with
+            (Some(_), None) => None,
+        };
+        Health { standing, missing: facts.missing.clone() }
+    }
+}
+
 /// whether `session` is the one on show in pane `on_show`
 pub fn is_shown(session: &Session, on_show: Option<&str>) -> bool {
     session.pane.is_some() && session.pane.as_deref() == on_show
@@ -323,46 +340,60 @@ impl Head {
     /// resolve is kept per pair of commits, which never changes, as a gather
     /// asks every second
     fn standing(&self, commit: &str) -> Option<Standing> {
-        static KEPT: OnceLock<Mutex<HashMap<(String, String), Option<Standing>>>> = OnceLock::new();
         let key = (self.commit.clone(), commit.to_string());
-        if let Some(&kept) = lock(KEPT.get_or_init(Default::default)).get(&key) {
+        if let Some(&kept) = Head::kept().get(&key) {
             return kept;
         }
-        match self.compare(commit) {
-            Some(found) => {
-                lock(KEPT.get_or_init(Default::default)).insert(key, found);
-                found
-            }
-            None => Some(Standing::Diverged),
-        }
+        let standing = match self.compare(commit) {
+            Compared::Same => None,
+            Compared::Differs(standing) => Some(standing),
+            Compared::Unresolved => return Some(Standing::Diverged),
+        };
+        Head::kept().insert(key, standing);
+        standing
     }
 
-    /// the standing of a host at `commit`, or none where git could not say:
-    /// a commit this checkout does not hold
-    fn compare(&self, commit: &str) -> Option<Option<Standing>> {
+    /// the standings kept, by (HEAD, a host's commit)
+    fn kept() -> MutexGuard<'static, HashMap<(String, String), Option<Standing>>> {
+        static KEPT: OnceLock<Mutex<HashMap<(String, String), Option<Standing>>>> = OnceLock::new();
+        lock(KEPT.get_or_init(Default::default))
+    }
+
+    fn compare(&self, commit: &str) -> Compared {
         if commit == self.commit {
-            return Some(None);
+            return Compared::Same;
         }
         // a commit is hex; anything else is no commit of ours, and must
         // not read as an option
-        let hex = commit.len() == 40 && commit.bytes().all(|b| b.is_ascii_hexdigit());
-        let counts = hex.then(|| {
-            output(
-                Command::new("git")
-                    .arg("-C")
-                    .arg(&self.checkout)
-                    .args(["rev-list", "--left-right", "--count", &format!("HEAD...{commit}")]),
-            )
-        })?;
+        if commit.len() != 40 || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Compared::Unresolved;
+        }
+        let counts = output(
+            Command::new("git")
+                .arg("-C")
+                .arg(&self.checkout)
+                .args(["rev-list", "--left-right", "--count", &format!("HEAD...{commit}")]),
+        );
         // commits only HEAD holds, then commits only the host's
-        let (here, there) = counts.trim().split_once('\t')?;
-        Some(match (here.parse::<u32>().ok()?, there.parse::<u32>().ok()?) {
-            (0, 0) => None,
-            (_, 0) => Some(Standing::Behind),
-            (0, _) => Some(Standing::Ahead),
-            _ => Some(Standing::Diverged),
-        })
+        let parsed = counts.trim().split_once('\t').and_then(|(here, there)| {
+            Some((here.parse::<u32>().ok()?, there.parse::<u32>().ok()?))
+        });
+        match parsed {
+            None => Compared::Unresolved,
+            Some((0, 0)) => Compared::Same,
+            Some((_, 0)) => Compared::Differs(Standing::Behind),
+            Some((0, _)) => Compared::Differs(Standing::Ahead),
+            Some(_) => Compared::Differs(Standing::Diverged),
+        }
     }
+}
+
+/// What git made of a host's commit against HEAD.
+enum Compared {
+    Same,
+    Differs(Standing),
+    /// git could not say: a commit this checkout does not hold
+    Unresolved,
 }
 
 /// When a part of a gather began, and the value `jumped` held then.
@@ -672,18 +703,7 @@ impl Remote {
                 host.on_show = client_pane.clone();
             }
             host.sessions = listed(sessions.clone(), host.on_show.as_deref());
-            match facts {
-                None => host.health.standing = Some(Standing::Unknown),
-                Some(facts) => {
-                    host.health.missing = facts.missing.clone();
-                    host.health.standing = match (&facts.commit, head) {
-                        (None, _) => Some(Standing::NotCheckout),
-                        (Some(commit), Some(head)) => head.standing(commit),
-                        // nothing to compare with
-                        (Some(_), None) => None,
-                    };
-                }
-            }
+            host.health = Health::of(facts.as_ref(), head);
         }
         host
     }

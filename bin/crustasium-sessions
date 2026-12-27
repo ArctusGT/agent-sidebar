@@ -64,26 +64,39 @@
 dir=${XDG_STATE_HOME:-$HOME/.local/state}/crustasium
 shopt -s nullglob extglob
 
-# the line `--host` prints, by hand rather than through jq, which may be what
-# is missing. The checkout is the repository the script's link points into, or
-# the one it is in; the commit is null where there is none, or no git. The
-# loop's `Head::read` finds the workstation's checkout the same way; change both
-host_facts() {
-  local script=$0 checkout commit= tool missing=
+# the JSON string of the commit of the checkout this script is linked into, or
+# the one it is in; null where there is none, or no git. The loop's
+# `Head::read` finds the workstation's checkout the same way; change both
+checkout_commit() {
+  local script=$0 checkout commit=
   [[ -L $script ]] && { script=$(readlink "$script"); [[ $script == /* ]] || script=$(dirname "$0")/$script; }
   checkout=$(cd "$(dirname "$script")/.." 2>/dev/null && pwd -P)
   if [[ -n $checkout && -e $checkout/.git ]]; then
     commit=$(git -C "$checkout" rev-parse HEAD 2>/dev/null)
   fi
-  commit=${commit:+\"$commit\"}
+  echo "${commit:+\"$commit\"}"
+}
+
+# the JSON strings of what the host side needs that this host lacks, comma
+# separated. Plain bash 3 array syntax, so an old bash can still report itself
+missing_tools() {
+  local tool missing=() IFS=,
   for tool in jq tmux curl; do
-    command -v "$tool" >/dev/null 2>&1 || missing+=,\"$tool\"
+    command -v "$tool" >/dev/null 2>&1 || missing+=("\"$tool\"")
   done
-  ((BASH_VERSINFO[0] >= 5)) || missing+=,\"bash 5\"
-  if grep -qs '"agent": *"pi"' "$dir"/*.json && ! command -v pi >/dev/null 2>&1; then
-    missing+=,\"pi\"
+  ((BASH_VERSINFO[0] >= 5)) || missing+=('"bash 5"')
+  if grep -qs '"agent": *"pi"' "$dir"/*.json /dev/null && ! command -v pi >/dev/null 2>&1; then
+    missing+=('"pi"')
   fi
-  printf '{"host":{"commit":%s,"missing":[%s]}}\n' "${commit:-null}" "${missing#,}"
+  echo "${missing[*]}"
+}
+
+# the line `--host` prints, by hand rather than through jq, which may be what
+# is missing
+host_facts() {
+  local commit
+  commit=$(checkout_commit)
+  printf '{"host":{"commit":%s,"missing":[%s]}}\n' "${commit:-null}" "$(missing_tools)"
 }
 [[ $1 == --host ]] && { host_facts; exit 0; }
 
