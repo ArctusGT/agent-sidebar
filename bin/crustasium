@@ -743,8 +743,9 @@ progress_lines() { # $1 jobs directory, $2 cells
   for file in "$1"/[0-9]*; do
     IFS=$'\x1f' read -r expiry host text 2>/dev/null <"$file" || continue
     if ! job_live "$expiry" "${file##*/}"; then
-      # a job gone writes no more, so read again for its last line: it may have
-      # ended since the first read
+      # the job may have written its outcome and exited since the first read, so
+      # read again. An install a killed job left running can still write a step,
+      # which a later tick marks stopped in turn
       IFS=$'\x1f' read -r expiry host text 2>/dev/null <"$file" || continue
       if ((!expiry)); then
         # the expiry is stored, so a later tick or viewer does not extend it

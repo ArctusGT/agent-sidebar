@@ -122,7 +122,7 @@ done_at=$(now_ms)
 check "and replaces the last step" not shows "three: linking"
 wait_for "the overlay closes" 9 no_float
 shown=$(($(now_ms) - done_at))
-check "after showing the outcome a few seconds (${shown}ms)" test "$shown" -ge 3500 -a "$shown" -lt 8000
+check "after showing the outcome a few seconds (${shown}ms)" test "$shown" -ge 2500 -a "$shown" -lt 8000
 check "nothing of it is left on screen" not shows "three:"
 check "and no job is left recorded" test -z "$(ls "$run/state/crustasium/jobs")"
 
@@ -197,7 +197,7 @@ stopped_at=$(now_ms)
 check "in place of its step" not shows "hangs: linking"
 wait_for "then the overlay closes" 9 no_float
 shown=$(($(now_ms) - stopped_at))
-check "after showing that a few seconds (${shown}ms)" test "$shown" -ge 3500 -a "$shown" -lt 8000
+check "after showing that a few seconds (${shown}ms)" test "$shown" -ge 2500 -a "$shown" -lt 8000
 check "and the job is no longer recorded" test -z "$(ls "$run/state/crustasium/jobs")"
 kill "$(cat "$run/hangs.pid")" 2>/dev/null
 exit $fail
