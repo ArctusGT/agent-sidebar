@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# crustasium [rows|pick N|pin-shown N|kick|edge|jump|attach|new|start|repos|picker|picker-fzf ACTION DIR|close-pane|close-entry [HOST PANE RELAY ID]|keys|push [--tmux] [--settings] HOST|install-host [--tmux] HOST [COMMIT]]: list every Claude session on this host and
+# crustasium [rows|pick N|pin-shown N|kick|edge|jump|attach|new|start|repos|picker|picker-fzf ACTION DIR|close-pane|close-entry [HOST PANE RELAY ID]|keys|push [--tmux] [--settings] HOST|install-host [--tmux] [--relay SESSION] HOST [COMMIT]]: list every Claude session on this host and
 # on each host the hosts file lists, grouped by host, and jump to one. A session
 # idle past the stale cutoff (`STALE_AFTER` in the loop) with no subagents or
 # shells running is left to the picker, unless its repo holds a hotkey: that
@@ -631,8 +631,8 @@ short=$(printf %s "$commit" | cut -c1-9)
 bin=$HOME/.local/bin
 command -v git >/dev/null 2>&1 || { echo "no git on the PATH of the host: nothing changed"; echo "not installed, no git"; exit 1; }
 checkout=
-# a checkout is found through a link one of the commands makes into it: the new
-# names first, then the old ones of a host not yet updated
+# a checkout is found through a link one of the commands makes into it: the
+# names each command links, then the older names an earlier install left
 for name in crustasium-sessions crustasium claude-sessions claude-sidebar; do
   [ -L "$bin/$name" ] || continue
   dir=$(cd "$(dirname "$(readlink "$bin/$name")")/.." 2>/dev/null && pwd -P) || continue
@@ -717,9 +717,11 @@ install_host() { # $1 ssh host, $2 commit or empty, $3 relay session or empty
     echo "$host: not installed, ${2:-HEAD} is no commit in $repo"
     return 1
   }
-  # the master the loop's gather keeps, opened here if no gather has yet
-  ssh_opts+=(-o ControlMaster=auto -o ControlPersist=60)
   host_authenticated "$host" "$relay" || return 1
+  # the install rides the master and only it, as the loop's polls of a host
+  # with `login = false` do: if the master has closed since, ssh fails at once
+  # where it would log in with no bound on the wait
+  ssh_opts+=(-o ControlMaster=no -o ProxyCommand=false)
   report=$(host_ssh "$host" "sh -c '$(install_host_script)' sh $commit" </dev/null 2>&1) || status=$?
   while IFS= read -r line; do echo "$host: $line"; done <<<"$report"
   # the host's own refusals exit 1 after a summary; only ssh's 255 has none
@@ -764,7 +766,8 @@ wait_for_relay_master() { # $1 ssh host, $2 relay session, $3 seconds
 # is, and is cheap over one. Says why not where it fails
 bounded_ssh_true() { # $1 ssh host, $2 seconds
   local host=$1 seconds=$2 status=0
-  bounded "$seconds" ssh "${ssh_opts[@]}" "$host" true </dev/null >/dev/null 2>&1 || status=$?
+  # the master the loop's gather keeps, opened here if none is
+  bounded "$seconds" ssh "${ssh_opts[@]}" -o ControlMaster=auto -o ControlPersist=60 "$host" true </dev/null >/dev/null 2>&1 || status=$?
   case $status in
     0) return 0 ;;
     124) echo "$host: not installed, authentication timed out after ${seconds}s" ;;

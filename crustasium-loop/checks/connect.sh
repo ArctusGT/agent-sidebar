@@ -43,6 +43,7 @@ export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.$run/remote.git.insteadOf GIT_CON
 cat >"$run/bin/ssh" <<STUB
 #!/bin/sh
 op=
+all=\$*
 while [ "\${1#-}" != "\$1" ]; do
   case \$1 in -o) shift ;; -O) op=\$2; shift ;; esac
   shift
@@ -53,6 +54,10 @@ dir=$run/hosts/\$host
 if [ -n "\$op" ]; then [ -e "\$dir/master" ]; exit; fi
 echo "\$host master=\$([ -e "\$dir/master" ] && echo yes || echo no)" >>$run/ssh.log
 [ "\$host" = hang ] && { echo \$\$ >$run/hang.pid; exec sleep 600; }
+# ControlMaster=auto opens a master (that of the host gone closes at once); a call with
+# ProxyCommand=false, which can only ride one, fails as ssh does without it
+case "\$all" in *ProxyCommand=false*) [ -e "\$dir/master" ] || { echo "ssh: no master" >&2; exit 255; } ;; esac
+case "\$all" in *ControlMaster=auto*) [ "\$host" = gone ] || { mkdir -p "\$dir"; touch "\$dir/master"; } ;; esac
 mkdir -p "\$dir/home"
 path=\$PATH
 # the old-only hosts are bare: the workstation's own ~/.local/bin is not on their PATH
@@ -260,8 +265,8 @@ check "--tmux: the log's last line, the summary, is the timeout" test "$(tail -1
 # and has opened its master, before the install's first ssh. Run as the picker
 # runs it, tmux's run-shell being the one thing stubbed
 self=$sidebar
-# the relay is a window of a tmux server of the check's own (lib.sh's), so the
-# stub that only logged messages gives way to the real tmux
+# the relay is a window of this check's own tmux server (lib.sh's), so the tmux
+# stub is removed
 rm "$run/bin/tmux"
 : >"$run/ssh.log"
 add_host() { # $1 hosts file, $2 alias
@@ -276,6 +281,14 @@ check "the relay was opened for the host" test "$(cut -d" " -f1 "$run/relay.log"
 check "the relay ran in the check's own tmux, not the usual one" test "$(cut -d" " -f2 "$run/relay.log")" = "$(cd "$TMUX_TMPDIR" && pwd -P)"
 check "every ssh of the install came after the master was up" test "$(sort -u "$run/ssh.log")" = 'relayed master=yes'
 check "the install went through" grep -qx "relayed: installed ${second:0:9}" "$run/crustasium.log"
+# the master closes after authentication: the install fails at once with an ssh
+# error, where ssh would log in by itself with no bound on the wait
+start=$EPOCHREALTIME
+install_host gone >"$run/gone.out" 2>&1
+elapsed=$(elapsed_ms "$start")
+check "the master gone after authentication: the install fails with an ssh error" grep -qx 'gone: not installed, ssh failed (255)' "$run/gone.out"
+check "it fails at once, without waiting on a login" test "$elapsed" -lt 1500
+check "and installs nothing" test ! -e "$(home_of gone)/.local"
 # a relay that opens no master: the bound passes, nothing is installed
 : >"$run/ssh.log"
 start=$EPOCHREALTIME
