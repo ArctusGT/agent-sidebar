@@ -89,6 +89,10 @@ stub once.sh <<'STUB'
 echo "FAIL  the first time"
 exit 1
 STUB
+# committed, so both trees have it: its exit status is recorded in neither
+stub unfinished.sh <<'STUB'
+mkdir -p ../logs/unfinished.sh.exit ../logs/again/unfinished.sh.exit ../logs/against/unfinished.sh.exit
+STUB
 git -C "$fixture" init -q -b main
 git -C "$fixture" add -A
 git -C "$fixture" commit -qm base
@@ -230,6 +234,11 @@ reset
 out=$(on remote-1 noexit.sh 2>&1); status=$?
 check "a check that never records an exit status fails the run" \
   test "$status" = 1 -a "$(grep -c '^FAIL  noexit.sh$' <<<"$out")" = 1
+
+reset
+out=$(on remote-1 --against HEAD unfinished.sh 2>&1); status=$?
+check "a commit's unfinished run takes nothing from the checkout's" \
+  test "$status" = 1 -a "$(grep -c '^FAIL  unfinished.sh$' <<<"$out")" = 1
 
 reset
 out=$(on remote-1 pipe.sh 2>&1); status=$?
