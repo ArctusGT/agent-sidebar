@@ -65,9 +65,9 @@ dir=${XDG_STATE_HOME:-$HOME/.local/state}/crustasium
 shopt -s nullglob extglob
 
 # the JSON string of the commit of the checkout this script is linked into, or
-# the one it is in; null where there is none, or no git. The loop's
-# `Head::read` finds the workstation's checkout the same way; change both
-checkout_commit() {
+# the one it is in; empty where there is none, or no git. The loop's
+# `Head::read` finds the workstation's checkout by the same link; change both
+checkout_commit_json() {
   local script=$0 checkout commit=
   [[ -L $script ]] && { script=$(readlink "$script"); [[ $script == /* ]] || script=$(dirname "$0")/$script; }
   checkout=$(cd "$(dirname "$script")/.." 2>/dev/null && pwd -P)
@@ -77,14 +77,17 @@ checkout_commit() {
   echo "${commit:+\"$commit\"}"
 }
 
-# the JSON strings of what the host side needs that this host lacks, comma
-# separated. Plain bash 3 array syntax, so an old bash can still report itself
+# the JSON strings of what the host side needs that this host lacks, joined by
+# the comma `IFS` is set to below. Plain bash 3 array syntax, so an old bash
+# can still report itself
 missing_tools() {
   local tool missing=() IFS=,
   for tool in jq tmux curl; do
     command -v "$tool" >/dev/null 2>&1 || missing+=("\"$tool\"")
   done
   ((BASH_VERSINFO[0] >= 5)) || missing+=('"bash 5"')
+  # /dev/null keeps grep off stdin when no session file exists, where nullglob
+  # leaves the glob out and grep would wait on the ssh call's stdin
   if grep -qs '"agent": *"pi"' "$dir"/*.json /dev/null && ! command -v pi >/dev/null 2>&1; then
     missing+=('"pi"')
   fi
@@ -95,7 +98,7 @@ missing_tools() {
 # is missing
 host_facts() {
   local commit
-  commit=$(checkout_commit)
+  commit=$(checkout_commit_json)
   printf '{"host":{"commit":%s,"missing":[%s]}}\n' "${commit:-null}" "$(missing_tools)"
 }
 [[ $1 == --host ]] && { host_facts; exit 0; }

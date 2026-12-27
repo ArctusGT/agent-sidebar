@@ -32,14 +32,14 @@ const SSH_OPTS: [&str; 10] = [
     "ControlPath=/tmp/crustasium-%C",
 ];
 
-/// run on each remote host: its sessions, then \036 and the pane of the client
-/// this workstation's `ssh-tmux` relay holds there (the pid held by the host's
-/// `@relay_client_<workstation>`, as `crustasium`'s `relay_client` finds
-/// it), so another workstation's relay, or the host's own frame, is not taken
-/// for it, then \036 and what `crustasium-sessions --host` says of the host;
-/// with ~/.local/bin first on its PATH, as `crustasium`'s
-/// `host_ssh` runs its commands. This command runs `crustasium-sessions` on the
-/// host, or by its old name where the host has only that, through `$cs`
+/// run on each remote host, one ssh call, in three parts split by \036: its
+/// sessions; the pane of the client this workstation's `ssh-tmux` relay holds
+/// there (the pid held by the host's `@relay_client_<workstation>`, as
+/// `crustasium`'s `relay_client` finds it), so another workstation's relay, or
+/// the host's own frame, is not taken for it; and what `--host` says of the
+/// host. Runs with ~/.local/bin first on its PATH, as `crustasium`'s
+/// `host_ssh` does, and runs `crustasium-sessions` on the host, or its old
+/// name where the host has only that, through `$cs`
 fn remote_command(workstation: &str) -> String {
     format!(
         "PATH=$HOME/.local/bin:$PATH; \
@@ -120,7 +120,8 @@ impl Standing {
 }
 
 /// What a heading says of a host beyond its name: none of it for a host that
-/// matches the workstation, lacks nothing, or has not said.
+/// matches the workstation and lacks nothing, or that has not answered. A host
+/// that answered without its facts stands as `Standing::Unknown`.
 #[derive(Clone, Default, PartialEq, Debug)]
 pub struct Health {
     pub standing: Option<Standing>,
@@ -129,8 +130,8 @@ pub struct Health {
 }
 
 impl Health {
-    /// what a heading says of a host that answered with `facts`, or with none,
-    /// its script predating `--host`, as compared with the workstation's `head`
+    /// what a heading says of a host that answered with `facts`, none where its
+    /// script predates `--host`, as compared with the workstation's `head`
     fn of(facts: Option<&Facts>, head: Option<&Head>) -> Health {
         let Some(facts) = facts else {
             return Health { standing: Some(Standing::Unknown), missing: Vec::new() };
@@ -315,6 +316,9 @@ impl Facts {
     }
 }
 
+/// the length of a full hex commit SHA
+const SHA_HEX_LEN: usize = 40;
+
 /// The workstation's checkout and the commit it is at: the one its
 /// `crustasium-sessions` links into, as on a host.
 struct Head {
@@ -365,7 +369,7 @@ impl Head {
         }
         // a commit is hex; anything else is no commit of ours, and must
         // not read as an option
-        if commit.len() != 40 || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
+        if commit.len() != SHA_HEX_LEN || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Compared::Unresolved;
         }
         let counts = output(
@@ -392,7 +396,8 @@ impl Head {
 enum Compared {
     Same,
     Differs(Standing),
-    /// git could not say: a commit this checkout does not hold
+    /// git could not say: a commit this checkout does not hold, or one that is
+    /// not a hex SHA
     Unresolved,
 }
 
