@@ -44,12 +44,7 @@ On the workstation, from a clone of this repo:
 
     ./install.sh workstation
 
-Each script lands in `~/.local/bin` as a symlink into the clone, and the
-frame's config as `~/.tmux-frame.conf`, so a pull updates them. The binary is
-built from the clone and copied to `~/.local/bin/crustasium-loop`; run
-`install.sh` again after a pull to rebuild it. `workstation` installs the host
-side below and adds `ssh-tmux`, `ssh-tmux-clipboard`, which `ssh-tmux` runs,
-`tmux-frame` and `tmux-mirror`.
+That installs the sidebar under `~/.local/share/crustasium`.
 
 `install.sh` names any prerequisite that is missing (`--help` lists them per
 role), or a target already holding a file or a link elsewhere, and then
@@ -65,7 +60,7 @@ picker runs `crustasium install-host --tmux --relay NAME HOST` instead (NAME
 is the host's table name), at the workstation's HEAD, which must be on the
 host's origin first (GitHub, for a fresh clone). `install-host --help` says the
 rest. The host side is what `host-side` lists, which `install.sh host` links
-from a clone on the host itself and `push` copies as files:
+from the checkout on the host itself and `push` copies as files:
 `crustasium-sessions`, the three scripts the hooks and status line call
 (`crustasium-state`, `crustasium-statusline`, `crustasium-tmux-status`),
 `crustasium`, which the workstation runs there as
@@ -86,6 +81,10 @@ there, which it leaves alone.
 `crustasium push --help` says the rest: the state a host keeps, and its
 `~/.claude/settings.json`. A host where any of the scripts, a skill or the
 extension is a link, as its own `install.sh host` makes them, is left untouched.
+
+Links an earlier install made into a checkout that still exists are moved over
+by the next `./install.sh workstation`; a link into a removed checkout is
+refused and has to be removed by hand. `./install.sh --help` says the rest.
 
 ## What a host's configuration wires in
 

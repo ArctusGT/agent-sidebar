@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Check the repo's install.sh, each case under a HOME of its own: what each role
 # puts in place, a second run, a taken target, a core.hooksPath set elsewhere
-# and a missing prerequisite.
+# and a missing prerequisite. A workstation installs a checkout of its own
+# under that HOME, ~/.local/share/crustasium, from this repo's HEAD (or from a
+# scratch clone of it, where the case edits the working checkout), so a
+# workstation case builds the loop afresh.
 # Prints one ok or FAIL line per case.
 #   install.sh   (no arguments)
-# The workstation case builds the loop into the crate's target/, as the installer
-# does. Changes nothing outside its temporary directory, where each case's git
+# Changes nothing outside its temporary directory, where each case's git
 # config is too (GIT_CONFIG); keeps the real CARGO_HOME and
 # RUSTUP_HOME, so cargo finds its toolchain under the scratch HOME. TMPDIR
 # chooses where that directory goes.
@@ -33,8 +35,16 @@ hooks_set() { # $1 case
   [[ $(git config --file "$run/$1.gitconfig" core.hooksPath) == dev/githooks ]]
 }
 
-# the file in this checkout that ~/.local/bin/$1 links to
-source_of() { # $1 name
+# the checkout HOME=$run/$1's links go into: its installed one on a workstation,
+# this checkout on a host
+root_of() { # $1 case
+  # physical, as install.sh names the checkout it runs from, where TMPDIR is behind a link
+  if [[ -d $run/$1/.local/share/crustasium ]]; then (cd "$run/$1/.local/share/crustasium" && pwd -P); else echo "$repo"; fi
+}
+
+# the file in the checkout $2 that ~/.local/bin/$1 links to
+source_of() { # $1 name, $2 checkout
+  local repo=$2
   case $1 in
     xclip) echo "$repo/bin/xclip-from-workstation" ;;
     claude-session-state) echo "$repo/bin/crustasium-state" ;;
@@ -52,25 +62,25 @@ links_exactly() { # $1 case, $2 names, $3 an extra file's name, or nothing
   local bin=$run/$1/.local/bin name
   [[ $(cd "$bin" && ls | tr '\n' ' ') == "$(printf '%s\n' $2 $3 | sort | tr '\n' ' ')" ]] || return 1
   for name in $2; do
-    [[ -L $bin/$name && $(readlink "$bin/$name") == "$(source_of "$name")" ]] || return 1
+    [[ -L $bin/$name && $(readlink "$bin/$name") == "$(source_of "$name" "$(root_of "$1")")" ]] || return 1
   done
 }
 
 # whether HOME=$run/$1 has the loop, built from this checkout, and it runs
 loop_installed() { # $1 case
   local loop=$run/$1/.local/bin/crustasium-loop
-  [[ ! -L $loop ]] && cmp -s "$loop" "$crate/target/release/crustasium-loop" && "$loop" --help >/dev/null 2>&1
+  [[ ! -L $loop ]] && cmp -s "$loop" "$(root_of "$1")/crustasium-loop/target/release/crustasium-loop" && "$loop" --help >/dev/null 2>&1
 }
 
 # whether HOME=$run/$1's Claude skills directory holds the wrap and strata
 # skills as links to their files in this checkout
 skills_linked() { # $1 case
-  [[ $(readlink "$run/$1/.claude/skills/wrap/SKILL.md") == "$repo/skills/wrap/SKILL.md" &&
-     $(readlink "$run/$1/.claude/skills/strata/SKILL.md") == "$repo/skills/strata/SKILL.md" ]]
+  [[ $(readlink "$run/$1/.claude/skills/wrap/SKILL.md") == "$(root_of "$1")/skills/wrap/SKILL.md" &&
+     $(readlink "$run/$1/.claude/skills/strata/SKILL.md") == "$(root_of "$1")/skills/strata/SKILL.md" ]]
 }
 
 frame_config_linked() { # $1 case
-  [[ $(readlink "$run/$1/.tmux-frame.conf") == "$repo/tmux/tmux-frame.conf" ]]
+  [[ $(readlink "$run/$1/.tmux-frame.conf") == "$(root_of "$1")/tmux/tmux-frame.conf" ]]
 }
 
 install_in host host
@@ -90,8 +100,102 @@ check "workstation: the loop's old name links to the loop" test "$(readlink "$ru
 check "workstation: links the frame's config" frame_config_linked ws
 check "workstation: points the checkout's hooks at dev/githooks" hooks_set ws
 
+# the installed checkout of HOME=$run/$1: a git checkout detached at $2's HEAD
+# whose origin is $2's, with nothing uncommitted
+installed_at_head() { # $1 case, $2 checkout it was installed from
+  local share=$run/$1/.local/share/crustasium
+  [[ $(git -C "$share" rev-parse HEAD) == "$(git -C "$2" rev-parse HEAD)" ]] &&
+    ! git -C "$share" symbolic-ref -q HEAD >/dev/null &&
+    [[ $(git -C "$share" remote get-url origin 2>/dev/null) == "$(git -C "$2" remote get-url origin 2>/dev/null)" ]] &&
+    [[ -z $(git -C "$share" status --porcelain) ]]
+}
+check "workstation: installs this checkout's HEAD in ~/.local/share/crustasium, detached, with its origin" installed_at_head ws "$repo"
+check "workstation: no link points into the checkout it ran from" test -z "$(find "$run/ws" -type l -lname "$repo/*" -print)"
+
+# a working checkout of its own, which a workstation installs from: links an
+# earlier install made into it are moved to the installed checkout, an edit
+# made there afterwards reaches nothing the links reach, and a rerun installs
+# the commit, not the edit
+work=$run/work
+git clone -q "$repo" "$work" 2>/dev/null
+install_in_work() { # $1 case, $2.. arguments
+  local home=$run/$1; shift
+  mkdir -p "$home"
+  HOME=$home XDG_STATE_HOME= XDG_CONFIG_HOME= GIT_CONFIG=$home.gitconfig "$work/install.sh" "$@" >"$home.out" 2>&1
+}
+moves_links_out_of_working_checkout() { # $1 case
+  local home=$run/$1 bin=$run/$1/.local/bin name
+  mkdir -p "$bin" "$home/.claude/skills/wrap"
+  for name in $host_links; do ln -s "$(source_of "$name" "$work")" "$bin/$name"; done
+  ln -s "$work/skills/wrap/SKILL.md" "$home/.claude/skills/wrap/SKILL.md"
+  ln -s "$work/tmux/tmux-frame.conf" "$home/.tmux-frame.conf"
+  install_in_work "$1" workstation &&
+    links_exactly "$1" "$workstation_links" "crustasium-loop claude-sidebar-loop" &&
+    skills_linked "$1" && frame_config_linked "$1" && loop_installed "$1" &&
+    installed_at_head "$1" "$work" &&
+    [[ -z $(find "$home" -type l -lname "$work/*" -print) ]]
+}
+check "workstation: links an earlier install made into a working checkout are moved to the installed one" moves_links_out_of_working_checkout moved-links
+
+edit_in_working_checkout_reaches_nothing() { # $1 case, which moves_links_out_of_working_checkout ran
+  local home=$run/$1 head
+  head=$(git -C "$work" rev-parse HEAD)
+  echo '# edited' >>"$work/bin/crustasium"
+  cmp -s "$home/.local/bin/crustasium" <(git -C "$work" show "$head:bin/crustasium") &&
+    install_in_work "$1" workstation &&
+    cmp -s "$home/.local/bin/crustasium" <(git -C "$work" show "$head:bin/crustasium")
+}
+check "workstation: editing a tracked file in the working checkout changes nothing the links reach, a rerun included" edit_in_working_checkout_reaches_nothing moved-links
+git -C "$work" checkout -q -- bin/crustasium 2>/dev/null
+
+# the old pi extension, linked into the working checkout, is removed by the
+# install that moves the links out of it
+removes_old_extension_in_working_checkout() { # $1 case
+  local dir=$run/$1/.pi/agent/extensions
+  mkdir -p "$dir"
+  ln -s "$work/pi/agent-sidebar.ts" "$dir/agent-sidebar.ts"
+  install_in_work "$1" workstation && [[ ! -e $dir/agent-sidebar.ts && ! -L $dir/agent-sidebar.ts ]]
+}
+check "workstation: the old pi extension linked into a working checkout is removed" removes_old_extension_in_working_checkout pi-hop
+
+# a commit only the working checkout has is installed without a push, and the
+# installed checkout keeps the working one's origin
+installs_unpushed_commit() { # $1 case
+  local home=$run/$1 new
+  git -C "$work" -c user.name=chk -c user.email=chk@example.invalid commit -q --allow-empty -m unpushed
+  new=$(git -C "$work" rev-parse HEAD)
+  install_in_work "$1" workstation &&
+    [[ $(git -C "$home/.local/share/crustasium" rev-parse HEAD) == "$new" ]] &&
+    installed_at_head "$1" "$work"
+}
+check "workstation: a commit that is not pushed is installed, at the working checkout's origin" installs_unpushed_commit moved-links
+
+# run from the installed checkout itself, install.sh installs what is checked
+# out there: the commit stays, and a second run changes nothing
+runs_from_installed_checkout() { # $1 case
+  local home=$run/$1 share=$run/$1/.local/share/crustasium before
+  before=$(git -C "$share" rev-parse HEAD)
+  HOME=$home XDG_STATE_HOME= XDG_CONFIG_HOME= GIT_CONFIG=$home.gitconfig "$share/install.sh" workstation >"$home.out" 2>&1 &&
+    grep -q 'nothing to change' "$home.out" &&
+    [[ $(git -C "$share" rev-parse HEAD) == "$before" ]]
+}
+check "workstation: run from the installed checkout, it keeps that commit and changes nothing" runs_from_installed_checkout moved-links
+
+# an installed checkout with an uncommitted edit is named and left as it is
+refuses_dirty_installed_checkout() { # $1 case
+  local home=$run/$1 share=$run/$1/.local/share/crustasium
+  echo edit >>"$share/README.md"
+  ! install_in_work "$1" workstation &&
+    grep -q 'has uncommitted changes' "$home.out" && [[ -n $(git -C "$share" status --porcelain) ]]
+  local status=$?
+  git -C "$share" checkout -q -- README.md 2>/dev/null
+  return $status
+}
+check "workstation: an installed checkout with uncommitted changes is named and left alone" refuses_dirty_installed_checkout moved-links
+
 # whether a second run under HOME=$run/$1 says nothing changed, and nothing
-# under it was created, removed or written
+# under it was created, removed or written, but for the crate's whole target
+# directory, where cargo touches files on every build
 second_run_changes_nothing() { # $1 case, $2 role
   local home=$run/$1 before
   before=$(find "$home" | sort)
@@ -99,20 +203,23 @@ second_run_changes_nothing() { # $1 case, $2 role
   sleep 1 # a filesystem with whole-second times would hide a write
   install_in "$1" "$2" || return 1
   grep -q 'nothing to change' "$home.out" &&
-    [[ $(find "$home" | sort) == "$before" && -z $(find "$home" -newer "$run/stamp") ]]
+    [[ $(find "$home" | sort) == "$before" &&
+       -z $(find "$home" -path '*/crustasium-loop/target' -prune -o -newer "$run/stamp" -print) ]]
 }
 check "host: a second run reports no change and changes nothing" second_run_changes_nothing host host
 check "workstation: a second run reports no change and changes nothing" second_run_changes_nothing ws workstation
 
 # whether workstation under HOME=$run/$1, with ~/.local/bin/$3 already taken
-# by what $2 makes there, names it, exits non-zero and creates nothing else
+# by what $2 makes there, names it, exits non-zero and links nothing else (the
+# installed checkout is made before the links are looked at)
 refuses_taken_target() { # $1 case, $2 command that makes the taken target at its argument, $3 its name
   local home=$run/$1
   mkdir -p "$home/.local/bin"
   "$2" "$home/.local/bin/$3"
   ! install_in "$1" workstation &&
     grep -qF "~/.local/bin/$3" "$home.out" &&
-    [[ $(cd "$home" && find . | sort | tr '\n' ' ') == ". ./.local ./.local/bin ./.local/bin/$3 " ]]
+    [[ $(cd "$home" && find . -path ./.local/share -prune -o -print | sort | tr '\n' ' ') == ". ./.local ./.local/bin ./.local/bin/$3 " ]] &&
+    grep -q 'no link changed' "$home.out"
 }
 real_file() { echo mine >"$1"; }
 foreign_link() { ln -s /usr/bin/true "$1"; }
@@ -129,13 +236,42 @@ refuses_foreign_hooks() { # $1 case
     grep -q 'core.hooksPath is .husky' "$run/$1.out" && [[ -z $(ls -A "$run/$1") ]] &&
     [[ $(git config --file "$run/$1.gitconfig" core.hooksPath) == .husky ]]
 }
+# a host's link into another checkout is the host's own: named, left
+refuses_host_link_into_other_checkout() { # $1 case
+  local home=$run/$1 bin=$run/$1/.local/bin
+  mkdir -p "$bin"
+  ln -s "$work/bin/crustasium-state" "$bin/crustasium-state"
+  ! install_in "$1" host &&
+    grep -qF "~/.local/bin/crustasium-state" "$home.out" &&
+    [[ $(readlink "$bin/crustasium-state") == "$work/bin/crustasium-state" ]]
+}
+check "host: a link into another checkout is named and left" refuses_host_link_into_other_checkout host-other-link
+
 check "a core.hooksPath set elsewhere is named, exit non-zero, nothing changed" refuses_foreign_hooks hooks
 
-# whether workstation under HOME=$run/$1, with the checkout's core.hooksPath
-# naming dev/githooks by its absolute path, installs and leaves the setting
+# an old-name link into a git repo that has an install.sh but is not this
+# project (no host-side) is another program's, so it is named and left, not
+# pointed at the installed checkout
+refuses_link_into_unrelated_checkout() { # $1 case
+  local home=$run/$1 other=$run/unrelated
+  mkdir -p "$other/bin" "$home/.local/bin"
+  git -C "$other" init -q
+  : >"$other/install.sh"
+  ln -s "$other/bin/claude-sidebar" "$home/.local/bin/claude-sidebar"
+  ! install_in "$1" workstation &&
+    grep -qF "~/.local/bin/claude-sidebar" "$home.out" &&
+    [[ $(readlink "$home/.local/bin/claude-sidebar") == "$other/bin/claude-sidebar" ]]
+}
+check "an old-name link into an unrelated checkout holding an install.sh is named and left" refuses_link_into_unrelated_checkout unrelated
+
+# whether host under HOME=$run/$1, with the checkout's core.hooksPath
+# naming dev/githooks by its absolute path, installs and leaves the setting.
+# Run as host: a workstation also runs the installed checkout's install.sh,
+# which reads the same git config file (GIT_CONFIG) and finds there the working
+# checkout's absolute path, not its own
 accepts_absolute_hooks() { # $1 case
   git config --file "$run/$1.gitconfig" core.hooksPath "$repo/dev/githooks"
-  install_in "$1" workstation &&
+  install_in "$1" host &&
     [[ $(git config --file "$run/$1.gitconfig" core.hooksPath) == "$repo/dev/githooks" ]]
 }
 check "a core.hooksPath naming dev/githooks by its absolute path is accepted" accepts_absolute_hooks absolute-hooks
@@ -171,7 +307,6 @@ names_missing_jq() { # $1 case, $2 role
 check "the PATH made for the next cases lacks jq" lacks_jq
 check "host: with PATH lacking jq, names jq and links nothing" names_missing_jq nojq-host host
 check "workstation: with PATH lacking jq, names jq and links nothing" names_missing_jq nojq-ws workstation
-
 
 # whether host under HOME=$run/nocargo, with PATH lacking cargo, installs
 no_cargo=$(path_without cargo)
@@ -229,7 +364,7 @@ check "no pi on the PATH: nothing goes under ~/.pi" no_extension_without_pi no-p
 old_names_run_the_new() { # $1 case
   local bin=$run/$1/.local/bin old new
   for old in $old_links; do
-    new=$(basename "$(source_of "$old")")
+    new=$(basename "$(source_of "$old" "$repo")")
     [[ $("$bin/$old" --help 2>&1) == "$("$bin/$new" --help 2>&1)" && -n $("$bin/$old" --help 2>&1) ]] || return 1
   done
 }
@@ -329,5 +464,13 @@ is_own_extension() { [[ ! -L $1 && $(cat "$1") == mine ]]; }
 is_foreign_link() { [[ $(readlink "$1") == /usr/bin/true ]]; }
 check "a file of its own at the old extension name is left alone" leaves_other_old_extension pi-own-file own_extension is_own_extension
 check "a link elsewhere at the old extension name is left alone" leaves_other_old_extension pi-other-link foreign_link is_foreign_link
+# on a workstation, the old name linked to any file of a working checkout is removed
+removes_other_file_in_working_checkout() { # $1 case
+  local dir=$run/$1/.pi/agent/extensions
+  mkdir -p "$dir"
+  ln -s "$work/pi/crustasium.ts" "$dir/agent-sidebar.ts"
+  install_in_work "$1" workstation && [[ ! -e $dir/agent-sidebar.ts && ! -L $dir/agent-sidebar.ts ]]
+}
+check "workstation: the old pi extension name linked to any file of a working checkout is removed" removes_other_file_in_working_checkout pi-hop-other
 
 exit $fail
