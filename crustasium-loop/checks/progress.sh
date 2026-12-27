@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check the frame's progress overlay, which `install-host --tmux` (what the
 # picker's :connect runs) reports to: each step in turn, then the outcome, then
-# the overlay closes;  two jobs have a line each in one overlay; a relay waiting
+# the overlay closes; a failure's reason stays on show before it does; two jobs have a line each in one overlay; a relay waiting
 # on its login says so; and a job that dies leaves no line.
 #   progress.sh (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # The install is a stub: a stub ssh prints a host's steps and summary. Changes
@@ -47,9 +47,11 @@ echo "@step checking out 123abc"; sleep 2
 echo "@step linking"; sleep 2
 echo "installed 123abc"
 HOST
-cat >"$run/host/brief" <<'HOST'
+cat >"$run/host/broken" <<'HOST'
 echo "@step cloning"; sleep 2
-echo "up to date at 123abc"
+echo "could not clone: nothing changed"
+echo "not installed, clone failed"
+exit 1
 HOST
 cat >"$run/host/slow" <<'HOST'
 echo "@step fetching"; sleep 5
@@ -119,10 +121,18 @@ check "after showing the outcome a few seconds (${shown}ms)" test "$shown" -ge 3
 check "nothing of it is left on screen" not shows "three:"
 check "and no job is left recorded" test -z "$(ls "$run/state/crustasium/jobs")"
 
+# a failure's reason stays on show before the overlay closes
+connect broken
+wait_for "a failed install: its step shows" 5 shows "broken: cloning"
+wait_for "its reason shows" 5 shows "broken: failed: clone failed"
+sleep 3
+check "and is still on show 3s on" shows "broken: failed: clone failed"
+wait_for "then the overlay closes" 6 no_float
+
 # two jobs at once: one overlay, a line each
 connect slow
-connect brief
-both() { shows "slow: " && shows "brief: "; }
+connect broken
+both() { shows "slow: " && shows "broken: "; }
 wait_for "two jobs: each has a line" 5 both
 check "in one overlay" is "$(floats)" 1
 wait_for "which closes when both are done" 14 no_float

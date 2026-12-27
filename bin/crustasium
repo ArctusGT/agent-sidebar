@@ -1008,9 +1008,13 @@ install_host_command() { # [--help] [--tmux] [--relay SESSION] HOST [COMMIT]
   [[ $# -ge 1 && $# -le 2 && $1 != -* ]] || { "$self" --help >&2; return 2; }
   if ((to_tmux)); then
     job_start
-    report=$(install_host "$1" "$2" "$relay" 2>&1) && clear_update_marks "$1"
-    outcome=${report##*$'\n'}
-    outcome=${outcome#"$1: "}
+    if report=$(install_host "$1" "$2" "$relay" 2>&1); then
+      clear_update_marks "$1"
+      outcome=${report##*$'\n'}
+      outcome=${outcome#"$1: "}
+    else
+      outcome="failed: $(update_reason "$1" "$report")"
+    fi
     job_end "$1" "$outcome"
     show_report 1 "$report"
     return 0

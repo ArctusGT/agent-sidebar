@@ -29,7 +29,7 @@ one that has not started, and only the process list tells them apart.
 **Acceptance criteria:**
 - [x] A stub install that reports three steps shows each in turn, then its
       outcome, then the overlay closes (validated by: test)
-- [ ] A failed stub install leaves its reason on show before the overlay
+- [x] A failed stub install leaves its reason on show before the overlay
       closes (validated by: test)
 - [ ] Typing in the frame's right pane while the overlay shows reaches that
       pane (validated by: test)
