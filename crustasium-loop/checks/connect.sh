@@ -5,8 +5,8 @@
 # relay opened before the install; and that an install gives up, saying
 # authentication timed out, where ssh never finishes authenticating. The stub
 # ssh gives a host named `hang` no end of authenticating, answers `-O check`
-# for a host holding a master file, and a stub ssh-tmux makes that file a
-# second after it runs.
+# for a host holding a master file, and a stub ssh-tmux makes that file
+# half a second after it runs.
 #   connect.sh       (no arguments)
 # The checkout is a scratch git repo holding copies of what a host installs, and
 # the remote it is cloned from is a bare repo beside it, named to the script by
