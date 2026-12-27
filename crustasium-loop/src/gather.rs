@@ -167,17 +167,17 @@ impl Update {
         if let Some(pid) = state.strip_prefix("updating ") {
             return sessions::alive(&Value::Number(pid.trim().into())).then_some(Update::Running);
         }
-        let unfinished = state == "unfinished";
-        if !unfinished && state != "failed" {
-            return None;
-        }
-        if matching && !unfinished {
-            let _ = std::fs::remove_file(&file);
-            return None;
-        }
         // a host's words are drawn, so none of them may move the cursor
         let reason = reason.trim_end().replace(char::is_control, " ");
-        Some(if unfinished { Update::Unfinished(reason) } else { Update::Failed(reason) })
+        match state {
+            "unfinished" => Some(Update::Unfinished(reason)),
+            "failed" if matching => {
+                let _ = std::fs::remove_file(&file);
+                None
+            }
+            "failed" => Some(Update::Failed(reason)),
+            _ => None,
+        }
     }
 }
 

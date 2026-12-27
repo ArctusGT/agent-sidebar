@@ -680,11 +680,13 @@ checkout=
 if [ -e "$bin/crustasium-loop" ] || [ -e "$bin/claude-sidebar-loop" ]; then role=workstation; fi
 # a checkout is found through a link one of the commands makes into it: the
 # names each command links, then the older names an earlier install left
-for name in crustasium-sessions crustasium claude-sessions claude-sidebar; do
-  [ $role = host ] && [ -L "$bin/$name" ] || continue
-  dir=$(cd "$(dirname "$(readlink "$bin/$name")")/.." 2>/dev/null && pwd -P) || continue
-  [ -e "$dir/.git" ] && { checkout=$dir; break; }
-done
+if [ $role = host ]; then
+  for name in crustasium-sessions crustasium claude-sessions claude-sidebar; do
+    [ -L "$bin/$name" ] || continue
+    dir=$(cd "$(dirname "$(readlink "$bin/$name")")/.." 2>/dev/null && pwd -P) || continue
+    [ -e "$dir/.git" ] && { checkout=$dir; break; }
+  done
+fi
 cloning=0
 if [ -z "$checkout" ]; then
   checkout=$HOME/.local/share/crustasium
@@ -845,7 +847,7 @@ host_authenticated() { # $1 ssh host, $2 relay session or empty
 # to the log and its last line to tmux's message line, for a caller with no
 # terminal
 install_host_command() { # [--help] [--tmux] [--relay SESSION] HOST [COMMIT]
-  local report summary to_tmux=0 relay= log=${TMPDIR:-/tmp}/crustasium.log
+  local report to_tmux=0 relay=
   if [[ $1 == --help ]]; then
     awk 'NR>1 && /^#   install-host / {p=1; sub(/^# ?/, ""); print; next} p && /^#     / {sub(/^# ?/, ""); print; next} p {exit}' "$self"
     return 0
@@ -855,9 +857,7 @@ install_host_command() { # [--help] [--tmux] [--relay SESSION] HOST [COMMIT]
   [[ $# -ge 1 && $# -le 2 && $1 != -* ]] || { "$self" --help >&2; return 2; }
   if ((to_tmux)); then
     report=$(install_host "$1" "$2" "$relay" 2>&1)
-    printf '%s\n' "$report" >>"$log"
-    summary=${report##*$'\n'}
-    tmux display-message "${summary//#/##}"
+    show_report 1 "$report"
     return 0
   fi
   install_host "$1" "$2" "$relay"
@@ -905,7 +905,7 @@ update_marked() { # $1 heading name, $2 ssh host or local, $3 1 for --tmux, then
     mark_update "$name"
   fi
   kick
-  update_report "$to_tmux" "$report"
+  show_report "$to_tmux" "$report"
   return $status
 }
 
@@ -914,7 +914,7 @@ update_marked() { # $1 heading name, $2 ssh host or local, $3 1 for --tmux, then
 update_host() { # $1 name, $2 1 for --tmux
   local table name ssh_host login relay=
   table=$(crustasium-loop hosts) || {
-    update_report "$2" "not updated: crustasium-loop could not list the hosts"
+    show_report "$2" "not updated: crustasium-loop could not list the hosts"
     return 1
   }
   while IFS=$'\x1f' read -r name ssh_host login; do
@@ -923,13 +923,13 @@ update_host() { # $1 name, $2 1 for --tmux
     update_marked "$name" "$ssh_host" "$2" install_host "$ssh_host" "" "$relay"
     return
   done <<<"$table"
-  update_report "$2" "no host headed $1"
+  show_report "$2" "no host headed $1"
   return 1
 }
 
-# print report $2 of an update, or with $1 = 1, log it and put its last line,
+# print report $2 of an install or an update, or with $1 = 1, log it and put its last line,
 # the summary, on tmux's message line
-update_report() { # $1 1 for --tmux, $2 report
+show_report() { # $1 1 for --tmux, $2 report
   local summary=${2##*$'\n'}
   if (($1)); then
     printf '%s\n' "$2" >>"${TMPDIR:-/tmp}/crustasium.log"
@@ -953,8 +953,9 @@ install_from() { # $1 working checkout
     return $status
   fi
   summary="local: installed $(git -C "$1" rev-parse --short=9 HEAD)"
-  [[ $out != *"installed ~/.local/bin/crustasium-loop"* ]] || restart_sidebar ||
-    summary="$summary, sidebar not restarted"
+  if [[ $out == *"installed ~/.local/bin/crustasium-loop"* ]]; then
+    restart_sidebar || summary="$summary, sidebar not restarted"
+  fi
   echo "$summary"
 }
 
@@ -990,16 +991,15 @@ update_every_host() { # $1 1 for --tmux
   local -a names=()
   update_local "$1" || status=1
   table=$(crustasium-loop standings) || {
-    update_report "$1" "hosts not updated: the gather failed"
+    show_report "$1" "hosts not updated: the gather failed"
     return 1
   }
   while IFS=$'\x1f' read -r name ssh_host login standing unfinished; do
-    case $standing in
-      behind | unknown | not-checkout) names+=("$name") ;;
-      *) [[ $unfinished != 1 ]] || names+=("$name") ;;
+    case $standing:$unfinished in
+      behind:* | unknown:* | not-checkout:* | *:1) names+=("$name") ;;
     esac
   done <<<"$table"
-  ((${#names[@]})) || update_report "$1" "no host to update"
+  ((${#names[@]})) || show_report "$1" "no host to update"
   for name in "${names[@]}"; do
     update_host "$name" "$1" || status=1
   done
@@ -2041,7 +2041,7 @@ picker_list() { # $1 scratch directory
 # was typed, or else the longest prefix those left share where that extends the
 # text. Nothing is printed where there is nothing to complete
 picker_tab() {
-  local command
+  local command typed
   local -a matching=()
   case $FZF_QUERY in
     ":connect "*)
@@ -2049,8 +2049,8 @@ picker_tab() {
       # picker_alias_items leaves empty
       picker_complete connect "$(connect_filter "$FZF_QUERY")" "$(picker_alias_items "$FZF_QUERY" | cut -d$'\x1f' -f7)" ;;
     ":update "*)
-      command=$(trim "${FZF_QUERY#:update}")
-      picker_complete update "$command" "$(host_names | grep -iF -- "$command")" ;;
+      typed=$(trim "${FZF_QUERY#:update}")
+      picker_complete update "$typed" "$(host_names | grep -iF -- "$typed")" ;;
     :*)
       for command in connect update; do
         [[ $command == "${FZF_QUERY#:}"* ]] && matching+=("$command")

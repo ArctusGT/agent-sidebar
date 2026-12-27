@@ -381,7 +381,6 @@ change_loop() { # $1 what: a commit on the working checkout that changes the loo
 }
 
 add_host behind
-rm "$own" 2>/dev/null
 printf '[[host]]\nname = "kept"\nssh = "blocked"\n\n' >>"$run/hosts.toml"
 rm -f "$own" && echo own >"$own"
 start_frame "$tmux_dirs" "$run/home" "$run/hosts.toml"

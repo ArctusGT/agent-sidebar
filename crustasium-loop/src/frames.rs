@@ -362,14 +362,14 @@ fn wrapped(text: &str, width: i64) -> Vec<String> {
             Some(line) if line.chars().count() + 1 + word.len() <= width => {
                 line.push(' ');
                 line.extend(&word);
-                continue;
             }
-            _ => {}
+            _ => {
+                while word.len() > width {
+                    lines.push(word.drain(..width).collect());
+                }
+                lines.push(word.into_iter().collect());
+            }
         }
-        while word.len() > width {
-            lines.push(word.drain(..width).collect());
-        }
-        lines.push(word.into_iter().collect());
     }
     lines
 }
