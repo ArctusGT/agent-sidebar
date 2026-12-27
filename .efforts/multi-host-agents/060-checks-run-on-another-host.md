@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** One command copies a checkout as it stands to another host, runs the check suite there, brings back what failed, and shows as a subagent of the session that ran it
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
