@@ -70,8 +70,8 @@ one of them or in `~`, and `xclip`, a stand-in for Claude Code's image paste
 (below), which `push` leaves off a host with a real one, and removes where an
 earlier push left it. It also holds the `wrap` skill, at
 `~/.claude/skills/wrap/SKILL.md`, which the picker's `:wrap` types into a
-session so its agent reports what is left before it is closed. Where `pi` is on the PATH or in `~/.local/bin`, it holds the pi
-extension too, `pi/crustasium.ts`, put at
+session so its agent reports what is left before it is closed. Where `pi` is on the PATH or in
+`~/.local/bin`, it holds the pi extension too, `pi/crustasium.ts`, put at
 `~/.pi/agent/extensions/crustasium.ts` beside any other extension
 there, which it leaves alone.
 `crustasium push --help` says the rest: the state a host keeps, and its
