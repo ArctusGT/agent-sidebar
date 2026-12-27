@@ -718,6 +718,16 @@ progress_open() { # $1 jobs directory
     "new-pane -d -A -t frame: -x $width -y 3 -X $((window - width)) -Y 0 '$self' progress-view '$1'" >/dev/null 2>&1
 }
 
+# whether the job of process $2 still has a line: its outcome, shown until time
+# $1, or with $1 0, its step, while the process lives
+job_live() { # $1 expiry, $2 pid
+  if (($1)); then
+    ((EPOCHSECONDS < $1))
+  else
+    kill -0 "$2" 2>/dev/null
+  fi
+}
+
 # the overlay's lines for jobs directory $1, wrapped at spaces to $2 cells,
 # into `lines`. Removes the file of an outcome shown long enough and of a job
 # whose process is gone without one
@@ -726,10 +736,7 @@ progress_lines() { # $1 jobs directory, $2 cells
   lines=()
   for file in "$1"/[0-9]*; do
     IFS=$'\x1f' read -r expiry host text 2>/dev/null <"$file" || continue
-    if ((expiry ? EPOCHSECONDS >= expiry : 0)) || { ((!expiry)) && ! kill -0 "${file##*/}" 2>/dev/null; }; then
-      rm -f "$file"
-      continue
-    fi
+    job_live "$expiry" "${file##*/}" || { rm -f "$file"; continue; }
     text="$host: $text"
     while ((${#text} > $2)); do
       head=${text:0:$2 + 1}
@@ -853,8 +860,12 @@ fi
 echo "checkout $checkout at $short"
 # cargo, which builds the loop, is where rustup puts it, which the shell ssh
 # starts need not have on its PATH
-[ $role = host ] || PATH=$PATH:$HOME/.cargo/bin
-if [ $role = host ]; then echo "@step linking"; else echo "@step building and linking"; fi
+if [ $role = host ]; then
+  echo "@step linking"
+else
+  PATH=$PATH:$HOME/.cargo/bin
+  echo "@step building and linking"
+fi
 install_out=$(cd "$checkout" && ./install.sh $role 2>&1) && status=0 || status=$?
 echo "$install_out"
 [ $status = 0 ] || { echo "checkout is at $short, install.sh $role failed ($status)"; exit $install_sh_failed; }
@@ -960,7 +971,7 @@ wait_for_relay_master() { # $1 ssh host, $2 relay session, $3 seconds
   for ((polls = seconds * 2; polls > 0; polls--)); do
     master_up "$host" && return 0
     # a second on with no master, the relay is waiting on its login
-    ((polls != seconds * 2 - 2)) || job_step "$host" "waiting on you: approve the ssh login, or answer the relay in $relay"
+    ((polls == seconds * 2 - 2)) && job_step "$host" "waiting on you: approve the ssh login, or answer the relay in $relay"
     sleep 0.5
   done
   echo "$host: not installed, authentication timed out: its relay opened no connection in ${seconds}s"
@@ -987,15 +998,15 @@ bounded_ssh_true() { # $1 ssh host, $2 seconds
 # install itself, which has no fixed length, is not bounded
 host_authenticated() { # $1 ssh host, $2 relay session or empty
   local host=$1 relay=$2 bound=${CLAUDE_SIDEBAR_AUTH_TIMEOUT:-60}
-  # with no relay, nothing tells an ssh waiting on an approval from a slow one
-  if [[ -n $relay ]] || master_up "$host"; then
-    job_step "$host" connecting
-  else
-    job_step "$host" "connecting: approve the ssh login if asked"
-  fi
   if [[ -n $relay ]]; then
+    job_step "$host" connecting
     wait_for_relay_master "$host" "$relay" "$bound" || return 1
     job_step "$host" connecting # the login is no longer waited on
+  elif master_up "$host"; then
+    job_step "$host" connecting
+  else
+    # with no relay, nothing tells an ssh waiting on an approval from a slow one
+    job_step "$host" "connecting: approve the ssh login if asked"
   fi
   bounded_ssh_true "$host" "$bound"
 }
