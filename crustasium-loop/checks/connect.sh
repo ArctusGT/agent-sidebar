@@ -63,7 +63,7 @@ chmod +x "$run/bin/ssh"
 # the relay: it logs the host it was run for and, a second on, opens the master
 cat >"$run/bin/ssh-tmux" <<STUB
 #!/bin/sh
-echo "\$1 \$TMUX" >>$run/relay.log
+echo "\$1 \$(dirname "\$(dirname "\${TMUX%%,*}")")" >>$run/relay.log
 [ "\$1" = nomaster ] && exit
 sleep 1
 mkdir -p $run/hosts/\$1
@@ -72,6 +72,7 @@ STUB
 chmod +x "$run/bin/ssh-tmux"
 export PATH=$run/bin:$PATH
 
+elapsed_ms() { echo $(( (${EPOCHREALTIME/./} - ${1/./}) / 1000 )); } # $1 EPOCHREALTIME at the start
 not_running() { ! kill -0 "$1" 2>/dev/null; } # $1 pid
 install_host() { "$sidebar" install-host "$@"; } # HOST [COMMIT]; the report goes to stdout
 home_of() { echo "$run/hosts/$1/home"; }
@@ -247,7 +248,7 @@ check "install-host --help says what it changes" grep -q "install.sh" <("$sideba
 export CLAUDE_SIDEBAR_AUTH_TIMEOUT=2
 start=$EPOCHREALTIME
 install_host hang >"$run/hang.out" 2>&1
-elapsed=$(( (${EPOCHREALTIME/./} - ${start/./}) / 1000 ))
+elapsed=$(elapsed_ms "$start")
 check "ssh that never authenticates: the report says authentication timed out" grep -qx 'hang: not installed, authentication timed out after 2s' "$run/hang.out"
 check "it ends within the bound, with a margin, not at the real one" test "$elapsed" -ge 1500 -a "$elapsed" -lt 6000
 check "and nothing is left of it on the host" test ! -e "$(home_of hang)/.local"
@@ -272,14 +273,14 @@ check ":connect writes the host with login = false" grep -qx 'login = false' "$r
 check ":connect runs install-host with the relay session named for the host" grep -q 'install-host --tmux --relay relayed relayed' "$run/run-shell"
 sh -c "$(cat "$run/run-shell")" >/dev/null 2>&1
 check "the relay was opened for the host" test "$(cut -d" " -f1 "$run/relay.log")" = relayed
-check "the relay ran in the check's own tmux, not the usual one" test "$(cut -d" " -f2 "$run/relay.log" | cut -d, -f1 | xargs dirname | xargs dirname)" = "$(cd "$TMUX_TMPDIR" && pwd -P)"
+check "the relay ran in the check's own tmux, not the usual one" test "$(cut -d" " -f2 "$run/relay.log")" = "$(cd "$TMUX_TMPDIR" && pwd -P)"
 check "every ssh of the install came after the master was up" test "$(sort -u "$run/ssh.log")" = 'relayed master=yes'
 check "the install went through" grep -qx "relayed: installed ${second:0:9}" "$run/crustasium.log"
 # a relay that opens no master: the bound passes, nothing is installed
 : >"$run/ssh.log"
 start=$EPOCHREALTIME
 install_host --relay nomaster nomaster >"$run/nomaster.out" 2>&1
-elapsed=$(( (${EPOCHREALTIME/./} - ${start/./}) / 1000 ))
+elapsed=$(elapsed_ms "$start")
 check "a relay that opens no master: authentication timed out, nothing installed" grep -q 'nomaster: not installed, authentication timed out: its relay opened no connection in 2s' "$run/nomaster.out"
 check "it waited out the bound, no more" test "$elapsed" -ge 1500 -a "$elapsed" -lt 6000
 check "and no ssh reached the host" test ! -s "$run/ssh.log"
