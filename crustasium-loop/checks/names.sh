@@ -18,12 +18,13 @@ check() { # $1 description, $2.. test
 # where an old name is the point, by line. install.sh: its header comment (the
 # comment lines before its first line of code), the table of former names, the
 # loop's and the pi extension's old paths and their messages, and the directory
-# move. bin/crustasium: install-host's lookup of a checkout through old links.
+# move. bin/crustasium: install-host's lookup of a checkout through old links, and of
+# a workstation by the loop's old name.
 # The checks: the lines that make or read the old links, state and config paths
 # and the old extension name, the stub host's old sidebar script and what it
 # is asserted to run, and gather.rs's test tuple of the two names
 allowed='^install\.sh:[0-9]+:(    crustasium[a-z-]*\) echo claude-|old_(loop|pi)=|pi_target=|  echo "install\.sh: ~/\.local/bin/claude-sidebar-loop links|move_into "\$(state|config)/crustasium"|.*\.claude-sidebar-loop\.new|    echo "linked ~/\.local/bin/claude-sidebar-loop")'
-allowed+='|^bin/crustasium:[0-9]+:(for name in crustasium-sessions crustasium claude-sessions claude-sidebar; do$|old_names=)'
+allowed+='|^bin/crustasium:[0-9]+:(for name in crustasium-sessions crustasium claude-sessions claude-sidebar; do$|old_names=|if \[ -e "\$bin/crustasium-loop" \] \|\| \[ -e "\$bin/claude-sidebar-loop" \])'
 allowed+='|^crustasium-loop/checks/(install|connect)\.sh:[0-9]+:.*(old_links="claude-|\) echo "\$repo/bin/crustasium|crustasium-loop claude-sidebar-loop"|\.local/bin/claude-sidebar-loop|\$legacy/bin/claude-|= claude-sidebar$|echo "claude-sidebar |= "claude-sidebar \$verb"|\.local/bin/claude-(sessions|sidebar)\b|\$(state|config)/claude-|left ~/\.(local/state|config)/claude-|agent-sidebar\.ts)'
 allowed+='|^crustasium-loop/src/gather\.rs:[0-9]+:.*(\|\| cs=claude-sessions; |join\("claude-sessions"\)|\("claude-sessions", "old"\))'
 allowed+='|^crustasium-loop/checks/names\.sh:'
