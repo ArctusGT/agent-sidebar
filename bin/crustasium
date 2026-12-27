@@ -127,7 +127,12 @@
 #                     bring the host headed HOST in the hosts file to this
 #                     workstation's commit, as `install-host` does, with the
 #                     same refusals. A host listed with `login = false` is
-#                     updated through its relay, opened if none is. With
+#                     updated through its relay, opened if none is. While it
+#                     runs, the host's heading says updating, and after one
+#                     that failed, update failed and why, until a gather shows
+#                     the host matching or the next update. Both come from a
+#                     file in ${XDG_STATE_HOME:-~/.local/state}/crustasium/update.
+#                     With
 #                     --tmux, as the picker's :update runs it, the report goes
 #                     to the log and the summary to tmux's message line
 #   picker-fzf ACTION DIR
@@ -834,6 +839,48 @@ hosts_listed() {
     END { print join("\x1f", $name[$_] // "", $ssh[$_] // "", $login[$_]), "\n" for 0 .. $n }' "$(hosts_file)" 2>/dev/null
 }
 
+# what the loop's heading for $1 says of its update, in a file it reads (see
+# `gather.rs`): `updating PID`, the pid of the run, or `failed` and, on the next
+# line, why. With no $2, the heading says nothing
+mark_update() { # $1 heading name, $2 the file's contents
+  local dir=${XDG_STATE_HOME:-$HOME/.local/state}/crustasium/update
+  if [[ -n $2 ]]; then
+    mkdir -p "$dir" && printf '%s\n' "$2" >"$dir/$1.new" && mv -f "$dir/$1.new" "$dir/$1"
+  else
+    rm -f "$dir/$1"
+  fi
+}
+
+# why an update failed, from its report $2: the summary, less the ssh host $1
+# heading each line, with the first complaint of an install.sh that failed
+update_reason() { # $1 ssh host or empty, $2 report
+  local why=${2##*$'\n'} complaint
+  why=${why#"$1: "}
+  why=${why#not installed, }
+  complaint=$(grep -m1 "^${1:+$1: }install.sh: " <<<"$2")
+  [[ -z $complaint ]] || why="$why: ${complaint#*install.sh: }"
+  printf '%s' "$why"
+}
+
+# run command $4…, which updates the host headed $1 and prints a report ending
+# in its summary, with the heading saying so meanwhile and, where it fails, why
+update_marked() { # $1 heading name, $2 ssh host or empty, $3 1 for --tmux, then the command
+  local name=$1 ssh_host=$2 to_tmux=$3 report status=0
+  shift 3
+  mark_update "$name" "updating $$"
+  kick
+  # a subshell, so the ssh options one install sets do not reach the next
+  report=$("$@" 2>&1) || status=$?
+  if ((status)); then
+    mark_update "$name" "failed"$'\n'"$(update_reason "$ssh_host" "$report")"
+  else
+    mark_update "$name"
+  fi
+  kick
+  update_report "$to_tmux" "$report"
+  return $status
+}
+
 # bring the host headed $1 to this workstation's commit; with $2, tmux's message
 # line gets the summary and the log the report
 update_host() { # $1 name, $2 1 for --tmux
@@ -841,7 +888,7 @@ update_host() { # $1 name, $2 1 for --tmux
   while IFS=$'\x1f' read -r name ssh_host login; do
     [[ $name == "$1" ]] || continue
     ((login)) || relay=$name
-    update_report "$2" "$(install_host "$ssh_host" "" "$relay" 2>&1)"
+    update_marked "$name" "$ssh_host" "$2" install_host "$ssh_host" "" "$relay"
     return
   done < <(hosts_listed)
   update_report "$2" "no host headed $1"
@@ -1596,8 +1643,11 @@ picker_rows() {
     @l = split /\n/, $f[7]; s/\e\[[0-9;]*m//g for @l;
     if ($f[1] eq "" && $f[3] eq "") {
       if ($f[4] eq "") {
-        $l[0] =~ s/\s+unreachable$//; my ($colour) = $f[7] =~ /\e\[1;([0-9;]+)m/;
-        push @heads, [$f[0], $f[2], $l[0], ($f[7] =~ /unreachable/ ? 1 : 0), $colour]
+        # a host is headed by its name, which its relay session takes too; the
+        # marks after it are not part of it
+        my $label = $f[2] eq "" ? "local" : $f[2];
+        my ($colour) = $f[7] =~ /\e\[1;([0-9;]+)m/;
+        push @heads, [$f[0], $f[2], $label, ($l[0] =~ /^\Q$label\E  unreachable/ ? 1 : 0), $colour]
       }
     } else {
       $repo = $f[6] if $f[7] !~ /^  \e\[2m/;

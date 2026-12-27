@@ -8,7 +8,7 @@ use crate::json::{self, Value};
 use crate::session::Session;
 use crate::sessions::{self, Sources};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
@@ -127,6 +127,45 @@ pub struct Health {
     pub standing: Option<Standing>,
     /// the tools the host side needs that the host lacks
     pub missing: Vec<String>,
+    /// the update of this host under way, or the last one, which failed
+    pub update: Option<Update>,
+}
+
+/// What `crustasium update` says of a host in its file, as `mark_update`
+/// writes it; change both.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Update {
+    Running,
+    /// why it failed
+    Failed(String),
+}
+
+impl Update {
+    /// the update the file for heading `name` in `dir` records, if any. A run
+    /// that has gone without saying how it ended counts as none. A failure of
+    /// a host `matching` the workstation is over, and its file removed
+    fn read(dir: &Path, name: &str, matching: bool) -> Option<Update> {
+        let file = dir.join(name);
+        let text = std::fs::read_to_string(&file).ok()?;
+        let (state, reason) = text.split_once('\n').unwrap_or((&text, ""));
+        if let Some(pid) = state.strip_prefix("updating ") {
+            return sessions::alive(&Value::Number(pid.trim().into())).then_some(Update::Running);
+        }
+        if state != "failed" {
+            return None;
+        }
+        if matching {
+            let _ = std::fs::remove_file(&file);
+            return None;
+        }
+        // a host's words are drawn, so none of them may move the cursor
+        Some(Update::Failed(reason.trim_end().replace(char::is_control, " ")))
+    }
+}
+
+/// where `crustasium update` keeps its files
+fn updates_dir() -> PathBuf {
+    Sources::from_env().state.join("update")
 }
 
 impl Health {
@@ -135,7 +174,7 @@ impl Health {
     /// `--host`, the host stands as `Unknown`
     fn of(facts: Option<&Facts>, head: Option<&Head>) -> Health {
         let Some(facts) = facts else {
-            return Health { standing: Some(Standing::Unknown), missing: Vec::new() };
+            return Health { standing: Some(Standing::Unknown), ..Health::default() };
         };
         let standing = match (&facts.commit, head) {
             (None, _) => Some(Standing::NotCheckout),
@@ -143,7 +182,7 @@ impl Health {
             // nothing to compare with
             (Some(_), None) => None,
         };
-        Health { standing, missing: facts.missing.clone() }
+        Health { standing, missing: facts.missing.clone(), update: None }
     }
 }
 
@@ -169,6 +208,12 @@ impl Host {
                     .any(|s| s.get("tmux_pane").as_str() == Some(pane))
             })
             .cloned();
+        let health = Health {
+            // nothing shows this host matching, so a failure stands until
+            // the next update
+            update: Update::read(&updates_dir(), "local", false),
+            ..Health::default()
+        };
         Host {
             label: "local".into(),
             ssh_host: String::new(),
@@ -176,7 +221,7 @@ impl Host {
             down: false,
             sessions: listed(sessions, on_show.as_deref()),
             on_show,
-            health: Health::default(),
+            health,
         }
     }
 }
@@ -704,13 +749,16 @@ impl Remote {
             sessions: Vec::new(),
             health: Health::default(),
         };
+        let mut matching = false;
         if let Answer::Up { sessions, client_pane, facts } = answer {
             if on_show.relays(&self.ssh_host) {
                 host.on_show = client_pane.clone();
             }
             host.sessions = listed(sessions.clone(), host.on_show.as_deref());
             host.health = Health::of(facts.as_ref(), head);
+            matching = head.is_some() && host.health.standing.is_none();
         }
+        host.health.update = Update::read(&updates_dir(), &self.name, matching);
         host
     }
 

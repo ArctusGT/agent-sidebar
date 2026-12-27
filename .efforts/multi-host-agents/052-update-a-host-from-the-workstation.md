@@ -37,7 +37,7 @@ A host on its own checkout is updated only by hand, with a pull and
       commit (validated by: test)
 - [ ] `:update` with no host updates each behind or unknown host in turn, and
       leaves hosts that match alone (validated by: test)
-- [ ] A refused update shows **update failed** with the reason in the
+- [x] A refused update shows **update failed** with the reason in the
       heading (validated by: test)
 - [ ] `:update` on a stub host with the loop installed moves its installed
       checkout to the workstation's commit and reruns `install.sh workstation`,

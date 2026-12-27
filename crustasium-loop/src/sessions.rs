@@ -525,7 +525,7 @@ fn repo(cwd: &str, home: &Path) -> String {
 }
 
 /// whether process `pid` is running, as `kill -0` tells; false for no pid
-fn alive(pid: &Value) -> bool {
+pub fn alive(pid: &Value) -> bool {
     unsafe extern "C" {
         fn kill(pid: i32, signal: i32) -> i32;
     }

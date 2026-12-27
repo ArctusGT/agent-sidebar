@@ -88,6 +88,7 @@ headings() {
     print "$f[7]\n"'
 }
 heading() { headings | grep -E "^$1( |\$)"; } # $1 host
+not_in() { ! grep -q "$1" <(heading "$2"); } # $1 text, $2 host
 
 head_of() { git -C "$1" rev-parse HEAD; }
 home_of() { echo "$run/hosts/$1/home"; }
@@ -118,6 +119,69 @@ check "update HOST leaves a host behind at the workstation's commit" test "$(hea
 check "its report ends in the installed summary" test "$(tail -1 "$run/behind.out")" = "behind: installed $(head_of "$share" | cut -c1-9)"
 check "its heading has no mark" test "$(heading behind)" = behind
 check "an unknown host is refused by name" test "$(update nope 2>&1)" = "no host headed nope"
+
+# a refused update: the heading says so, with the reason, until the host matches
+add_host dirty
+advance third
+echo '# edited' >>"$(clone_of dirty)/bin/crustasium-statusline"
+before=$(head_of "$(clone_of dirty)")
+# the heading with its wrapped lines joined, less the spaces the wrap takes out
+squeezed() { heading "$1" | tr -d ' '; } # $1 host
+update dirty >"$run/dirty.out" 2>&1
+check "a checkout with uncommitted changes: the host is left as it was" test "$(head_of "$(clone_of dirty)")" = "$before"
+check "its heading shows behind and update failed" grep -q '^dirty  behind  update failed ' <(heading dirty)
+check "and the reason" grep -qF "$(echo "uncommitted changes in $(clone_of dirty)" | tr -d ' ')" <(squeezed dirty)
+check "it shows update failed again at the next gather" grep -q '^dirty  behind  update failed ' <(heading dirty)
+git -C "$(clone_of dirty)" checkout -q bin/crustasium-statusline
+# a commit not on the remote
+echo '# unpushed' >>"$co/bin/crustasium-tmux-status"
+git -C "$co" commit -q -am unpushed
+HOME=$run/home "$co/install.sh" workstation >"$run/ws-install.out" 2>&1
+update dirty >"$run/unpushed.out" 2>&1
+check "a commit the remote lacks: the next update's reason takes the last one's place" grep -q 'isnotontheremote' <(squeezed dirty)
+check "and the old reason is gone" not_in 'uncommitted' dirty
+git -C "$co" push -q origin main
+update dirty >"$run/fixed.out" 2>&1
+check "once an update goes through, the heading has no mark" test "$(heading dirty)" = dirty
+# a failure is dropped once a gather shows the host matching
+echo '# edited' >>"$(clone_of current)/bin/crustasium-statusline"
+advance fourth
+update current >/dev/null 2>&1
+check "current: update failed" grep -q 'update failed' <(heading current)
+git -C "$(clone_of current)" checkout -q bin/crustasium-statusline
+git -C "$(clone_of current)" fetch -q origin
+git -C "$(clone_of current)" checkout -q --detach "$(head_of "$share")"
+check "updated by hand, the next gather drops the failure" test "$(heading current)" = current
+check "and it does not come back when the host falls behind" eval 'advance fifth && test "$(heading current)" = "current  behind"'
+
+# while an update runs, the heading says updating
+: >"$run/hosts/behind/hold"
+update behind >"$run/held.out" 2>&1 &
+updating=$!
+for _ in $(seq 100); do grep -q 'behind  behind  updating' <(heading behind) && break; sleep 0.1; done
+check "while an update runs, the heading says updating" test "$(heading behind)" = "behind  behind  updating"
+rm "$run/hosts/behind/hold"
+wait $updating
+check "and once it has, no mark" test "$(heading behind)" = behind
+
+# push's copies are never overwritten or removed: the update fails, saying why
+printf '[[host]]\nname = "pushed"\nssh = "pushed"\n\n' >>"$run/hosts.toml"
+ws "$run/home/.local/bin/crustasium" push pushed >"$run/push.out" 2>&1
+files() { (cd "$(home_of pushed)" && find . -path ./.local/share/crustasium -prune -o -type f -exec cksum {} + | sort); }
+before=$(files)
+check "a pushed host shows not a checkout" test "$(heading pushed)" = "pushed  not a checkout"
+update pushed >"$run/pushed.out" 2>&1
+check "update on it fails, naming a file in the way" grep -q 'isafileofitsown' <(squeezed pushed)
+check "and it is still shown as not a checkout" grep -q '^pushed  not a checkout  update failed ' <(heading pushed)
+check "and none of its files changed" test "$(files)" = "$before"
+
+# --tmux: the summary to tmux's message line, the report to the log
+printf '#!/bin/sh\necho "$@" >>"%s/messages"\n' "$run" >"$run/bin/tmux"
+chmod +x "$run/bin/tmux"
+update --tmux behind
+check "--tmux: the message line gets the summary" grep -q '^display-message behind: up to date at ' "$run/messages"
+check "--tmux: the log gets the report" grep -q '^behind: checkout ' "$run/crustasium.log"
+rm "$run/bin/tmux"
 
 # the picker: :update HOST runs `update --tmux HOST`, and Tab completes the
 # command and the names of the hosts file

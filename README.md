@@ -235,7 +235,9 @@ HEAD: `behind`, `ahead`, `diverged`, or `not a checkout` where its scripts link 
 `push`. It names the tools it lacks (`missing jq`). Both come from
 `crustasium-sessions --host`, which rides the same ssh call as the sessions.
 A host whose script predates `--host` shows `unknown`; a host that matches
-shows nothing.
+shows nothing. While `:update` runs on a host its heading says `updating`, and
+after one that failed, `update failed` and why, on the lines below, until a
+gather shows the host matching or the next update.
 
 ### A session another account runs
 

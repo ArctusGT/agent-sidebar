@@ -23,7 +23,7 @@
 //! Times are in whole minutes, so the rows change only when a session does,
 //! or with the frame while a Clawd moves.
 
-use crate::gather::Host;
+use crate::gather::{Host, Update};
 use crate::pins::Pins;
 use crate::session::{Number, Session, State};
 
@@ -220,7 +220,7 @@ pub fn render(hosts: &[Host], view: &View, frames: usize) -> Vec<String> {
         }
     }
     for (at, host) in hosts.iter().enumerate() {
-        let item = header(host, host_colour(at));
+        let item = header(host, host_colour(at), view.width);
         for frame in &mut out {
             frame.push_str(&item);
         }
@@ -315,9 +315,10 @@ fn render_session(
 
 /// a host's heading: its ssh host and relay session, then its label in
 /// `colour`, `unreachable` if it did not answer, how its checkout stands
-/// against the workstation's where it differs, the tools it lacks, then a
-/// blank second line, so the heading stands apart from the entries
-fn header(host: &Host, colour: &str) -> String {
+/// against the workstation's where it differs, the tools it lacks, and its
+/// update, with why one failed wrapped to `width` columns on the lines below,
+/// then a blank line, so the heading stands apart from the entries
+fn header(host: &Host, colour: &str, width: i64) -> String {
     // the seven fields, then an empty one so the join ends in the tab
     // before the label, as `Entry::new` builds `fields`
     let fields = [&*host.ssh_host, "", &host.relay, "", "", "", "", ""];
@@ -336,8 +337,41 @@ fn header(host: &Host, colour: &str) -> String {
     if !host.health.missing.is_empty() {
         item += &format!("  {}", paint(&format!("missing {}", host.health.missing.join(", ")), RED));
     }
-    // a braille blank (U+2800) for the heading's second line
+    match &host.health.update {
+        None => {}
+        Some(Update::Running) => item += &format!("  {}", paint("updating", YELLOW)),
+        Some(Update::Failed(reason)) => {
+            item += &format!("  {}", paint("update failed", RED));
+            for line in wrapped(reason, width - INDENT.len() as i64) {
+                item += &format!("\n{INDENT}{}", paint(&line, RED));
+            }
+        }
+    }
+    // a braille blank (U+2800) for the heading's last line
     item + "\n\u{2800}\0"
+}
+
+/// `text` as lines of up to `width` characters, broken at spaces, and inside a
+/// word only where it is longer than a line
+fn wrapped(text: &str, width: i64) -> Vec<String> {
+    let width = width.max(1) as usize;
+    let mut lines: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        let mut word: Vec<char> = word.chars().collect();
+        match lines.last_mut() {
+            Some(line) if line.chars().count() + 1 + word.len() <= width => {
+                line.push(' ');
+                line.extend(&word);
+                continue;
+            }
+            _ => {}
+        }
+        while word.len() > width {
+            lines.push(word.drain(..width).collect());
+        }
+        lines.push(word.into_iter().collect());
+    }
+    lines
 }
 
 /// a session's item, less the picture: what goes before and right of each
@@ -1257,7 +1291,7 @@ mod tests {
             sessions: vec![],
             health: Default::default(),
         };
-        let f: Vec<String> = header(&host, BLUE).split('\t').map(String::from).collect();
+        let f: Vec<String> = header(&host, BLUE, 40).split('\t').map(String::from).collect();
         assert_eq!(f[..7], ["remote-1", "", "remote-1", "", "", "", ""]);
     }
 
@@ -1265,11 +1299,17 @@ mod tests {
     fn a_heading_names_how_its_host_stands_and_what_it_lacks() {
         use crate::gather::{Health, Standing};
         let mut host = host_of("remote-1", &[]);
-        let plain = |host: &Host| header(host, BLUE).split_once('\n').unwrap().0.split('\t').last().unwrap().replace(RESET, "");
+        let plain = |host: &Host| header(host, BLUE, 40).split_once('\n').unwrap().0.split('\t').last().unwrap().replace(RESET, "");
         assert!(!plain(&host).contains("  "));
-        host.health = Health { standing: Some(Standing::Behind), missing: vec!["jq".into(), "tmux".into()] };
+        host.health = Health { standing: Some(Standing::Behind), missing: vec!["jq".into(), "tmux".into()], ..Health::default() };
         let line = plain(&host);
         assert!(line.contains("behind") && line.contains("missing jq, tmux"));
+    }
+
+    #[test]
+    fn a_heading_wraps_why_an_update_failed_to_the_width() {
+        assert_eq!(wrapped("not on the remote: push", 10), ["not on the", "remote:", "push"]);
+        assert_eq!(wrapped("in /a/very/long/path", 8), ["in", "/a/very/", "long/pat", "h"]);
     }
 
     #[test]
