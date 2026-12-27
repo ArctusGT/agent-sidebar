@@ -4,8 +4,9 @@
 # a host at the workstation's commit shows no mark, one behind, ahead or
 # diverged (or at a commit the workstation never fetched) shows that word, one
 # whose scripts link into no checkout shows "not a checkout", and one lacking
-# jq shows "missing jq". Also that the facts ride the call that asks for the
-# sessions: each ssh call carries both, so a gather makes no further call.
+# jq shows "missing jq", and one whose script predates `--host` shows
+# "unknown". Also that the facts ride the call that asks for the sessions: each
+# ssh call carries both, so a gather makes no further call.
 #   host-health.sh
 # Environment: BINARY, the crustasium-loop to run (default: this crate's
 # release build, built if absent); SIDEBAR is not used.
@@ -64,6 +65,9 @@ host diverged "$(git -C "$ws" rev-parse side)"
 host lost "$c2"
 git -C "$run/hosts/lost/co" commit -q --allow-empty -m only-here
 host pushed ""
+# a host whose script predates --host answers with its sessions and no facts
+host old ""
+printf '#!/bin/sh\necho\n' >"$run/hosts/old/.local/bin/crustasium-sessions"
 host nojq "$c2"
 path_without jq >"$run/hosts/nojq/path"
 : >"$run/ssh.log"
@@ -86,7 +90,7 @@ heading() {
 }
 settled() { # every host polled at least twice, so each answer is in
   local h
-  for h in current behind ahead diverged lost pushed nojq; do
+  for h in current behind ahead diverged lost pushed old nojq; do
     (( $(grep -c "^$h " "$run/ssh.log") >= 2 )) || return 1
   done
 }
@@ -109,6 +113,7 @@ check "a host ahead shows ahead" test "$(heading ahead)" = "ahead  ahead"
 check "a host that has diverged shows diverged" test "$(heading diverged)" = "diverged  diverged"
 check "a host at a commit the workstation has not fetched shows diverged" test "$(heading lost)" = "lost  diverged"
 check "a host with no checkout shows not a checkout" test "$(heading pushed)" = "pushed  not a checkout"
+check "a host that answers without its facts shows unknown" test "$(heading old)" = "old  unknown"
 check "a host lacking jq shows jq as missing" test "$(heading nojq)" = "nojq  missing jq"
 # the workstation fetches the commit it lacked: the host now stands ahead
 lost_is_ahead() { [[ $(heading lost) == "lost  ahead" ]]; }

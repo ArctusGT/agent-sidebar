@@ -221,7 +221,8 @@ the sidebar started is listed with no sessions. A host's heading also says where
 against the workstation's HEAD (`behind`, `ahead`, `diverged`, or `not a checkout` where its scripts link
 into none, as after a `push`) and which tools it lacks (`missing jq`), from
 `crustasium-sessions --host`, which rides the same ssh call as the sessions;
-nothing shows for a host that matches. The list comes from the same
+`unknown` for a host whose script predates it; nothing shows for a host that
+matches. The list comes from the same
 session files and process table read in-process on the workstation, rebuilt
 every second and at once when a tmux client changes session or window, and from
 `crustasium-sessions` on each remote host. Each remote host is polled on its own,

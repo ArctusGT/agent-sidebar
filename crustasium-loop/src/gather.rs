@@ -102,6 +102,8 @@ pub enum Standing {
     Diverged,
     /// the host's scripts link into no checkout
     NotCheckout,
+    /// the host answered without its facts: its script predates `--host`
+    Unknown,
 }
 
 impl Standing {
@@ -112,6 +114,7 @@ impl Standing {
             Standing::Ahead => "ahead",
             Standing::Diverged => "diverged",
             Standing::NotCheckout => "not a checkout",
+            Standing::Unknown => "unknown",
         }
     }
 }
@@ -669,14 +672,17 @@ impl Remote {
                 host.on_show = client_pane.clone();
             }
             host.sessions = listed(sessions.clone(), host.on_show.as_deref());
-            if let Some(facts) = facts {
-                host.health.missing = facts.missing.clone();
-                host.health.standing = match (&facts.commit, head) {
-                    (None, _) => Some(Standing::NotCheckout),
-                    (Some(commit), Some(head)) => head.standing(commit),
-                    // nothing to compare with
-                    (Some(_), None) => None,
-                };
+            match facts {
+                None => host.health.standing = Some(Standing::Unknown),
+                Some(facts) => {
+                    host.health.missing = facts.missing.clone();
+                    host.health.standing = match (&facts.commit, head) {
+                        (None, _) => Some(Standing::NotCheckout),
+                        (Some(commit), Some(head)) => head.standing(commit),
+                        // nothing to compare with
+                        (Some(_), None) => None,
+                    };
+                }
             }
         }
         host

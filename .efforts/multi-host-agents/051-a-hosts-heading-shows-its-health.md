@@ -21,6 +21,8 @@ missing. Either surfaces only as a broken or empty host.
   checkout**, compared with the workstation's HEAD, and says nothing where
   they match. It names each missing tool.
 - A host whose commit the workstation has not fetched counts as diverged.
+- A host that answered without its facts, its `crustasium-sessions` predating
+  the request, is marked **unknown**, in the colour of the other marks.
 
 **Key interfaces:**
 - `crustasium-sessions`' output, gaining the host's commit and missing tools
