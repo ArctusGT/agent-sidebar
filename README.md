@@ -153,6 +153,11 @@ the host's `name`, which Tab completes. `:update` alone updates every host
 whose heading says `behind`, `unknown` or `not a checkout`, one at a time.
 `crustasium update --help` says the rest.
 
+A host with the loop installed is a workstation itself. `:update` moves its
+installed checkout, `~/.local/share/crustasium`, and runs `install.sh
+workstation` there, rebuilding its loop, and leaves its working checkout as it
+is. A sidebar already running there keeps the old loop until it restarts.
+
 A relay's client on its host is recorded there, by pid, as
 `@relay_client_<workstation>` (the workstation being `CLAUDE_SIDEBAR_WORKSTATION`,
 else `uname -n` up to its first `.`, each byte but a letter, digit or `_` made

@@ -228,7 +228,11 @@
 #                     public repository, https://github.com/ArctusGT/crustasium,
 #                     to ~/.local/share/crustasium.
 #                     It fetches, checks out COMMIT (detached) and runs
-#                     `install.sh host`, which links what host-side lists.
+#                     `install.sh host`, which links what host-side lists. A
+#                     host with the loop installed is a workstation: its
+#                     checkout is ~/.local/share/crustasium, whatever its links
+#                     point into, and `install.sh workstation` runs there,
+#                     which builds the loop.
 #                     Also puts host-settings.json at ~/.claude/settings.json
 #                     where the host has none (a link counts as one); a host
 #                     that has one keeps it, and the report says it differs.
@@ -650,11 +654,16 @@ url=https://github.com/ArctusGT/crustasium
 short=$(printf %s "$commit" | cut -c1-9)
 bin=$HOME/.local/bin
 command -v git >/dev/null 2>&1 || { echo "no git on the PATH of the host: nothing changed"; echo "not installed, no git"; exit 1; }
+# a host with the loop, by either name, is itself a workstation: it installs as
+# one, in its installed checkout, whatever its links point into, which leaves a
+# working checkout of its own as it is
+role=host
 checkout=
+if [ -e "$bin/crustasium-loop" ] || [ -e "$bin/claude-sidebar-loop" ]; then role=workstation; fi
 # a checkout is found through a link one of the commands makes into it: the
 # names each command links, then the older names an earlier install left
 for name in crustasium-sessions crustasium claude-sessions claude-sidebar; do
-  [ -L "$bin/$name" ] || continue
+  [ $role = host ] && [ -L "$bin/$name" ] || continue
   dir=$(cd "$(dirname "$(readlink "$bin/$name")")/.." 2>/dev/null && pwd -P) || continue
   [ -e "$dir/.git" ] && { checkout=$dir; break; }
 done
@@ -692,9 +701,12 @@ if [ $cloning = 1 ]; then
   trap - EXIT
 fi
 echo "checkout $checkout at $short"
-install_out=$(cd "$checkout" && ./install.sh host 2>&1) && status=0 || status=$?
+# cargo, which builds the loop, is where rustup puts it, which the shell ssh
+# starts need not have on its PATH
+[ $role = host ] || PATH=$PATH:$HOME/.cargo/bin
+install_out=$(cd "$checkout" && ./install.sh $role 2>&1) && status=0 || status=$?
 echo "$install_out"
-[ $status = 0 ] || { echo "checkout is at $short, install.sh host failed ($status)"; exit 1; }
+[ $status = 0 ] || { echo "checkout is at $short, install.sh $role failed ($status)"; exit 1; }
 settings_kept=0
 settings_written=0
 settings=$HOME/.claude/settings.json

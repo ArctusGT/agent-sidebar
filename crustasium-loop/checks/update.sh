@@ -227,6 +227,39 @@ update >"$run/none.out" 2>&1
 check "with no host to update, it says so and installs nowhere" test "$(tail -1 "$run/none.out")" = "no host to update" -a ! -s "$run/installs.log"
 cp "$run/hosts.all" "$run/hosts.toml"
 
+# a host that is itself a workstation: its installed checkout moves and reruns
+# `install.sh workstation`; its working checkout is left alone
+# a host named $1 with a working checkout of its own at the commit installed
+add_clone_host() { # $1 name
+  printf '[[host]]\nname = "%s"\nssh = "%s"\n\n' "$1" "$1" >>"$run/hosts.toml"
+  mkdir -p "$(home_of "$1")"
+  git clone -q "$run/remote.git" "$(home_of "$1")/work"
+}
+on_host() { env HOME="$(home_of "$1")" "${@:2}"; } # $1 host, then the command
+# what a working checkout holds: its commit, branch and changes
+state_of() { git -C "$1" rev-parse HEAD; git -C "$1" branch --show-current; git -C "$1" status --porcelain; }
+links_into_clone() { [[ $(readlink "$(home_of "$1")/.local/bin/crustasium") == "$(clone_of "$1")/bin/crustasium" ]]; } # $1 host
+built() { grep -qxF -- "$(clone_of "$1")/crustasium-loop/Cargo.toml" "$run/cargo.log"; } # $1 host
+
+add_clone_host linux-ws
+on_host linux-ws "$(home_of linux-ws)/work/install.sh" workstation >"$run/linux-ws.add.out" 2>&1
+# one installed before workstations had a checkout of their own: its links are
+# into its working checkout
+add_clone_host old-ws
+on_host old-ws "$(home_of old-ws)/work/install.sh" host >"$run/old-ws.add.out" 2>&1
+printf 'an earlier loop\n' >"$(home_of old-ws)/.local/bin/crustasium-loop"
+advance seventh
+for h in linux-ws old-ws; do
+  state_of "$(home_of $h)/work" >"$run/$h.work"
+  : >"$run/cargo.log"
+  update $h >"$run/$h.out" 2>&1
+  check "$h: the installed checkout is at the workstation's commit" test "$(head_of "$(clone_of $h)")" = "$(head_of "$share")"
+  check "$h: install.sh workstation reran there, building its loop" built $h
+  check "$h: its links are into the installed checkout" links_into_clone $h
+  check "$h: its working checkout is as it was" cmp -s "$run/$h.work" <(state_of "$(home_of $h)/work")
+  check "$h: the report ends in the installed summary" test "$(tail -1 "$run/$h.out")" = "$h: installed $(head_of "$share" | cut -c1-9)"
+done
+
 # the picker: :update HOST runs `update --tmux HOST`, and Tab completes the
 # command and the names of the hosts file
 picker_command() { # $1 the text after `:`; prints what tmux was asked to do
