@@ -130,8 +130,9 @@ pub struct Health {
 }
 
 impl Health {
-    /// what a heading says of a host that answered with `facts`, none where its
-    /// script predates `--host`, as compared with the workstation's `head`
+    /// what a heading says of a host that answered with `facts`, as compared
+    /// with the workstation's `head`; with none, its script predating
+    /// `--host`, the host stands as `Unknown`
     fn of(facts: Option<&Facts>, head: Option<&Head>) -> Health {
         let Some(facts) = facts else {
             return Health { standing: Some(Standing::Unknown), missing: Vec::new() };
