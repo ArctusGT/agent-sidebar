@@ -992,7 +992,10 @@ host_authenticated() { # $1 ssh host, $2 relay session or empty
   else
     job_step "$host" "connecting: approve the ssh login if asked"
   fi
-  [[ -z $relay ]] || wait_for_relay_master "$host" "$relay" "$bound" || return 1
+  if [[ -n $relay ]]; then
+    wait_for_relay_master "$host" "$relay" "$bound" || return 1
+    job_step "$host" connecting # the login is no longer waited on
+  fi
   bounded_ssh_true "$host" "$bound"
 }
 

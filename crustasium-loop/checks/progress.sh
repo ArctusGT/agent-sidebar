@@ -59,7 +59,8 @@ cat >"$run/host/slow" <<'HOST'
 echo "@step fetching"; sleep 5
 echo "up to date at 123abc"
 HOST
-cp "$run/host/slow" "$run/host/waits"
+# its first step comes late, so what shows once its relay has logged in is seen
+{ echo 'sleep 2'; cat "$run/host/slow"; } >"$run/host/waits"
 cat >"$run/host/hangs" <<HOST
 echo \$\$ >$run/hangs.pid
 echo "@step linking"; exec sleep 60
@@ -161,7 +162,9 @@ wait_for "which closes when both are done" 14 no_float
 # a relay that has not logged in: the job says it is waiting on the Maintainer
 connect --relay waits waits
 wait_for "a relay with no master: the overlay says the login is waited on" 4 shows "waits: waiting on you: approve the ssh login"
-wait_for "and it goes on once logged in" 8 shows "waits: fetching"
+wait_for "once logged in it says connecting" 8 shows "waits: connecting"
+check "and no longer asks for the login" not shows "waiting on you"
+wait_for "and it goes on to the host's steps" 8 shows "waits: fetching"
 wait_for "the overlay closes" 14 no_float
 
 # a job whose process dies leaves no line
