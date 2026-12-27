@@ -4,7 +4,7 @@
 # the overlay closes; a failure's reason stays on show before it does; typing
 # in the frame's right pane reaches it while the overlay shows, after a click
 # on the overlay too; two jobs have a line each in one overlay; a relay waiting
-# on its login says so; and a job that dies leaves no line.
+# on its login says so; and a job that dies says it stopped before it goes.
 #   progress.sh (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # The install is a stub: a stub ssh prints a host's steps and summary. Changes
 # nothing outside its temporary directory; its three tmux servers are its own.
@@ -167,11 +167,17 @@ check "and no longer asks for the login" not shows "waiting on you"
 wait_for "and it goes on to the host's steps" 8 shows "waits: fetching"
 wait_for "the overlay closes" 14 no_float
 
-# a job whose process dies leaves no line
+# a job whose process dies says it stopped, for as long as any outcome
 connect hangs
 wait_for "a job killed: its step shows first" 5 shows "hangs: linking"
 job=$(ls "$run/state/crustasium/jobs")
 kill -9 "$job"
-wait_for "then the overlay closes" 4 no_float
+wait_for "it says it stopped before it finished" 4 shows "hangs: stopped before it finished"
+stopped_at=$(now_ms)
+check "in place of its step" not shows "hangs: linking"
+wait_for "then the overlay closes" 9 no_float
+shown=$(($(now_ms) - stopped_at))
+check "after showing that a few seconds (${shown}ms)" test "$shown" -ge 3500 -a "$shown" -lt 8000
+check "and the job is no longer recorded" test -z "$(ls "$run/state/crustasium/jobs")"
 kill "$(cat "$run/hangs.pid")" 2>/dev/null
 exit $fail

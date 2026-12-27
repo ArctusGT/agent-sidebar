@@ -293,8 +293,9 @@
 #                     ${XDG_STATE_HOME:-~/.local/state}/crustasium/jobs. A job
 #                     opens it as it reports, and never gives it focus; a click
 #                     on it gives the focus straight back. A finished job's
-#                     outcome stays 5s, one whose process died is dropped, and
-#                     with no job left the pane closes
+#                     outcome stays 5s; a job whose process died with no
+#                     outcome gets one, that it stopped before it finished.
+#                     With no job left the pane closes
 #   keys frame        apply the keybindings file: bind the frame's keys in the
 #                     tmux it runs under (the frame's conf calls it, and a
 #                     reload of that conf calls it again). The file is
@@ -693,11 +694,15 @@ progress_pattern='*progress-view*'
 # report this process's job from here on: job_step and job_end write its line
 job_start() { job_file=$(jobs_dir)/$$; mkdir -p "${job_file%/*}"; }
 
-# write this job's line whole, and open the overlay where the frame has none
+# write the line of job file $1 whole
+job_record() { # $1 file, $2 expiry, $3 host, $4 text
+  printf '%s\x1f%s\x1f%s\n' "$2" "$3" "$4" >"${1%/*}/.$$" && mv -f "${1%/*}/.$$" "$1"
+}
+
+# write this job's line, and open the overlay where the frame has none
 job_write() { # $1 expiry, $2 host, $3 text
   [[ -n $job_file ]] || return 0
-  printf '%s\x1f%s\x1f%s\n' "$1" "$2" "$3" >"${job_file%/*}/.$$" &&
-    mv -f "${job_file%/*}/.$$" "$job_file"
+  job_record "$job_file" "$@"
   progress_open "${job_file%/*}"
 }
 job_step() { job_write 0 "$1" "$2"; }                             # $1 host, $2 step
@@ -730,14 +735,26 @@ job_live() { # $1 expiry, $2 pid
 }
 
 # the overlay's lines for jobs directory $1, wrapped at spaces to $2 cells,
-# into `lines`. Removes the file of an outcome shown long enough and of a job
-# whose process is gone without one
+# into `lines`. A job whose process is gone without an outcome is given one in
+# its file, and an outcome shown long enough has its file removed
 progress_lines() { # $1 jobs directory, $2 cells
   local file expiry host text head
   lines=()
   for file in "$1"/[0-9]*; do
     IFS=$'\x1f' read -r expiry host text 2>/dev/null <"$file" || continue
-    job_live "$expiry" "${file##*/}" || { rm -f "$file"; continue; }
+    if ! job_live "$expiry" "${file##*/}"; then
+      # a job gone writes no more, so read again for its last line: it may have
+      # ended since the first read
+      IFS=$'\x1f' read -r expiry host text 2>/dev/null <"$file" || continue
+      if ((!expiry)); then
+        # the expiry is stored, so a later tick or viewer does not extend it
+        expiry=$((EPOCHSECONDS + job_linger)) text="stopped before it finished"
+        job_record "$file" "$expiry" "$host" "$text"
+      elif ! job_live "$expiry" "${file##*/}"; then
+        rm -f "$file"
+        continue
+      fi
+    fi
     text="$host: $text"
     while ((${#text} > $2)); do
       head=${text:0:$2 + 1}
