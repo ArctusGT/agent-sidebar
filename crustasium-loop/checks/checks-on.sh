@@ -110,6 +110,11 @@ for n in 1 2 3 4 5 6; do
 sleep 1
 STUB
 done
+# a writer whose reader has gone is ended by SIGPIPE, 141, not left to fail
+stub pipe.sh <<'STUB'
+yes 2>/dev/null | head -1 >/dev/null
+[[ ${PIPESTATUS[0]} == 141 ]] || { echo "FAIL  SIGPIPE is ignored"; exit 1; }
+STUB
 # a process that leaves the check's group and session, as a tmux server does
 stub daemon.sh <<'STUB'
 pwd >"$SEEN/tree"
@@ -210,6 +215,14 @@ reset
 out=$(on remote-1 noexit.sh 2>&1); status=$?
 check "a check that never records an exit status fails the run" \
   test "$status" = 1 -a "$(grep -c '^FAIL  noexit.sh$' <<<"$out")" = 1
+
+reset
+out=$(on remote-1 pipe.sh 2>&1); status=$?
+check "a check runs with SIGPIPE as usual" grep -qx 'ok    pipe.sh' <<<"$out"
+
+reset
+on remote-1 daemon.sh 2>&1 | true
+check "a run whose output is closed leaves nothing" within 20 nothing_left
 
 reset
 on remote-1 daemon.sh >/dev/null 2>&1

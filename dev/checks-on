@@ -99,7 +99,9 @@ on_host() {
   local commit=$2 status caller_watch_pid tries
   shift 2
   exec 4>&1 1>&2
-  trap '' PIPE
+  # caught rather than ignored: a command this script starts gets SIGPIPE's
+  # default back, where an ignored one stays ignored in every check
+  trap : PIPE
   trap 'reap; rm -rf "$dir"' EXIT
   trap 'exit 1' HUP INT TERM
 
