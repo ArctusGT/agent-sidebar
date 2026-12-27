@@ -19,6 +19,9 @@ This project will be published, so tracked files name these roles and never a
 real host: checks, fixtures and slices write `remote-1`, `rpi-1` and `iot-1`
 for remote hosts, `linux-ws` for the Omarchy workstation and `ops` for an
 account on a remote host. `CLAUDE.local.md` maps them to real names.
+The GitHub account the project and its kit are published under is the one
+real name tracked files hold: it is already in `.gitmodules` and in every
+commit's author.
 
 A remote host may carry a system tmux that aborts on `capture-pane`, taking
 every session with it. Reach tmux there only through a PATH holding
