@@ -50,7 +50,8 @@ That installs the sidebar under `~/.local/share/crustasium`.
 role), or a target already holding a file or a link elsewhere, and then
 changes nothing. A second run prints `nothing to change`.
 
-A remote host needs no clone and no build. From the workstation:
+A remote host that runs only the host side needs no clone and no build. From
+the workstation:
 
     crustasium push HOST
 
@@ -60,7 +61,7 @@ picker runs `crustasium install-host --tmux --relay NAME HOST` instead (NAME
 is the host's table name), at the workstation's HEAD, which must be on the
 host's origin first (GitHub, for a fresh clone). `install-host --help` says the
 rest. The host side is what `host-side` lists, which `install.sh host` links
-from the checkout on the host itself and `push` copies as files:
+from a checkout on the host and `push` copies as files:
 `crustasium-sessions`, the three scripts the hooks and status line call
 (`crustasium-state`, `crustasium-statusline`, `crustasium-tmux-status`),
 `crustasium`, which the workstation runs there as
@@ -146,6 +147,19 @@ gather. The new host runs the hook side once `:connect` has installed it there
 (its summary, such as `HOST: installed 1a2b3c4d5`, shows in tmux's message
 line, and the whole report is in `${TMPDIR:-/tmp}/crustasium.log`).
 
+`:update HOST` in the picker brings a host already listed to the workstation's
+commit, through the same install as `:connect` and with the same refusals. HOST
+is the host's `name`, which Tab completes. `:update` alone does it for this
+workstation and then for every host that needs it. `crustasium update --help`
+says which those are and what is refused.
+
+A host with the loop installed is a workstation itself. `:connect` and
+`:update` work in its installed checkout, `~/.local/share/crustasium`, cloning
+it where there is none, run `install.sh workstation` there, which builds its
+loop, and leave its working checkout as it is. Where either rebuilds a loop
+there, or `:update` rebuilds this workstation's, the running sidebar is
+restarted so that it runs it (`crustasium restart-sidebar`).
+
 A relay's client on its host is recorded there, by pid, as
 `@relay_client_<workstation>` (the workstation being `CLAUDE_SIDEBAR_WORKSTATION`,
 else `uname -n` up to its first `.`, each byte but a letter, digit or `_` made
@@ -229,7 +243,12 @@ HEAD: `behind`, `ahead`, `diverged`, or `not a checkout` where its scripts link 
 `push`. It names the tools it lacks (`missing jq`). Both come from
 `crustasium-sessions --host`, which rides the same ssh call as the sessions.
 A host whose script predates `--host` shows `unknown`; a host that matches
-shows nothing.
+shows no standing. While `:update` runs on a host its heading says `updating`.
+After one that failed it says `update failed` and why, on the lines below,
+until a gather shows the host matching or the next update; where `install.sh`
+was what failed, until an `:update` or `:connect` of that host succeeds.
+A failure under `local` stays until a later bare `:update` or `install.sh
+workstation` there succeeds.
 
 ### A session another account runs
 

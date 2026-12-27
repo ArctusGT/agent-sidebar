@@ -8,7 +8,7 @@ use crate::json::{self, Value};
 use crate::session::Session;
 use crate::sessions::{self, Sources};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
@@ -107,6 +107,18 @@ pub enum Standing {
 }
 
 impl Standing {
+    /// what `standings` prints for it, which `crustasium update` reads, so a
+    /// heading's words can change without changing which hosts update
+    fn key(self) -> &'static str {
+        match self {
+            Standing::Behind => "behind",
+            Standing::Ahead => "ahead",
+            Standing::Diverged => "diverged",
+            Standing::NotCheckout => "not-checkout",
+            Standing::Unknown => "unknown",
+        }
+    }
+
     /// the word a heading shows
     pub fn word(self) -> &'static str {
         match self {
@@ -127,6 +139,70 @@ pub struct Health {
     pub standing: Option<Standing>,
     /// the tools the host side needs that the host lacks
     pub missing: Vec<String>,
+    /// the update of this host under way, or the last one, which failed
+    pub update: Option<Update>,
+}
+
+/// What `crustasium update` says of a host in its files, as `update_marked`
+/// writes them; change both.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Update {
+    Running,
+    /// why it failed
+    Failed(String),
+    /// the last failure of a host whose `install.sh` failed, after its
+    /// checkout had moved, and has had no install succeed since: its commit
+    /// may match, but it is not installed
+    Unfinished(String),
+}
+
+impl Update {
+    /// this workstation's update. Its file is apart from the hosts', so no
+    /// host's name can reach it, and its failure stands until an update or
+    /// `install.sh` clears it
+    fn local() -> Option<Update> {
+        Update::read(&updates_dir().join("local"), None, false)
+    }
+
+    /// the update of the hosts file's host `name`
+    fn of_host(name: &str, matching: bool) -> Option<Update> {
+        let dir = updates_dir();
+        let unfinished = dir.join("unfinished").join(name);
+        Update::read(&dir.join("hosts").join(name), Some(&unfinished), matching)
+    }
+
+    /// the update `file` and the marker `unfinished` record, if any. A run
+    /// under way comes first; one that has gone without saying how it ended
+    /// counts as none. The marker holds the last failure's reason, and stands
+    /// whatever the host's commit is. Any other failure of a host `matching`
+    /// the workstation is over, and its file removed
+    fn read(file: &Path, unfinished: Option<&Path>, matching: bool) -> Option<Update> {
+        let text = std::fs::read_to_string(file).unwrap_or_default();
+        let (state, reason) = text.split_once('\n').unwrap_or((&text, ""));
+        if let Some(pid) = state.strip_prefix("updating ")
+            && sessions::alive(&Value::Number(pid.trim().into()))
+        {
+            return Some(Update::Running);
+        }
+        // a host's words are drawn, so none of them may move the cursor
+        let drawable = |reason: &str| reason.trim_end().replace(char::is_control, " ");
+        if let Some(why) = unfinished.and_then(|marker| std::fs::read_to_string(marker).ok()) {
+            return Some(Update::Unfinished(drawable(&why)));
+        }
+        match state {
+            "failed" if matching => {
+                let _ = std::fs::remove_file(file);
+                None
+            }
+            "failed" => Some(Update::Failed(drawable(reason))),
+            _ => None,
+        }
+    }
+}
+
+/// where `crustasium update` keeps its files
+fn updates_dir() -> PathBuf {
+    Sources::from_env().state.join("update")
 }
 
 impl Health {
@@ -135,7 +211,7 @@ impl Health {
     /// `--host`, the host stands as `Unknown`
     fn of(facts: Option<&Facts>, head: Option<&Head>) -> Health {
         let Some(facts) = facts else {
-            return Health { standing: Some(Standing::Unknown), missing: Vec::new() };
+            return Health { standing: Some(Standing::Unknown), ..Health::default() };
         };
         let standing = match (&facts.commit, head) {
             (None, _) => Some(Standing::NotCheckout),
@@ -143,7 +219,7 @@ impl Health {
             // nothing to compare with
             (Some(_), None) => None,
         };
-        Health { standing, missing: facts.missing.clone() }
+        Health { standing, missing: facts.missing.clone(), update: None }
     }
 }
 
@@ -169,6 +245,10 @@ impl Host {
                     .any(|s| s.get("tmux_pane").as_str() == Some(pane))
             })
             .cloned();
+        let health = Health {
+            update: Update::local(),
+            ..Health::default()
+        };
         Host {
             label: "local".into(),
             ssh_host: String::new(),
@@ -176,7 +256,7 @@ impl Host {
             down: false,
             sessions: listed(sessions, on_show.as_deref()),
             on_show,
-            health: Health::default(),
+            health,
         }
     }
 }
@@ -216,8 +296,31 @@ impl OnShow {
 
 /// every host, this one first, once every remote has answered or failed to
 pub fn gather() -> Vec<Host> {
-    let on_show = on_show();
+    gather_from(&remotes())
+}
+
+/// the hosts file's hosts, one line each, in its order: name, ssh host, and 0
+/// where it says `login = false`, else 1, joined by \x1f
+pub fn hosts_table() -> String {
+    remotes().iter().map(|remote| remote.table_line() + "\n").collect()
+}
+
+/// `hosts_table` from a gather: each line followed by the host's standing
+/// (`Standing::key`, empty where it matches or did not answer) and 1 where its
+/// last update left its install unfinished, else 0
+pub fn standings_table() -> String {
     let remotes = remotes();
+    // this host, listed first, is none of the hosts file's
+    remotes
+        .iter()
+        .zip(gather_from(&remotes).into_iter().skip(1))
+        .map(|(remote, host)| remote.standing_line(&host.health) + "\n")
+        .collect()
+}
+
+/// `gather`, of `remotes`
+fn gather_from(remotes: &[Remote]) -> Vec<Host> {
+    let on_show = on_show();
     let command = remote_command(&workstation());
     let head = Head::read();
     thread::scope(|scope| {
@@ -691,6 +794,22 @@ fn assignment<'a>(line: &'a str, key: &str) -> Option<&'a str> {
 }
 
 impl Remote {
+    /// its line of `hosts_table`
+    fn table_line(&self) -> String {
+        [&*self.name, &*self.ssh_host, if self.login { "1" } else { "0" }].join("\x1f")
+    }
+
+    /// its line of `standings_table`, as `health` stands
+    fn standing_line(&self, health: &Health) -> String {
+        let unfinished = matches!(health.update, Some(Update::Unfinished(_)));
+        [
+            &*self.table_line(),
+            health.standing.map_or("", Standing::key),
+            if unfinished { "1" } else { "0" },
+        ]
+        .join("\x1f")
+    }
+
     /// the host as `answer` has it: down if ssh failed, with its sessions if
     /// it answered, and neither if it has not. Its pane on show is set only
     /// where the frame's right pane shows its relay window
@@ -704,13 +823,16 @@ impl Remote {
             sessions: Vec::new(),
             health: Health::default(),
         };
+        let mut matching = false;
         if let Answer::Up { sessions, client_pane, facts } = answer {
             if on_show.relays(&self.ssh_host) {
                 host.on_show = client_pane.clone();
             }
             host.sessions = listed(sessions.clone(), host.on_show.as_deref());
             host.health = Health::of(facts.as_ref(), head);
+            matching = head.is_some() && host.health.standing.is_none();
         }
+        host.health.update = Update::of_host(&self.name, matching);
         host
     }
 
@@ -887,6 +1009,18 @@ mod tests {
         assert_eq!(sanitized("glen's mac-1"), "glen_s_mac_1");
         assert_eq!(sanitized(""), "");
         assert_eq!(sanitized("café"), "caf__");
+    }
+
+    #[test]
+    fn a_standing_line_names_the_standing_apart_from_the_headings_words() {
+        let remote = &parse_remotes("[[host]]\nname = \"a\"\nssh = \"b\"\nlogin = false\n")[0];
+        assert_eq!(remote.table_line(), "a\x1fb\x1f0");
+        let health = Health {
+            standing: Some(Standing::NotCheckout),
+            update: Some(Update::Unfinished("why".into())),
+            ..Health::default()
+        };
+        assert_eq!(remote.standing_line(&health), "a\x1fb\x1f0\x1fnot-checkout\x1f1");
     }
 
     #[test]

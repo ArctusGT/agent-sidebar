@@ -8,9 +8,12 @@
 # installed checkout's origin is the working checkout's, where it has one, and
 # an uncommitted edit is not installed. On a workstation nothing links into the
 # checkout it ran from. Links that an earlier install made into another
-# checkout are pointed at the installed one. Run from the installed checkout,
-# as `crustasium install-host` does on a remote, it installs what is checked
-# out there. A host needs no checkout: `crustasium push` from a workstation
+# checkout are pointed at the installed one. The checkout `workstation` ran
+# from is recorded in the installed one, in .git/crustasium-working-checkout,
+# where `crustasium update` finds it again. A successful `workstation` removes
+# the record of a failed update of this workstation. Run from the installed
+# checkout, as `crustasium install-host` does on a remote, it installs what is
+# checked out there. A host needs no checkout: `crustasium push` from a workstation
 # puts on it what `host` links, as listed in `host-side`. Also points the
 # checkout it ran from, and the installed one, at dev/githooks
 # (core.hooksPath), which git never takes up from a pull: post-merge there
@@ -168,6 +171,10 @@ hop_to_share() {
     git -C "$share" fetch -q "$repo" "$commit" &&
       git -C "$share" checkout -q --detach "$commit" || { echo "install.sh: could not check out ${commit:0:9} in $(shown "$share")" >&2; exit 1; }
     echo "checkout $(shown "$share") at ${commit:0:9}"
+  fi
+  # where `crustasium update` finds this checkout again
+  if [[ $(cat "$share/.git/crustasium-working-checkout" 2>/dev/null) != "$repo" ]]; then
+    printf '%s\n' "$repo" >"$share/.git/crustasium-working-checkout" || exit 1
   fi
   "$share/install.sh" workstation || exit $?
   if [[ -z $hooks ]]; then
@@ -332,4 +339,8 @@ if [[ -z $hooks ]]; then
   echo "set this checkout's core.hooksPath to dev/githooks"
   changed=1
 fi
+# an install that succeeds ends this workstation's failed `crustasium update`,
+# as its heading shows it
+failed=$state/crustasium/update/local
+[[ $role != workstation || $(head -n 1 "$failed" 2>/dev/null) != failed ]] || rm -f "$failed"
 (( changed )) || echo "install.sh: nothing to change"

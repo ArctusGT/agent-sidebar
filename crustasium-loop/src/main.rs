@@ -46,6 +46,12 @@ changed, through afplay, pw-play or paplay, whichever the host has first;
 CLAUDE_SIDEBAR_CHIME=off turns them off.
 crustasium starts it; it runs until killed or its terminal closes.
 crustasium-loop rows: gather once and print the list, as it is drawn.
+crustasium-loop hosts: print the hosts file's hosts, one line each, fields
+split by \\x1f: name, ssh host, and 0 where it says login = false, else 1.
+crustasium-loop standings: gather once, as rows does, and print the same lines,
+each followed by the host's standing (behind, ahead, diverged, not-checkout or
+unknown; empty where it matches or did not answer) and 1 where an update left
+its install unfinished, else 0. What `crustasium update` reads.
 crustasium-loop sessions: print this host's sessions, as crustasium-sessions
 does.
 A gather reads this host's sessions from the state files in
@@ -84,6 +90,8 @@ fn main() {
                 println!("{session}");
             }
         }
+        "hosts" => print_table(gather::hosts_table()),
+        "standings" => print_table(gather::standings_table()),
         "rows" => {
             let rows = render(&gather::gather(), &view_for(warn_level()), 1);
             if let Err(err) = io::stdout().write_all(&rows[0].bytes) {
@@ -97,6 +105,14 @@ fn main() {
             },
             warn_level(),
         ),
+    }
+}
+
+/// prints `table`, exiting 1 where it cannot be written
+fn print_table(table: String) {
+    if let Err(err) = io::stdout().write_all(table.as_bytes()) {
+        eprintln!("crustasium-loop: {err}");
+        std::process::exit(1);
     }
 }
 
