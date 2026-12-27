@@ -60,6 +60,8 @@ drop() { # $1 the frame pane the drag ended over, $2 1 if it is floating
   # cell. As raw bytes (-H), which the frame's csi-u key encoding leaves alone
   tmux send-keys -t "$right" -H 1b 5b 3c 38 3b 31 3b 31 6d # \e[<8;1;1m
   [[ -n $src && $2 == 1 ]] || return 0
+  # the progress overlay is a float too, and not one to mirror into
+  [[ $(tmux display -p -t "$1" '#{pane_start_command}') != *progress-view* ]] || return 0
   # @mirror tells the frame's wheel bindings which pane the float shows
   tmux respawn-pane -k -t "$1" "$self show $src $host" \; set -p -t "$1" @mirror "$src${host:+ $host}"
 }

@@ -2,9 +2,10 @@
 # Check `crustasium install-host HOST` (what the picker's :connect runs)
 # against stub hosts: the clone, the checkout it uses, what it refuses, and the
 # settings it writes; that the host `:connect` adds has `login = false` and its
-# relay opened before the install; that an install gives up, saying
-# authentication timed out, where ssh never finishes authenticating; and that an
-# install with no master to ride fails at once and installs nothing. The stub
+# relay opened before the install; that the host's script marks its steps,
+# which the report leaves out; that an install gives up, saying authentication
+# timed out, where ssh never finishes authenticating; and that an install with
+# no master to ride fails at once and installs nothing. The stub
 # ssh gives a host named `hang` no end of authenticating, answers `-O check`
 # for a host holding a master file, and a stub ssh-tmux makes that file
 # half a second after it runs.
@@ -80,6 +81,7 @@ export PATH=$run/bin:$PATH
 
 elapsed_ms() { echo $(( (${EPOCHREALTIME/./} - ${1/./}) / 1000 )); } # $1 EPOCHREALTIME at the start
 not_running() { ! kill -0 "$1" 2>/dev/null; } # $1 pid
+not_shown() { ! grep -qF -- "$1" "$2"; }   # $1 text, $2 file
 install_host() { "$sidebar" install-host "$@"; } # HOST [COMMIT]; the report goes to stdout
 home_of() { echo "$run/hosts/$1/home"; }
 clone_of() { echo "$(home_of "$1")/.local/share/crustasium"; }
@@ -108,6 +110,24 @@ check "the host side links into the clone" links_into fresh "$(cd "$(clone_of fr
 check "it cloned from the public repository" test "$(git -C "$(clone_of fresh)" config remote.origin.url)" = https://github.com/ArctusGT/crustasium
 check "a host with no settings gets host-settings.json" cmp -s "$run/co/host-settings.json" "$(settings_of fresh)"
 check "no half-made clone is left behind" test -z "$(ls -A "$(home_of fresh)" | grep '^\.crustasium\.new\.')"
+
+# the steps the progress overlay is told: a `@step` line ahead of each, which the
+# report does not hold
+check "the report holds no step line" not_shown '@step' "$run/fresh.out"
+eval "$(sed -n '/^install_host_script() {/,/^}/p' "$sidebar")"
+install_sh_failed=4
+# the step lines of the host's script, run on host $1 at this commit
+steps_of() {
+  mkdir -p "$(home_of "$1")"
+  install_host_script >"$run/host-script"
+  env -u XDG_STATE_HOME -u XDG_CONFIG_HOME HOME="$(home_of "$1")" sh "$run/host-script" "$here" 2>&1 | grep '^@step '
+}
+check "the host's script names the steps of a fresh install" test "$(steps_of stepped)" = "@step cloning
+@step checking out ${here:0:9}
+@step linking"
+check "and of one into a checkout it has" test "$(steps_of stepped)" = "@step fetching
+@step checking out ${here:0:9}
+@step linking"
 
 # a second run at the same commit changes nothing
 install_host fresh >"$run/fresh2.out" 2>&1
