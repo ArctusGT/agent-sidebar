@@ -39,9 +39,8 @@ if [[ " $* " == *" -O check "* ]]; then [[ ! -e $SEEN/no-master ]]; exit; fi
 for last; do :; done
 exec perl -MPOSIX -e 'if (my $p = fork) { waitpid $p, 0; exit($? >> 8) } POSIX::setsid(); exec "bash", "-c", $ARGV[0]' "$last"
 STUB
-printf '#!/bin/sh\nexit 0\n' >"$run/bin/cargo"
-chmod +x "$run/bin/ssh" "$run/bin/cargo"
-for tool in tmux mise; do printf '#!/bin/sh\nexit 0\n' >"$run/bin/$tool"; chmod +x "$run/bin/$tool"; done
+chmod +x "$run/bin/ssh"
+for tool in cargo tmux mise; do printf '#!/bin/sh\nexit 0\n' >"$run/bin/$tool"; chmod +x "$run/bin/$tool"; done
 
 export HOME=$run/home XDG_STATE_HOME=$run/state TMPDIR=$run/tmp PATH=$run/bin:$PATH
 export GIT_AUTHOR_NAME=check GIT_AUTHOR_EMAIL=check@example.invalid

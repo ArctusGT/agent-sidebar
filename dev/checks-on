@@ -70,18 +70,10 @@ reap() {
   done
 }
 
-# --on-host DIR COMMIT [CHECK...]: run the work below DIR, marked, while stdin
-# brings a line a second. Its end, or a minute's silence, is the caller gone.
-# The report goes to stderr as it is made, a tar of the logs to stdout
-on_host() {
-  dir=$1
-  local commit=$2 status tool node missing= beats_pid tries
-  shift 2
-  exec 4>&1 1>&2
-  trap '' PIPE
-  trap 'reap; rm -rf "$dir"' EXIT
-  trap 'exit 1' HUP INT TERM
-
+# give the run its own HOME, TMPDIR and tmux sockets below $dir, keeping the
+# host's tools. Ends the script, with 4, where the host lacks one
+isolate() {
+  local tool node missing=
   # the host's own tools, found before HOME moves; ~/.local/bin first, where a
   # host keeps the tmux to use
   export CARGO_HOME=${CARGO_HOME:-$HOME/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}
@@ -97,6 +89,21 @@ on_host() {
   mkdir -p "$HOME" "$TMPDIR" "$TMUX_TMPDIR" "$dir/logs"
   unset TMUX TMUX_PANE SSH_AUTH_SOCK DISPLAY WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS \
     XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_RUNTIME_DIR CLAUDE_CODE_SESSION_ID
+}
+
+# --on-host DIR COMMIT [CHECK...]: run the work below DIR, marked, while stdin
+# brings a line a second. Its end, or a minute's silence, is the caller gone.
+# The report goes to stderr as it is made, a tar of the logs to stdout
+on_host() {
+  dir=$1
+  local commit=$2 status beats_pid tries
+  shift 2
+  exec 4>&1 1>&2
+  trap '' PIPE
+  trap 'reap; rm -rf "$dir"' EXIT
+  trap 'exit 1' HUP INT TERM
+
+  isolate
 
   exec 3<&0
   { while read -r -t 60 _ <&3; do :; done; kill -TERM $$; } 4>&- &
@@ -152,10 +159,59 @@ failing() { # $1 log directory, $2 name
   printf '%s\n' "$lines"
 }
 
+# run the items $2..., which failed twice, in COMMIT's tree, DIR/a, logged in
+# $1/against
+run_against() { # $1 log directory, $2.. names
+  local logs=$1 name
+  shift
+  make_repo "$dir/a"
+  run_one "$dir/a" "$logs/against" 'cargo build'
+  for name; do
+    # a check COMMIT does not have leaves every line this checkout's own
+    [[ $name == cargo* || -e $dir/a/crustasium-loop/checks/$name ]] || continue
+    run_one "$dir/a" "$logs/against" "$name"
+  done
+}
+
+# a line for each of the items $3... with its failing lines, then the counts.
+# Fails where one is FAIL
+report() { # $1 log directory, $2 commit or empty, $3.. names
+  local logs=$1 commit=$2 name first again own failed=0 flaky=0 known=0
+  shift 2
+  for name; do
+    first=$(failing "$logs" "$name")
+    if [[ -z $first ]]; then
+      echo "ok    $name"
+      continue
+    fi
+    again=$(failing "$logs/again" "$name")
+    if [[ -z $again ]]; then
+      echo "flaky $name"
+      sed 's/^/        /' <<<"$first"
+      flaky=$((flaky + 1))
+      continue
+    fi
+    own=$again
+    if [[ -e $logs/against/$name.exit ]]; then
+      own=$(grep -vxF -f <(failing "$logs/against" "$name") <<<"$again")
+    fi
+    if [[ -z $own ]]; then
+      echo "known $name ($commit fails the same)"
+      known=$((known + 1))
+    else
+      echo "FAIL  $name"
+      sed 's/^/        /' <<<"$own"
+      failed=$((failed + 1))
+    fi
+  done
+  echo "$# run, $failed failed, $flaky flaky${commit:+, $known known}"
+  ((failed == 0))
+}
+
 # --work DIR COMMIT [CHECK...]: the run itself, in DIR/w and, for COMMIT, DIR/a
 work() {
   dir=$1
-  local commit=$2 logs=$1/logs check name first again own failed=0 flaky=0 known=0 total=0
+  local commit=$2 logs=$1/logs check name
   shift 2
   local checks=("$@") items again_of=()
   git config --global user.name checks
@@ -184,44 +240,9 @@ work() {
   done
 
   if [[ -n $commit ]] && ((${#again_of[@]})); then
-    make_repo "$dir/a"
-    run_one "$dir/a" "$logs/against" 'cargo build'
-    for name in "${again_of[@]}"; do
-      # a check COMMIT does not have leaves every line this checkout's own
-      [[ $name == cargo* || -e $dir/a/crustasium-loop/checks/$name ]] || continue
-      run_one "$dir/a" "$logs/against" "$name"
-    done
+    run_against "$logs" "${again_of[@]}"
   fi
-
-  for name in "${items[@]}"; do
-    total=$((total + 1))
-    first=$(failing "$logs" "$name")
-    if [[ -z $first ]]; then
-      echo "ok    $name"
-      continue
-    fi
-    again=$(failing "$logs/again" "$name")
-    if [[ -z $again ]]; then
-      echo "flaky $name"
-      sed 's/^/        /' <<<"$first"
-      flaky=$((flaky + 1))
-      continue
-    fi
-    own=$again
-    if [[ -n $commit && -e $logs/against/$name.exit ]]; then
-      own=$(grep -vxF -f <(failing "$logs/against" "$name") <<<"$again")
-    fi
-    if [[ -z $own ]]; then
-      echo "known $name ($commit fails the same)"
-      known=$((known + 1))
-    else
-      echo "FAIL  $name"
-      sed 's/^/        /' <<<"$own"
-      failed=$((failed + 1))
-    fi
-  done
-  echo "$total run, $failed failed, $flaky flaky${commit:+, $known known}"
-  ((failed == 0))
+  report "$logs" "$commit" "${items[@]}"
 }
 
 # ---- on this host ----
@@ -248,7 +269,9 @@ pack() { # $1 repo, $2 directory, $3 commit or empty
   COPYFILE_DISABLE=1 tar --no-xattrs -C "$1" --null -T "$2.files" -cf - | tar -xf - -C "$2/w" || return
   if [[ -n $3 ]]; then
     mkdir "$2/a" && git -C "$1" archive "$3" | tar -xf - -C "$2/a" || return
-    [[ ! -d $2/w/.agents ]] || { rm -rf "$2/a/.agents" && cp -R "$2/w/.agents" "$2/a/.agents"; } || return
+    if [[ -d $2/w/.agents ]]; then
+      rm -rf "$2/a/.agents" && cp -R "$2/w/.agents" "$2/a/.agents" || return
+    fi
   fi
   COPYFILE_DISABLE=1 tar --no-xattrs -C "$2" -cf "$2.tar" .
 }
@@ -278,8 +301,41 @@ finish() {
   [[ -n $finished ]] || rm -rf "$logs"
 }
 
+# send the payload to HOST and run it there over main's ssh_opts, the report
+# coming to stdout and the tar of logs to $logs/logs.tar. Sets feed_pid and
+# ssh_pid, for finish, so it is never run in a subshell. Returns ssh's status
+run_on_host() { # $1 host, $2 commit or empty, $3.. checks
+  local host=$1 commit=$2 bootstrap status
+  shift 2
+
+  # run by HOST's shell: unpack as many bytes as the first line says, then hand
+  # over to the copy of this script
+  bootstrap='d=$(mktemp -d /tmp/cr.XXXXXX) || exit 4
+trap "rm -rf $d" EXIT
+trap "exit 4" HUP INT TERM
+IFS= read -r size && head -c "$size" | tar -xf - -C "$d" || exit 4
+exec bash "$d/w/dev/checks-on" --on-host "$d" "$@"'
+
+  # the payload, then a line a second for as long as this process lives
+  mkfifo "$logs/in"
+  {
+    wc -c <"$logs/send.tar" | tr -d ' '
+    cat "$logs/send.tar"
+    while kill -0 $$ && echo; do sleep 1; done
+  } >"$logs/in" 2>/dev/null &
+  feed_pid=$!
+  # shellcheck disable=SC2029
+  ssh "${ssh_opts[@]}" "$host" "bash -c '$bootstrap' sh '$commit' $*" \
+    <"$logs/in" 2>&1 >"$logs/logs.tar" &
+  ssh_pid=$!
+  wait "$ssh_pid"
+  status=$?
+  ssh_pid=
+  return "$status"
+}
+
 main() {
-  local host commit= check checks=() status bootstrap ssh_opts
+  local host commit= check checks=() status ssh_opts
   while (($#)); do
     case $1 in
       --against)
@@ -321,29 +377,8 @@ main() {
   marker agent-on
   pack "$repo" "$logs/send" "$commit" || { echo "checks-on: could not pack the checkout" >&2; exit 4; }
 
-  # run by HOST's shell: unpack as many bytes as the first line says, then hand
-  # over to the copy of this script
-  bootstrap='d=$(mktemp -d /tmp/cr.XXXXXX) || exit 4
-trap "rm -rf $d" EXIT
-trap "exit 4" HUP INT TERM
-IFS= read -r size && head -c "$size" | tar -xf - -C "$d" || exit 4
-exec bash "$d/w/dev/checks-on" --on-host "$d" "$@"'
-
-  # the payload, then a line a second for as long as this process lives
-  mkfifo "$logs/in"
-  {
-    wc -c <"$logs/send.tar" | tr -d ' '
-    cat "$logs/send.tar"
-    while kill -0 $$ && echo; do sleep 1; done
-  } >"$logs/in" 2>/dev/null &
-  feed_pid=$!
-  # shellcheck disable=SC2029
-  ssh "${ssh_opts[@]}" "$host" "bash -c '$bootstrap' sh '$commit' ${checks[*]}" \
-    <"$logs/in" 2>&1 >"$logs/logs.tar" &
-  ssh_pid=$!
-  wait "$ssh_pid"
+  run_on_host "$host" "$commit" "${checks[@]}"
   status=$?
-  ssh_pid=
 
   if ((status > 1)) || [[ ! -s $logs/logs.tar ]] || ! tar -xf "$logs/logs.tar" -C "$logs"; then
     echo "checks-on: the run did not finish (ssh exited $status)" >&2
