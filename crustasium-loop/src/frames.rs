@@ -340,7 +340,7 @@ fn header(host: &Host, colour: &str, width: i64) -> String {
     match &host.health.update {
         None => {}
         Some(Update::Running) => item += &format!("  {}", paint("updating", YELLOW)),
-        Some(Update::Failed(reason)) => {
+        Some(Update::Failed(reason) | Update::Unfinished(reason)) => {
             item += &format!("  {}", paint("update failed", RED));
             for line in wrapped(reason, width - INDENT.len() as i64) {
                 item += &format!("\n{INDENT}{}", paint(&line, RED));

@@ -107,6 +107,18 @@ pub enum Standing {
 }
 
 impl Standing {
+    /// what `standings` prints for it, which `crustasium update` reads, so a
+    /// heading's words can change without changing which hosts update
+    fn key(self) -> &'static str {
+        match self {
+            Standing::Behind => "behind",
+            Standing::Ahead => "ahead",
+            Standing::Diverged => "diverged",
+            Standing::NotCheckout => "not-checkout",
+            Standing::Unknown => "unknown",
+        }
+    }
+
     /// the word a heading shows
     pub fn word(self) -> &'static str {
         match self {
@@ -138,12 +150,16 @@ pub enum Update {
     Running,
     /// why it failed
     Failed(String),
+    /// why `install.sh` failed, after the checkout had moved: the host's
+    /// commit may match, but its install never finished
+    Unfinished(String),
 }
 
 impl Update {
     /// the update the file for heading `name` in `dir` records, if any. A run
     /// that has gone without saying how it ended counts as none. A failure of
-    /// a host `matching` the workstation is over, and its file removed
+    /// a host `matching` the workstation is over, and its file removed, while
+    /// an unfinished one stands until the next update
     fn read(dir: &Path, name: &str, matching: bool) -> Option<Update> {
         let file = dir.join(name);
         let text = std::fs::read_to_string(&file).ok()?;
@@ -151,15 +167,17 @@ impl Update {
         if let Some(pid) = state.strip_prefix("updating ") {
             return sessions::alive(&Value::Number(pid.trim().into())).then_some(Update::Running);
         }
-        if state != "failed" {
+        let unfinished = state == "unfinished";
+        if !unfinished && state != "failed" {
             return None;
         }
-        if matching {
+        if matching && !unfinished {
             let _ = std::fs::remove_file(&file);
             return None;
         }
         // a host's words are drawn, so none of them may move the cursor
-        Some(Update::Failed(reason.trim_end().replace(char::is_control, " ")))
+        let reason = reason.trim_end().replace(char::is_control, " ");
+        Some(if unfinished { Update::Unfinished(reason) } else { Update::Failed(reason) })
     }
 }
 
@@ -261,8 +279,31 @@ impl OnShow {
 
 /// every host, this one first, once every remote has answered or failed to
 pub fn gather() -> Vec<Host> {
-    let on_show = on_show();
+    gather_from(&remotes())
+}
+
+/// the hosts file's hosts, one line each, in its order: name, ssh host, and 0
+/// where it says `login = false`, else 1, joined by \x1f
+pub fn hosts_table() -> String {
+    remotes().iter().map(|remote| remote.line() + "\n").collect()
+}
+
+/// `hosts_table` from a gather: each line followed by the host's standing
+/// (`Standing::key`, empty where it matches or did not answer) and 1 where its
+/// last update left its install unfinished, else 0
+pub fn standings_table() -> String {
     let remotes = remotes();
+    // this host, listed first, is none of the hosts file's
+    remotes
+        .iter()
+        .zip(gather_from(&remotes).into_iter().skip(1))
+        .map(|(remote, host)| remote.standing_line(&host.health) + "\n")
+        .collect()
+}
+
+/// `gather`, of `remotes`
+fn gather_from(remotes: &[Remote]) -> Vec<Host> {
+    let on_show = on_show();
     let command = remote_command(&workstation());
     let head = Head::read();
     thread::scope(|scope| {
@@ -736,6 +777,20 @@ fn assignment<'a>(line: &'a str, key: &str) -> Option<&'a str> {
 }
 
 impl Remote {
+    fn line(&self) -> String {
+        [&*self.name, &*self.ssh_host, if self.login { "1" } else { "0" }].join("\x1f")
+    }
+
+    fn standing_line(&self, health: &Health) -> String {
+        let unfinished = matches!(health.update, Some(Update::Unfinished(_)));
+        [
+            &*self.line(),
+            health.standing.map_or("", Standing::key),
+            if unfinished { "1" } else { "0" },
+        ]
+        .join("\x1f")
+    }
+
     /// the host as `answer` has it: down if ssh failed, with its sessions if
     /// it answered, and neither if it has not. Its pane on show is set only
     /// where the frame's right pane shows its relay window
@@ -935,6 +990,18 @@ mod tests {
         assert_eq!(sanitized("glen's mac-1"), "glen_s_mac_1");
         assert_eq!(sanitized(""), "");
         assert_eq!(sanitized("café"), "caf__");
+    }
+
+    #[test]
+    fn a_standing_line_names_the_standing_apart_from_the_headings_words() {
+        let remote = &parse_remotes("[[host]]\nname = \"a\"\nssh = \"b\"\nlogin = false\n")[0];
+        assert_eq!(remote.line(), "a\x1fb\x1f0");
+        let health = Health {
+            standing: Some(Standing::NotCheckout),
+            update: Some(Update::Unfinished("why".into())),
+            ..Health::default()
+        };
+        assert_eq!(remote.standing_line(&health), "a\x1fb\x1f0\x1fnot-checkout\x1f1");
     }
 
     #[test]
