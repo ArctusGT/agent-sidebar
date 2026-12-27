@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A workstation runs crustasium from its own checkout under `~/.local/share/crustasium` at a chosen commit, so the working checkout is only a working copy
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [crustasium/001-rename-keeping-the-old-names-working]
 
 **Current behavior:**
