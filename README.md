@@ -44,12 +44,18 @@ On the workstation, from a clone of this repo:
 
     ./install.sh workstation
 
-Each script lands in `~/.local/bin` as a symlink into the clone, and the
-frame's config as `~/.tmux-frame.conf`, so a pull updates them. The binary is
-built from the clone and copied to `~/.local/bin/crustasium-loop`; run
-`install.sh` again after a pull to rebuild it. `workstation` installs the host
-side below and adds `ssh-tmux`, `ssh-tmux-clipboard`, which `ssh-tmux` runs,
-`tmux-frame` and `tmux-mirror`.
+The clone's HEAD is installed in `~/.local/share/crustasium`, a checkout of its
+own detached at that commit, fetched from the clone's path so nothing need be
+pushed; its origin is the clone's. Each script lands in `~/.local/bin` as a
+symlink into that checkout, and the frame's config as `~/.tmux-frame.conf`.
+The binary is built there and copied to `~/.local/bin/crustasium-loop`.
+Nothing links into the clone, so an edit there reaches the sidebar only after
+a commit and another `install.sh workstation`. A workstation whose links
+point into a clone is moved over by its next run. Run from
+`~/.local/share/crustasium` itself, `install.sh` installs what is checked
+out there, which is what `install-host` does on a remote. `workstation`
+installs the host side below and adds `ssh-tmux`, `ssh-tmux-clipboard`, which
+`ssh-tmux` runs, `tmux-frame` and `tmux-mirror`.
 
 `install.sh` names any prerequisite that is missing (`--help` lists them per
 role), or a target already holding a file or a link elsewhere, and then
@@ -64,7 +70,7 @@ them) from the clone's last commit, never its working tree. `:connect` in the
 picker runs `crustasium install-host HOST [COMMIT]` instead; the commit must
 be on the host's origin first (GitHub, for a fresh clone), and
 `install-host --help` says the rest. The host side is what `host-side` lists,
-which `install.sh host` links from a clone on the host itself and `push` copies
+which `install.sh host` links from the checkout on the host itself and `push` copies
 as files: `crustasium-sessions`, the three scripts the hooks and status line
 call (`crustasium-state`, `crustasium-statusline`, `crustasium-tmux-status`),
 `crustasium`, which the workstation runs there as
