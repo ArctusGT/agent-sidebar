@@ -2,9 +2,10 @@
 # Check the frame's progress overlay, which `install-host --tmux` (what the
 # picker's :connect runs) reports to: each step in turn, then the outcome, then
 # the overlay closes; a failure's reason stays on show before it does; typing
-# in the frame's right pane reaches it while the overlay shows, after a click
-# on the overlay too; two jobs have a line each in one overlay; a relay waiting
-# on its login says so; and a job that dies says it stopped before it goes.
+# in the frame's right pane or its sidebar reaches the focused one while the
+# overlay shows, after a click on the overlay too; two jobs have a line each in
+# one overlay; a relay waiting on its login says so; and a job that dies says
+# it stopped before it goes.
 #   progress.sh (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # The install is a stub: a stub ssh prints a host's steps and summary. Changes
 # nothing outside its temporary directory; its three tmux servers are its own.
@@ -94,12 +95,13 @@ wait_for() { # $1 what, $2 seconds, then a command
 # run `install-host --tmux $@` from the frame's tmux, as the picker's :connect does
 connect() { f run-shell -b "'$SIDEBAR' install-host --tmux $*"; }
 
-# the frame: its right pane writes what is typed to a file, its left stands for
-# the sidebar, and a client of it runs in a terminal of the third server
+# the frame: its right pane and its left, which stands for the sidebar, each
+# write what is typed to a file, and a client of it runs in a terminal of the
+# third server
 in_scratch "$real_tmux" -L chkprogw new-session -d -s work -x 140 -y 40 'sleep 3600'
 in_scratch "$real_tmux" -L frame -f "$repo/tmux/tmux-frame.conf" new-session -d -s frame -x 140 -y 40 "cat >'$run/typed'"
 f set -p @frame_main 1
-f split-window -hbf -l 44 'sleep 3600'
+f split-window -hbf -l 44 "cat >'$run/side'"
 f set -p @claude_sidebar 1
 f select-pane -t '{right}'
 o -f /dev/null new-session -d -s o -x 140 -y 40 "env -u TMUX -u TMUX_PANE '$real_tmux' -L frame attach -t frame"
@@ -149,13 +151,31 @@ check "a click on the overlay leaves the focus on the right pane" is "$(active)"
 check "a wheel over it puts it in no copy-mode" is "$(f list-panes -t frame: -F '#{?pane_floating_flag,#{pane_in_mode},}' | tr -d '\n')" 0
 o send-keys -t o: -l 'second'; o send-keys -t o: Enter
 wait_for "and what is typed after still reaches it" 3 typed_is $'first\nsecond'
+# the same with the sidebar focused
+side_is() { [[ $(cat "$run/side") == "$1" ]]; }
+on_sidebar() { f display -p -t frame: '#{@claude_sidebar}'; }
+f select-pane -t '{left}'
+o send-keys -t o: -l 'third'; o send-keys -t o: Enter
+wait_for "sidebar focused: what is typed reaches it" 3 side_is third
+check "with the overlay still up" shows "slow: "
+o send-keys -t o: -H 1b 5b 3c 30 3b 31 31 30 3b 32 4d 1b 5b 3c 30 3b 31 31 30 3b 32 6d
+sleep 0.5
+check "a click on the overlay returns the focus to the sidebar" is "$(on_sidebar)" 1
+o send-keys -t o: -l 'fourth'; o send-keys -t o: Enter
+wait_for "and what is typed after still reaches the sidebar" 3 side_is $'third\nfourth'
+f select-pane -t '{right}'
 wait_for "the overlay closes" 14 no_float
 
 # two jobs at once: one overlay, a line each
 connect slow
 connect broken
-both() { shows "slow: " && shows "broken: "; }
-wait_for "two jobs: each has a line" 5 both
+row_of() { screen | grep -nF -- "$1" | cut -d: -f1; }
+apart() {
+  local slow broken
+  slow=$(row_of "slow: ") broken=$(row_of "broken: ")
+  [[ -n $slow && -n $broken && $slow != "$broken" ]]
+}
+wait_for "two jobs: each has a line of its own" 5 apart
 check "in one overlay" is "$(floats)" 1
 wait_for "which closes when both are done" 14 no_float
 
