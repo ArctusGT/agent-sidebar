@@ -37,9 +37,22 @@ cat >"$scratch/bin/ssh" <<'STUB'
 echo "$*" | head -1 >>"$SEEN/ssh"
 if [[ " $* " == *" -O check "* ]]; then [[ ! -e $SEEN/no-master ]]; exit; fi
 for last; do :; done
+# a connection that goes silent after the first bytes of the upload
+if [[ -e $SEEN/stall ]]; then
+  exec 3<&0
+  exec < <(head -c 100 <&3; echo "$BASHPID" >>"$SEEN/pids"; exec sleep 60 2>/dev/null)
+fi
 exec perl -MPOSIX -e 'if (my $p = fork) { waitpid $p, 0; exit($? >> 8) } POSIX::setsid(); exec "bash", "-c", $ARGV[0]' "$last"
 STUB
 chmod +x "$scratch/bin/ssh"
+# records the directory a run makes on the host
+cat >"$scratch/bin/mktemp" <<STUB
+#!/usr/bin/env bash
+made=\$($(command -v mktemp) "\$@") || exit
+[[ \$made != /tmp/cr.* ]] || echo "\$made" >"\$SEEN/made"
+echo "\$made"
+STUB
+chmod +x "$scratch/bin/mktemp"
 for tool in cargo tmux mise; do printf '#!/bin/sh\nexit 0\n' >"$scratch/bin/$tool"; chmod +x "$scratch/bin/$tool"; done
 
 export HOME=$scratch/home XDG_STATE_HOME=$scratch/state TMPDIR=$scratch/tmp PATH=$scratch/bin:$PATH
@@ -53,7 +66,9 @@ export CLAUDE_CODE_SESSION_ID=$session
 fixture=$scratch/fix
 checks=$fixture/crustasium-loop/checks
 mkdir -p "$fixture/dev" "$checks"
-cp "$repo/dev/checks-on" "$fixture/dev/"
+# the bound on the upload cut to seconds
+sed 's/^upload_seconds=.*/upload_seconds=3/' "$repo/dev/checks-on" >"$fixture/dev/checks-on"
+chmod +x "$fixture/dev/checks-on"
 ln -s "$repo/bin" "$fixture/bin"
 echo ignored.txt >"$fixture/.gitignore"
 echo committed >"$fixture/data"
@@ -223,6 +238,18 @@ check "a check runs with SIGPIPE as usual" grep -qx 'ok    pipe.sh' <<<"$out"
 reset
 on remote-1 daemon.sh 2>&1 | true
 check "a run whose output is closed leaves nothing" within 20 nothing_left
+
+reset
+: >"$SEEN/stall"
+on remote-1 pass.sh >/dev/null 2>&1 &
+pid=$!
+within 10 test -s "$SEEN/made"
+made=$(cat "$SEEN/made")
+check "an upload that goes silent is given up, its directory removed" \
+  within 15 test -n "$made" -a ! -e "$made"
+wait "$pid" 2>/dev/null
+status=$?
+check "and the run is reported unfinished" test "$status" = 4
 
 reset
 on remote-1 daemon.sh >/dev/null 2>&1

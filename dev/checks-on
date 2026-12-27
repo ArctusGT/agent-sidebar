@@ -37,6 +37,8 @@ usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 
 jobs_at_once=4
 check_seconds=900
+# the longest the upload may take, a few MB: ten minutes is under 10 KB/s
+upload_seconds=600
 cargo_manifest=crustasium-loop/Cargo.toml
 
 # ---- on HOST ----
@@ -329,7 +331,10 @@ run_on_host() { # $1 host, $2 commit or empty, $3.. checks
   bootstrap='d=$(mktemp -d /tmp/cr.XXXXXX) || exit 4
 trap "rm -rf $d" EXIT
 trap "exit 4" HUP INT TERM
-IFS= read -r size && head -c "$size" | tar -xf - -C "$d" || exit 4
+IFS= read -r -t '$upload_seconds' size || exit 4
+timeout '$upload_seconds' head -c "$size" | tar -xf - -C "$d"
+ended=("${PIPESTATUS[@]}")
+[[ ${ended[0]} != 124 && ${ended[1]} == 0 ]] || exit 4
 exec bash "$d/w/dev/checks-on" --on-host "$d" "$@"'
 
   # the payload, then a line a second for as long as this process lives
