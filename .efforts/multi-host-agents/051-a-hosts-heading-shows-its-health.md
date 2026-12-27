@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** Each remote host's answer to a gather carries its checkout's commit and the tools it lacks, and its heading says how it stands against the workstation
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** [multi-host-agents/050-connect-installs-a-host-from-a-checkout]
 
 **Current behavior:**
@@ -36,7 +36,7 @@ missing. Either surfaces only as a broken or empty host.
 - [x] A stub host lacking jq shows jq as missing (validated by: test)
 - [x] The gather makes the same number of ssh calls per host as before
       (validated by: test)
-- [ ] On the Mac, remote-1's heading matches what `git -C <its checkout>
+- [x] On the Mac, remote-1's heading matches what `git -C <its checkout>
       rev-parse HEAD` says on it (validated by: maintainer)
 
 **Out of scope:**
