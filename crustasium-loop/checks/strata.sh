@@ -131,13 +131,13 @@ check "--help names the arguments, the result file and the exit statuses" \
 # the provider and model are read from the assignments in ask-strata, not copied here
 provider=$(sed -n 's/^provider=//p' "$repo/bin/ask-strata")
 model=$(sed -n 's/^model=//p' "$repo/bin/ask-strata")
-# The provider's name is forbidden in --help by design, which is why `ask-strata`
-# and the `strata.XXXXXX` path, which contain it, are stripped first.
-help_names_no_values() {
+# `ask-strata` and the `strata.XXXXXX` path contain the provider's name, so
+# they are stripped before the match.
+help_omits_provider_model_and_version() {
   ! sed -e "s/ask-strata//g; s/strata\.XXXXXX//g" "$run/help" | grep -Fiq -e "$provider" -e "$model" &&
     ! grep -Eq "[0-9]+\.[0-9]+\.[0-9]+" "$run/help"
 }
-check "--help names no provider, model or pi version" help_names_no_values
+check "--help names no provider, model or pi version" help_omits_provider_model_and_version
 check "--help lists the signal exit statuses and the environment it reads" \
   bash -c 'grep -q "^ *129, 130, 143  ended by" "$0" && grep -q "^Environment: CLAUDE_CODE_SESSION_ID" "$0"' "$run/help"
 in_scratch "$repo/bin/ask-strata" onlyone </dev/null >/dev/null 2>&1

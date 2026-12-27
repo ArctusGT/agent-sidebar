@@ -5,30 +5,30 @@
 # a result file; prints that file's path and nothing else. The caller (a Claude
 # session) never reads the file at PATH. While it runs, the calling Claude
 # session, named by CLAUDE_CODE_SESSION_ID, shows one subagent more in the
-# sidebar, cleared however this ends. The marker holds pi's pid, the run
-# itself, so after a SIGKILL of this command, which no trap catches, it lasts
-# while pi runs and the gathers drop it once pi is gone.
+# sidebar, cleared however this ends. The marker holds pi's pid, so after a
+# SIGKILL of this command, which no trap catches, it lasts while pi runs and
+# the gathers drop it once pi is gone.
 #   PATH      a file pi reads, as `@PATH`
 #   QUESTION  what to ask about it; passed after `--`, so pi never reads it as an
 #             option. One starting with `@` is still read by pi as a file path.
 # Result file: ${TMPDIR:-/tmp}/strata.XXXXXX/answer.txt, in a directory only
 # the caller can open. On success it holds pi's stdout. On failure, or when a
-# TERM, INT or HUP ends the command, it holds the reason: this command's
-# own `ask-strata:` line, then pi's stderr as pi printed it (which may quote the
-# file); pi's stdout never, as it may be partial.
+# TERM, INT or HUP ends the command, it holds the reason, which is this
+# command's own `ask-strata:` line, then pi's stderr as pi printed it (which
+# may quote the file); pi's stdout never, as it may be partial.
 # Exit status:
 #   0  pi answered; the result file holds the answer
-#   1  no answer: pi not on the PATH, PATH unreadable, or pi exited nonzero;
-#      the result file holds the reason, never a partial answer
+#   1  no answer: pi not on the PATH, the file at PATH unreadable, or pi
+#      exited nonzero; the result file holds the reason, never a partial answer
 #  129, 130, 143  ended by HUP, INT or TERM; the result file holds the reason
 #   2  usage
 # Environment: CLAUDE_CODE_SESSION_ID (set by Claude Code's Bash tool) names the
-# session that shows the subagent; unset, none is shown. Nothing else is read:
-# pi's provider and model are fixed in the command, so neither its arguments
-# nor variables of its own choose them, and a pi default does not. The
-# provider's endpoint, proxy and API key are pi's own settings; this command
-# sets and reads none. Writes only the result directory and the session's
-# subagent marker.
+# session that shows the subagent; unset, none is shown. TMPDIR, when set,
+# places the result directory, and PATH is searched for pi. The provider and
+# model are fixed in the command: neither its arguments nor any variable
+# chooses them, and a pi default does not. The provider's endpoint, proxy and
+# API key are pi's own settings; this command sets and reads none. Writes only
+# the result directory and the session's subagent marker.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
 (( $# == 2 )) || { usage >&2; exit 2; }
