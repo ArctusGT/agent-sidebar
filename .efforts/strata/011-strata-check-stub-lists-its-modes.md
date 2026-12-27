@@ -17,7 +17,7 @@ what it does.
 - The stub pi's mode list in the strata check
 
 **Acceptance criteria:**
-- [ ] Every mode the stub's `case` handles is named in the comment above it
+- [x] Every mode the stub's `case` handles is named in the comment above it
       (validated by: test)
 
 **Out of scope:**
