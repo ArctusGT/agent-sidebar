@@ -2,7 +2,8 @@
 # Check `ask-strata` against a stub `pi`: it writes the stub's answer to the result
 # file, prints only that path and exits 0; a failing stub, a missing pi and an
 # unreadable file exit 1 with the reason in the result file; the file's
-# contents appear in the result only where the stub's answer quotes them; and
+# contents appear in the result only where the stub's answer or, when it fails,
+# its stderr quotes them; and
 # while it runs the calling session counts one subagent more in both gathers
 # (crustasium-sessions and `crustasium-loop sessions`), none once it ends,
 # including when it is killed (TERM, HUP, KILL). Not INT: a command started in
