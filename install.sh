@@ -10,9 +10,10 @@
 # checkout it ran from. Links that an earlier install made into another
 # checkout are pointed at the installed one. The checkout `workstation` ran
 # from is recorded in the installed one, in .git/crustasium-working-checkout,
-# where `crustasium update` finds it again. Run from the installed checkout,
-# as `crustasium install-host` does on a remote, it installs what is checked
-# out there. A host needs no checkout: `crustasium push` from a workstation
+# where `crustasium update` finds it again. A successful `workstation` removes
+# the record of a failed update of this workstation. Run from the installed
+# checkout, as `crustasium install-host` does on a remote, it installs what is
+# checked out there. A host needs no checkout: `crustasium push` from a workstation
 # puts on it what `host` links, as listed in `host-side`. Also points the
 # checkout it ran from, and the installed one, at dev/githooks
 # (core.hooksPath), which git never takes up from a pull: post-merge there
@@ -338,4 +339,8 @@ if [[ -z $hooks ]]; then
   echo "set this checkout's core.hooksPath to dev/githooks"
   changed=1
 fi
+# an install that succeeds ends this workstation's failed `crustasium update`,
+# as its heading shows it
+failed=$state/crustasium/update/local
+[[ $role != workstation || $(head -n 1 "$failed" 2>/dev/null) != failed ]] || rm -f "$failed"
 (( changed )) || echo "install.sh: nothing to change"

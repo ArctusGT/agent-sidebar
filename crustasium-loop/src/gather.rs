@@ -143,39 +143,58 @@ pub struct Health {
     pub update: Option<Update>,
 }
 
-/// What `crustasium update` says of a host in its file, as `mark_update`
-/// writes it; change both.
+/// What `crustasium update` says of a host in its files, as `update_marked`
+/// writes them; change both.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Update {
     Running,
     /// why it failed
     Failed(String),
-    /// why `install.sh` failed, after the checkout had moved: the host's
-    /// commit may match, but its install never finished
+    /// the last failure of a host whose `install.sh` failed, after its
+    /// checkout had moved, and has had no install succeed since: its commit
+    /// may match, but it is not installed
     Unfinished(String),
 }
 
 impl Update {
-    /// the update the file for heading `name` in `dir` records, if any. A run
-    /// that has gone without saying how it ended counts as none. A failure of
-    /// a host `matching` the workstation is over, and its file removed, while
-    /// an unfinished one stands until the next update
-    fn read(dir: &Path, name: &str, matching: bool) -> Option<Update> {
-        let file = dir.join(name);
-        let text = std::fs::read_to_string(&file).ok()?;
+    /// this workstation's update. Its file is apart from the hosts', so no
+    /// host's name can reach it, and its failure stands until an update or
+    /// `install.sh` clears it
+    fn local() -> Option<Update> {
+        Update::read(&updates_dir().join("local"), None, false)
+    }
+
+    /// the update of the hosts file's host `name`
+    fn of_host(name: &str, matching: bool) -> Option<Update> {
+        let dir = updates_dir();
+        let unfinished = dir.join("unfinished").join(name);
+        Update::read(&dir.join("hosts").join(name), Some(&unfinished), matching)
+    }
+
+    /// the update `file` and the marker `unfinished` record, if any. A run
+    /// under way comes first; one that has gone without saying how it ended
+    /// counts as none. The marker holds the last failure's reason, and stands
+    /// whatever the host's commit is. Any other failure of a host `matching`
+    /// the workstation is over, and its file removed
+    fn read(file: &Path, unfinished: Option<&Path>, matching: bool) -> Option<Update> {
+        let text = std::fs::read_to_string(file).unwrap_or_default();
         let (state, reason) = text.split_once('\n').unwrap_or((&text, ""));
-        if let Some(pid) = state.strip_prefix("updating ") {
-            return sessions::alive(&Value::Number(pid.trim().into())).then_some(Update::Running);
+        if let Some(pid) = state.strip_prefix("updating ")
+            && sessions::alive(&Value::Number(pid.trim().into()))
+        {
+            return Some(Update::Running);
         }
         // a host's words are drawn, so none of them may move the cursor
-        let reason = reason.trim_end().replace(char::is_control, " ");
+        let drawable = |reason: &str| reason.trim_end().replace(char::is_control, " ");
+        if let Some(why) = unfinished.and_then(|marker| std::fs::read_to_string(marker).ok()) {
+            return Some(Update::Unfinished(drawable(&why)));
+        }
         match state {
-            "unfinished" => Some(Update::Unfinished(reason)),
             "failed" if matching => {
-                let _ = std::fs::remove_file(&file);
+                let _ = std::fs::remove_file(file);
                 None
             }
-            "failed" => Some(Update::Failed(reason)),
+            "failed" => Some(Update::Failed(drawable(reason))),
             _ => None,
         }
     }
@@ -227,9 +246,7 @@ impl Host {
             })
             .cloned();
         let health = Health {
-            // nothing shows this host matching, so a failure stands until
-            // the next update
-            update: Update::read(&updates_dir(), "local", false),
+            update: Update::local(),
             ..Health::default()
         };
         Host {
@@ -815,7 +832,7 @@ impl Remote {
             host.health = Health::of(facts.as_ref(), head);
             matching = head.is_some() && host.health.standing.is_none();
         }
-        host.health.update = Update::read(&updates_dir(), &self.name, matching);
+        host.health.update = Update::of_host(&self.name, matching);
         host
     }
 

@@ -308,6 +308,11 @@ check "a refused local update shows under the local heading, with why" grep -q '
 rm "$share/notes.txt"
 update >"$run/local-fixed.out" 2>&1
 check "and the next one that goes through clears it" test "$(local_heading)" = local
+echo x >"$share/notes.txt"
+update >"$run/local-dirty.out" 2>&1
+rm "$share/notes.txt"
+HOME=$run/home "$co/install.sh" workstation >"$run/ws-install.out" 2>&1
+check "so does an install.sh workstation that succeeds" test "$(local_heading)" = local
 
 # install.sh failing after the checkout has moved leaves the host's commit
 # matching and its install unfinished: the failure stays until the next update
@@ -325,9 +330,76 @@ check "and again at the next gather" grep -q '^blocked  update failed ' <(headin
 : >"$run/installs.log"
 update >"$run/blocked-all.out" 2>&1
 check "a bare update takes in a host left unfinished" test "$(cat "$run/installs.log")" = blocked
+# an update that fails before install.sh, or is killed, loses nothing
+touch "$(clone_of blocked)/stray"
+update blocked >"$run/blocked-early.out" 2>&1
+check "a later failure before install.sh: the heading shows its reason" grep -q 'uncommittedchanges' <(squeezed blocked)
+check "and keeps saying update failed, the commit matching" grep -q '^blocked  update failed ' <(heading blocked)
+check "and again at the next gather" grep -q '^blocked  update failed ' <(heading blocked)
+rm "$(clone_of blocked)/stray"
+: >"$run/hosts/blocked/hold"
+update blocked >"$run/blocked-killed.out" 2>&1 &
+killed=$!
+state_file=$run/home/.local/state/crustasium/update/hosts/blocked
+for _ in $(seq 100); do grep -q '^updating ' "$state_file" 2>/dev/null && break; sleep 0.1; done
+read -r _ pid <"$state_file"
+kill -9 "$pid"
+wait $killed
+rm "$run/hosts/blocked/hold"
+# what the killed run had started goes on without it: wait for that to end
+for _ in $(seq 100); do pgrep -f "$run/home/.local/bin/crustasium update blocked" >/dev/null || break; sleep 0.1; done
+check "an update killed part way: the heading still says update failed" grep -q '^blocked  update failed ' <(heading blocked)
 rm "$in_the_way"
+: >"$run/installs.log"
 update >"$run/blocked-fixed.out" 2>&1
+check "a bare update still takes it in" test "$(cat "$run/installs.log")" = blocked
 check "and once its install goes through, the heading has no mark" test "$(heading blocked)" = blocked
+# install-host, which :connect runs, ends it as well
+rm "$in_the_way" && echo own >"$in_the_way"
+advance ninth-again
+update blocked >"$run/blocked.out" 2>&1
+rm "$in_the_way"
+ws "$run/home/.local/bin/crustasium" install-host blocked >"$run/blocked-installed.out" 2>&1
+check "a successful install-host ends the failure too" test "$(heading blocked)" = blocked
+
+# a second update of a host whose update is running is refused
+: >"$run/installs.log"
+: >"$run/hosts/blocked/hold"
+update blocked >"$run/first.out" 2>&1 &
+first_run=$!
+for _ in $(seq 100); do [[ -s $run/installs.log ]] && break; sleep 0.1; done
+# one that is not refused waits on the hold as the first does, so end it there
+update blocked >"$run/second.out" 2>&1 &
+second_run=$!
+for _ in $(seq 100); do kill -0 $second_run 2>/dev/null || break; sleep 0.1; done
+! kill -0 $second_run 2>/dev/null || rm "$run/hosts/blocked/hold"
+wait $second_run
+second_status=$?
+check "a second update of the same host fails, saying one is running" test "$second_status $(cat "$run/second.out")" = "1 blocked: not updated, an update of it is already running"
+check "and leaves the heading saying updating" grep -q 'updating' <(heading blocked)
+rm -f "$run/hosts/blocked/hold"
+wait $first_run
+check "and only the first installed" test "$(cat "$run/installs.log")" = blocked
+check "which ends with no mark" test "$(heading blocked)" = blocked
+
+# a host the hosts file names local shares nothing with this workstation
+add_host local
+advance ninth-local
+echo x >"$(clone_of local)/stray"
+update local >"$run/named-local.out" 2>&1
+check "a host named local shows its own failure" grep -q 'update failed' <(heading local)
+check "and this workstation's heading does not" test "$(local_heading)" = local
+rm "$(clone_of local)/stray"
+update local >"$run/named-local.out" 2>&1
+
+# with no working checkout recorded, this workstation is said to be passed over
+record=$share/.git/crustasium-working-checkout
+mv "$record" "$run/record"
+: >"$run/installs.log"
+update >"$run/unrecorded.out" 2>&1
+check "with none recorded, a bare update says so" grep -qx 'local: no working checkout recorded, run install.sh workstation' "$run/unrecorded.out"
+check "and goes on to the hosts" test -s "$run/installs.log"
+mv "$run/record" "$record"
 
 # a gather that fails is reported as one, not as nothing to update
 mkdir "$run/broken"

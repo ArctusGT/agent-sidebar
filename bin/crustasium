@@ -135,11 +135,15 @@
 #                     an earlier update left unfinished, one at a time, as the
 #                     hosts file lists them. A host listed with `login = false`
 #                     is updated through its relay, opened if none is. While it
-#                     runs, the host's heading says updating, and after one that
-#                     failed, update failed and why, until a gather shows the
-#                     host matching or the next update; where it was install.sh
-#                     that failed, only the next update clears it. The
-#                     heading reads both from a file per host in
+#                     runs, the host's heading says updating, and a second
+#                     update of the same host is refused. After one that
+#                     failed, the heading says update failed and why, until a
+#                     gather shows the host matching or the next update; where
+#                     install.sh was what failed, until an install of that host
+#                     from this workstation succeeds. A failure of this
+#                     workstation stands until the next update of it or a
+#                     successful `install.sh workstation`. The headings read
+#                     these from files under
 #                     ${XDG_STATE_HOME:-~/.local/state}/crustasium/update.
 #                     Where the loop was rebuilt, on the host or here, the
 #                     sidebar running there is restarted. With --tmux, as the
@@ -856,26 +860,51 @@ install_host_command() { # [--help] [--tmux] [--relay SESSION] HOST [COMMIT]
   [[ $1 == --relay && -n $2 ]] && { relay=$2; shift 2; }
   [[ $# -ge 1 && $# -le 2 && $1 != -* ]] || { "$self" --help >&2; return 2; }
   if ((to_tmux)); then
-    report=$(install_host "$1" "$2" "$relay" 2>&1)
+    report=$(install_host "$1" "$2" "$relay" 2>&1) && clear_update_marks "$1"
     show_report 1 "$report"
     return 0
   fi
-  install_host "$1" "$2" "$relay"
+  install_host "$1" "$2" "$relay" || return
+  clear_update_marks "$1"
 }
 
 # the names of the hosts file's hosts, one per line, as the loop reads them
 host_names() { crustasium-loop hosts | cut -d$'\x1f' -f1; }
 
-# what the loop's heading for $1 says of its update, in a file it reads (see
-# `gather.rs`): `updating PID`, the pid of the run, or `failed` or `unfinished`
-# and, on the next line, why. With no $2, the heading says nothing
-mark_update() { # $1 heading name, $2 the file's contents
-  local dir=${XDG_STATE_HOME:-$HOME/.local/state}/crustasium/update
+# where the files are that the loop's headings say of updates (see `gather.rs`):
+# `local`, this workstation's, and `hosts/NAME`, the host headed NAME, each
+# `updating PID`, the pid of the run, or `failed` and, on the next line, why;
+# and `unfinished/NAME`, why, kept while that host's install has not succeeded
+# since its install.sh failed
+update_dir() { echo "${XDG_STATE_HOME:-$HOME/.local/state}/crustasium/update"; }
+
+# write file $1 under update_dir whole, or with no $2 remove it
+mark_update() { # $1 file, $2 its contents
+  local file
+  file=$(update_dir)/$1
   if [[ -n $2 ]]; then
-    mkdir -p "$dir" && printf '%s\n' "$2" >"$dir/$1.new" && mv -f "$dir/$1.new" "$dir/$1"
+    mkdir -p "${file%/*}" && printf '%s\n' "$2" >"$file.$$" && mv -f "$file.$$" "$file"
   else
-    rm -f "$dir/$1"
+    rm -f "$file"
   fi
+}
+
+# whether the run that file $1 under update_dir names is still going
+update_running() { # $1 file
+  local state pid
+  read -r state pid 2>/dev/null <"$(update_dir)/$1" && [[ $state == updating ]] && kill -0 "$pid" 2>/dev/null
+}
+
+# a successful install of ssh host $1 ends what an earlier update left of it, in
+# every heading the hosts file gives that host
+clear_update_marks() { # $1 ssh host
+  local name ssh_host login
+  [[ -d $(update_dir)/unfinished ]] || return 0
+  while IFS=$'\x1f' read -r name ssh_host login; do
+    [[ $ssh_host == "$1" ]] || continue
+    mark_update "unfinished/$name"
+    update_running "hosts/$name" || mark_update "hosts/$name"
+  done < <(crustasium-loop hosts)
 }
 
 # why an update failed, from its report $2: the summary, less its leading
@@ -890,20 +919,32 @@ update_reason() { # $1 ssh host, or local, $2 report
   printf '%s' "$why"
 }
 
-# run command $4…, which updates the host headed $1 and prints a report ending
-# in its summary, with the heading saying so meanwhile and, where it fails, why
-update_marked() { # $1 heading name, $2 ssh host or local, $3 1 for --tmux, then the command
-  local name=$1 ssh_host=$2 to_tmux=$3 report status=0 state=failed
+# run command $4…, which updates what file $1 under update_dir is for and prints
+# a report ending in its summary, with the heading saying so meanwhile and,
+# where it fails, why. Refused while another run of it is going
+update_marked() { # $1 local or hosts/NAME, $2 ssh host or local, $3 1 for --tmux, then the command
+  local file=$1 ssh_host=$2 to_tmux=$3 name=${1#hosts/} unfinished= report why status=0
   shift 3
-  mark_update "$name" "updating $$"
+  [[ $file != hosts/* ]] || unfinished=unfinished/$name
+  if update_running "$file"; then
+    show_report "$to_tmux" "$name: not updated, an update of it is already running"
+    return 1
+  fi
+  mark_update "$file" "updating $$"
   kick
   # a subshell, so the ssh options one install sets do not reach the next
   report=$("$@" 2>&1) || status=$?
   if ((status)); then
-    ((status != install_sh_failed)) || state=unfinished
-    mark_update "$name" "$state"$'\n'"$(update_reason "$ssh_host" "$report")"
+    why=$(update_reason "$ssh_host" "$report")
+    # the marker first, so a gather never takes the failure for one that a
+    # matching commit ends
+    if [[ -n $unfinished ]] && { ((status == install_sh_failed)) || [[ -e $(update_dir)/$unfinished ]]; }; then
+      mark_update "$unfinished" "$why"
+    fi
+    mark_update "$file" "failed"$'\n'"$why"
   else
-    mark_update "$name"
+    [[ -z $unfinished ]] || mark_update "$unfinished"
+    mark_update "$file"
   fi
   kick
   show_report "$to_tmux" "$report"
@@ -921,7 +962,7 @@ update_host() { # $1 name, $2 1 for --tmux
   while IFS=$'\x1f' read -r name ssh_host login; do
     [[ $name == "$1" ]] || continue
     ((login)) || relay=$name
-    update_marked "$name" "$ssh_host" "$2" install_host "$ssh_host" "" "$relay"
+    update_marked "hosts/$name" "$ssh_host" "$2" install_host "$ssh_host" "" "$relay"
     return
   done <<<"$table"
   show_report "$2" "no host headed $1"
@@ -974,13 +1015,16 @@ restart_sidebar() {
 }
 
 # bring this workstation's installed checkout to its working checkout's commit.
-# `install.sh` records the working checkout there; with none recorded there is
-# nothing to bring it to
+# `install.sh` records the working checkout there; with none recorded it says so
+# and there is nothing to bring it to
 update_local() { # $1 1 for --tmux
   local script=$self working
   [[ -L $script ]] && script=$(readlink "$script")
   working=$(cat "$(dirname "$script")/../.git/crustasium-working-checkout" 2>/dev/null)
-  [[ -n $working ]] || return 0
+  if [[ -z $working ]]; then
+    show_report "$1" "local: no working checkout recorded, run install.sh workstation"
+    return 0
+  fi
   update_marked local local "$1" install_from "$working"
 }
 
