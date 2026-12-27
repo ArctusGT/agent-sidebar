@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** `ask-strata --help` carries a measurement and repeats values its code sets
-**Status:** ready-for-agent
+**Status:** ready-for-closure
 
 **Current behavior:**
 `ask-strata --help` prints the header comment. That header:
@@ -22,9 +22,9 @@ The measurement, if kept, lives in git history, where it already is.
 - `ask-strata --help` output (the header comment, printed by `usage`)
 
 **Acceptance criteria:**
-- [ ] `ask-strata --help` names no provider, model or pi version
+- [x] `ask-strata --help` names no provider, model or pi version
       (validated by: test)
-- [ ] `ask-strata --help` still lists every exit status and the environment
+- [x] `ask-strata --help` still lists every exit status and the environment
       it reads (validated by: test)
 
 **Out of scope:**
