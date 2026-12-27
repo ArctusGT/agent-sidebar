@@ -14,8 +14,8 @@ A host on its own checkout is updated only by hand, with a pull and
   commit and reruns `install.sh host`, through the install entry point
   from multi-host-agents/050, with the same refusals: commit not on
   GitHub, or uncommitted changes on the host.
-- `:update` with no host updates every host the health check marks behind
-  or not a checkout, one at a time.
+- `:update` with no host updates every host the health check marks behind,
+  unknown or not a checkout, one at a time.
 - While an update runs, the host's heading says **updating**. A failed
   update shows **update failed** and its reason until the next gather shows
   the host matching, or the next update.
@@ -35,8 +35,8 @@ A host on its own checkout is updated only by hand, with a pull and
 **Acceptance criteria:**
 - [ ] `:update` on a stub host that is behind leaves it at the workstation's
       commit (validated by: test)
-- [ ] `:update` with no host updates each behind host in turn, and leaves
-      hosts that match alone (validated by: test)
+- [ ] `:update` with no host updates each behind or unknown host in turn, and
+      leaves hosts that match alone (validated by: test)
 - [ ] A refused update shows **update failed** with the reason in the
       heading (validated by: test)
 - [ ] `:update` on a stub host with the loop installed moves its installed
