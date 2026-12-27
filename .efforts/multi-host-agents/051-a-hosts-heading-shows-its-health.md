@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** Each remote host's answer to a gather carries its checkout's commit and the tools it lacks, and its heading says how it stands against the workstation
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [multi-host-agents/050-connect-installs-a-host-from-a-checkout]
 
 **Current behavior:**
