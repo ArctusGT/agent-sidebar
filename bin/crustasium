@@ -290,8 +290,8 @@
 #                     top right of the frame, one line per background job
 #                     recorded in DIR, which is
 #                     ${XDG_STATE_HOME:-~/.local/state}/crustasium/jobs. A job
-#                     opens it as it reports, and never gives it focus. A
-#                     finished job's
+#                     opens it as it reports, and never gives it focus; a click
+#                     on it gives the focus straight back. A finished job's
 #                     outcome stays 5s, one whose process died is dropped, and
 #                     with no job left the pane closes
 #   keys frame        apply the keybindings file: bind the frame's keys in the
@@ -748,6 +748,8 @@ progress_view() { # $1 jobs directory
   local window pane_width pane_height width=60 lines shown= tick=0
   stty -echo 2>/dev/null
   printf '\e[?1049h\e[?1000h\e[?25l\e[?7l'
+  # a click on the overlay would focus it: give the focus back to where it was
+  tmux set-hook -g 'window-pane-changed[54]' "if -F '#{m:*progress-view*,#{pane_start_command}}' last-pane"
   while :; do
     progress_lines "$1" $((width - 2)) # the border takes a cell each side
     ((${#lines[@]})) || break

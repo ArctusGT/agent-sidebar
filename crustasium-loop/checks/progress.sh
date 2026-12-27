@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Check the frame's progress overlay, which `install-host --tmux` (what the
 # picker's :connect runs) reports to: each step in turn, then the outcome, then
-# the overlay closes; a failure's reason stays on show before it does; two jobs have a line each in one overlay; a relay waiting
+# the overlay closes; a failure's reason stays on show before it does; typing
+# in the frame's right pane reaches it while the overlay shows, after a click
+# on the overlay too; two jobs have a line each in one overlay; a relay waiting
 # on its login says so; and a job that dies leaves no line.
 #   progress.sh (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # The install is a stub: a stub ssh prints a host's steps and summary. Changes
@@ -128,6 +130,25 @@ wait_for "its reason shows" 5 shows "broken: failed: clone failed"
 sleep 3
 check "and is still on show 3s on" shows "broken: failed: clone failed"
 wait_for "then the overlay closes" 6 no_float
+
+# typing while the overlay shows, before and after a click on it
+: >"$run/typed"
+connect slow
+wait_for "typing: the overlay is up" 5 shows "slow: fetching"
+typed_is() { [[ $(cat "$run/typed") == "$1" ]]; }
+o send-keys -t o: -l 'first'; o send-keys -t o: Enter
+wait_for "what is typed reaches the right pane" 3 typed_is first
+check "with the overlay still up" shows "slow: fetching"
+# a left click, then a wheel tick up, as SGR mouse reports over the overlay
+o send-keys -t o: -H 1b 5b 3c 30 3b 31 31 30 3b 32 4d 1b 5b 3c 30 3b 31 31 30 3b 32 6d
+sleep 0.5
+o send-keys -t o: -H 1b 5b 3c 36 34 3b 31 31 30 3b 32 4d
+sleep 0.5
+check "a click on the overlay leaves the focus on the right pane" is "$(active)" 1
+check "a wheel over it puts it in no copy-mode" is "$(f list-panes -t frame: -F '#{?pane_floating_flag,#{pane_in_mode},}' | tr -d '\n')" 0
+o send-keys -t o: -l 'second'; o send-keys -t o: Enter
+wait_for "and what is typed after still reaches it" 3 typed_is $'first\nsecond'
+wait_for "the overlay closes" 14 no_float
 
 # two jobs at once: one overlay, a line each
 connect slow

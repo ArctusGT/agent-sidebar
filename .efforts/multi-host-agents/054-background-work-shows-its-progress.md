@@ -31,7 +31,7 @@ one that has not started, and only the process list tells them apart.
       outcome, then the overlay closes (validated by: test)
 - [x] A failed stub install leaves its reason on show before the overlay
       closes (validated by: test)
-- [ ] Typing in the frame's right pane while the overlay shows reaches that
+- [x] Typing in the frame's right pane while the overlay shows reaches that
       pane (validated by: test)
 - [ ] From the Mac, `:connect` to a host shows its steps in the overlay as
       it installs (validated by: maintainer)
