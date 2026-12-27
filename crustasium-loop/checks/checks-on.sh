@@ -7,7 +7,7 @@
 # subagent more during a run and none after it, however it ends; no process or
 # directory of a run is left, after TERM, INT and KILL too, a daemonised
 # process included; with no master connection it says to open the relay and
-# runs no other ssh.
+# runs no other ssh; and AGENTS.md says how the suite is run.
 #   checks-on.sh   (no arguments)
 # The repository checked is a stub one in a scratch directory, with stub checks
 # and a stub cargo; no tmux server is started and no host is reached. Works in
@@ -197,4 +197,9 @@ check "with no master connection it exits nonzero" test "$status" != 0
 check "and says to open the host's relay" grep -q "open the host's relay" <<<"$out"
 check "and runs no ssh but -O check" test "$(wc -l <"$SEEN/ssh" | tr -d ' ')" = 1 -a "$(grep -c -- '-O check' "$SEEN/ssh")" = 1
 
+section=$(awk '/^## /{p = 0} /^## The checks$/{p = 1} p' "$repo/AGENTS.md" | tr '\n' ' ')
+check "AGENTS.md has Agents on the Mac run the suite with dev/checks-on" \
+  grep -q 'On the Mac.*dev/checks-on linux-ws' <<<"$section"
+check "AGENTS.md has decoy.sh and e2e.sh never run locally" \
+  grep -q 'never.*decoy\.sh.*e2e\.sh' <<<"$section"
 exit $fail

@@ -6,7 +6,12 @@ remote host it reaches, with the rest in its Option-Space (`M-Space`) picker.
 
 ## Build and check
 
-On the workstation, from the repo root:
+From the Mac, run the suite on the Linux workstation, whose ssh relay is open:
+
+    dev/checks-on linux-ws --against main
+
+On the Linux workstation, from the repo root (never `e2e.sh` or `decoy.sh` on
+the Mac):
 
     cargo test --locked --manifest-path crustasium-loop/Cargo.toml
     crustasium-loop/checks/replay-state.sh

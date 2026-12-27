@@ -66,7 +66,7 @@ test. Nothing in the sidebar shows such a run.
 - [x] With no master connection open it exits nonzero, says to open the
       host's relay, and runs no ssh that could ask for a login
       (validated by: test)
-- [ ] The project's instructions tell agents on the Mac to run the full suite
+- [x] The project's instructions tell agents on the Mac to run the full suite
       this way, and `decoy.sh` and `e2e.sh` never locally
       (validated by: test)
 - [ ] A full run from the Mac on linux-ws shows as a subagent in the sidebar,
