@@ -53,9 +53,55 @@
 # same rules, in its `sessions`; change both. The loop's gather reads the host
 # it runs on through the binary; this is read on the hosts it reaches over ssh,
 # and by `crustasium attach` on every host.
+#   crustasium-sessions --host
+# prints instead one line, {"host": {"commit": SHA or null, "missing": [...]}}:
+# the commit of the checkout this script is linked into (or runs from), null
+# where it is on no checkout, as after a `crustasium push`; and what the host
+# side needs that the host lacks, of jq, "bash 5", tmux, curl, and pi where a pi
+# session is recorded. It needs none of them to answer. The loop asks for it in
+# the one ssh call that asks for the sessions.
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 dir=${XDG_STATE_HOME:-$HOME/.local/state}/crustasium
 shopt -s nullglob extglob
+
+# the JSON string of the commit of the checkout this script is linked into, or
+# the one it is in; empty where there is none, or no git. The loop's
+# `Head::read` finds the workstation's checkout by the same link; change both
+checkout_commit_json() {
+  local script=$0 checkout commit=
+  [[ -L $script ]] && { script=$(readlink "$script"); [[ $script == /* ]] || script=$(dirname "$0")/$script; }
+  checkout=$(cd "$(dirname "$script")/.." 2>/dev/null && pwd -P)
+  if [[ -n $checkout && -e $checkout/.git ]]; then
+    commit=$(git -C "$checkout" rev-parse HEAD 2>/dev/null)
+  fi
+  echo "${commit:+\"$commit\"}"
+}
+
+# the JSON strings of what the host side needs that this host lacks, joined by
+# the comma `IFS` is set to below. Plain bash 3 array syntax, so an old bash
+# can still report itself
+missing_tools() {
+  local tool missing=() IFS=,
+  for tool in jq tmux curl; do
+    command -v "$tool" >/dev/null 2>&1 || missing+=("\"$tool\"")
+  done
+  ((BASH_VERSINFO[0] >= 5)) || missing+=('"bash 5"')
+  # /dev/null keeps grep off stdin when no session file exists, where nullglob
+  # leaves the glob out and grep would wait on the ssh call's stdin
+  if grep -qs '"agent": *"pi"' "$dir"/*.json /dev/null && ! command -v pi >/dev/null 2>&1; then
+    missing+=('"pi"')
+  fi
+  echo "${missing[*]}"
+}
+
+# the line `--host` prints, by hand rather than through jq, which may be what
+# is missing
+host_facts() {
+  local commit
+  commit=$(checkout_commit_json)
+  printf '{"host":{"commit":%s,"missing":[%s]}}\n' "${commit:-null}" "$(missing_tools)"
+}
+[[ $1 == --host ]] && { host_facts; exit 0; }
 
 # every pane on the default server, even when run from inside the sidebar's
 # frame: its id, its @claude_attach tag, whether it runs Claude Code, whether

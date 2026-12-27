@@ -391,6 +391,7 @@ mod tests {
             down: false,
             on_show: None,
             sessions,
+            health: Default::default(),
         };
         let view = View {
             width: 20,

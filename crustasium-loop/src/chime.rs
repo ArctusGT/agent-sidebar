@@ -163,6 +163,7 @@ mod tests {
             down: false,
             on_show: on_show.map(Into::into),
             sessions,
+            health: Default::default(),
         }
     }
 

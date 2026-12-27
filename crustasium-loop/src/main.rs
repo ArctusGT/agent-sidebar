@@ -588,6 +588,7 @@ mod tests {
             down: false,
             on_show: None,
             sessions: Vec::new(),
+            health: Default::default(),
         }];
         let frames = render(&hosts, &view_for(50.0), FRAME_COUNT);
         write_rows(dir.path(), &frames).unwrap();

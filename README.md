@@ -224,6 +224,13 @@ one poll at a time over one shared ssh connection, each starting a second after
 the last ended, or at once on a kick, and a rebuild reads the latest answer
 kept for each, so a host that does not answer holds up no other.
 
+A host's heading also says where its checkout stands against the workstation's
+HEAD: `behind`, `ahead`, `diverged`, or `not a checkout` where its scripts link into none, as after a
+`push`. It names the tools it lacks (`missing jq`). Both come from
+`crustasium-sessions --host`, which rides the same ssh call as the sessions.
+A host whose script predates `--host` shows `unknown`; a host that matches
+shows nothing.
+
 ### A session another account runs
 
 `claude-agent DIR` runs Claude Code as the local account `agent`, through

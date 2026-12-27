@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** Each remote host's answer to a gather carries its checkout's commit and the tools it lacks, and its heading says how it stands against the workstation
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [multi-host-agents/050-connect-installs-a-host-from-a-checkout]
 
 **Current behavior:**
@@ -21,6 +21,8 @@ missing. Either surfaces only as a broken or empty host.
   checkout**, compared with the workstation's HEAD, and says nothing where
   they match. It names each missing tool.
 - A host whose commit the workstation has not fetched counts as diverged.
+- A host that answered without its facts, its `crustasium-sessions` predating
+  the request, is marked **unknown**, in the colour of the other marks.
 
 **Key interfaces:**
 - `crustasium-sessions`' output, gaining the host's commit and missing tools
@@ -28,11 +30,11 @@ missing. Either surfaces only as a broken or empty host.
 - The gather's per-host record and the host heading the frames draw
 
 **Acceptance criteria:**
-- [ ] A stub host at the workstation's commit shows no mark, and one
+- [x] A stub host at the workstation's commit shows no mark, and one
       behind, ahead or diverged shows that word (validated by: test)
-- [ ] A stub host with no checkout shows **not a checkout** (validated by: test)
-- [ ] A stub host lacking jq shows jq as missing (validated by: test)
-- [ ] The gather makes the same number of ssh calls per host as before
+- [x] A stub host with no checkout shows **not a checkout** (validated by: test)
+- [x] A stub host lacking jq shows jq as missing (validated by: test)
+- [x] The gather makes the same number of ssh calls per host as before
       (validated by: test)
 - [ ] On the Mac, remote-1's heading matches what `git -C <its checkout>
       rev-parse HEAD` says on it (validated by: maintainer)

@@ -7,11 +7,12 @@
 use crate::json::{self, Value};
 use crate::session::Session;
 use crate::sessions::{self, Sources};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -31,20 +32,22 @@ const SSH_OPTS: [&str; 10] = [
     "ControlPath=/tmp/crustasium-%C",
 ];
 
-/// run on each remote host: its sessions, then \036 and the pane of the client
-/// this workstation's `ssh-tmux` relay holds there (the pid held by the host's
-/// `@relay_client_<workstation>`, as `crustasium`'s `relay_client` finds
-/// it), so another workstation's relay, or the host's own frame, is not taken
-/// for it; with ~/.local/bin first on its PATH, as `crustasium`'s
-/// `host_ssh` runs its commands. This command runs `crustasium-sessions` on the
-/// host, or by its old name where the host has only that, through `$cs`
+/// run on each remote host, one ssh call, in three parts split by \036: its
+/// sessions; the pane of the client this workstation's `ssh-tmux` relay holds
+/// there (the pid held by the host's `@relay_client_<workstation>`, as
+/// `crustasium`'s `relay_client` finds it), so another workstation's relay, or
+/// the host's own frame, is not taken for it; and what `--host` says of the
+/// host. Runs with ~/.local/bin first on its PATH, as `crustasium`'s
+/// `host_ssh` does, and runs `crustasium-sessions` on the host, or its old
+/// name where the host has only that, through `$cs`
 fn remote_command(workstation: &str) -> String {
     format!(
         "PATH=$HOME/.local/bin:$PATH; \
          cs=crustasium-sessions; command -v $cs >/dev/null 2>&1 || cs=claude-sessions; \
          $cs; printf '\\036'; \
          tmux list-clients -f \"#{{==:#{{client_pid}},$(tmux show -gqv @relay_client_{workstation})}}\" \
-         -F '#{{pane_id}}' | head -1"
+         -F '#{{pane_id}}' | head -1; \
+         printf '\\036'; $cs --host"
     )
 }
 
@@ -84,6 +87,64 @@ pub struct Host {
     pub on_show: Option<String>,
     /// its sessions, grouped by repo as `listed` orders them
     pub sessions: Vec<Session>,
+    /// how its checkout stands and what it lacks
+    pub health: Health,
+}
+
+/// How a host's checkout stands against the workstation's HEAD, where it
+/// differs.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Standing {
+    Behind,
+    Ahead,
+    /// the host's commit is not an ancestor or a descendant of HEAD, or the
+    /// workstation has not fetched it
+    Diverged,
+    /// the host's scripts link into no checkout
+    NotCheckout,
+    /// the host answered without its facts: its script predates `--host`
+    Unknown,
+}
+
+impl Standing {
+    /// the word a heading shows
+    pub fn word(self) -> &'static str {
+        match self {
+            Standing::Behind => "behind",
+            Standing::Ahead => "ahead",
+            Standing::Diverged => "diverged",
+            Standing::NotCheckout => "not a checkout",
+            Standing::Unknown => "unknown",
+        }
+    }
+}
+
+/// What a heading says of a host beyond its name: none of it for a host that
+/// matches the workstation and lacks nothing, or that has not answered. A host
+/// that answered without its facts stands as `Standing::Unknown`.
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct Health {
+    pub standing: Option<Standing>,
+    /// the tools the host side needs that the host lacks
+    pub missing: Vec<String>,
+}
+
+impl Health {
+    /// what a heading says of a host that answered with `facts`, as compared
+    /// with the workstation's `head`; with none, its script predating
+    /// `--host`, the host stands as `Unknown`
+    fn of(facts: Option<&Facts>, head: Option<&Head>) -> Health {
+        let Some(facts) = facts else {
+            return Health { standing: Some(Standing::Unknown), missing: Vec::new() };
+        };
+        let standing = match (&facts.commit, head) {
+            (None, _) => Some(Standing::NotCheckout),
+            (Some(commit), Some(head)) => head.standing(commit),
+            // nothing to compare with
+            (Some(_), None) => None,
+        };
+        Health { standing, missing: facts.missing.clone() }
+    }
 }
 
 /// whether `session` is the one on show in pane `on_show`
@@ -115,6 +176,7 @@ impl Host {
             down: false,
             sessions: listed(sessions, on_show.as_deref()),
             on_show,
+            health: Health::default(),
         }
     }
 }
@@ -157,6 +219,7 @@ pub fn gather() -> Vec<Host> {
     let on_show = on_show();
     let remotes = remotes();
     let command = remote_command(&workstation());
+    let head = Head::read();
     thread::scope(|scope| {
         let polls: Vec<_> = remotes
             .iter()
@@ -168,7 +231,7 @@ pub fn gather() -> Vec<Host> {
         )];
         for (remote, poll) in polls {
             let answer = poll.join().unwrap_or(Answer::Down);
-            hosts.push(remote.host(&answer, &on_show));
+            hosts.push(remote.host(&answer, &on_show, head.as_ref()));
         }
         hosts
     })
@@ -223,7 +286,120 @@ enum Answer {
     Up {
         sessions: Vec<Value>,
         client_pane: Option<String>,
+        /// what `crustasium-sessions --host` said; none from a host whose
+        /// script predates it
+        facts: Option<Facts>,
     },
+}
+
+/// What a host says of itself in `crustasium-sessions --host`.
+#[derive(Clone, PartialEq, Debug)]
+struct Facts {
+    /// the commit of the checkout its scripts link into; none for no checkout
+    commit: Option<String>,
+    missing: Vec<String>,
+}
+
+impl Facts {
+    /// the facts in `text`, the last part of a host's answer: the first
+    /// object holding `host`. A host whose script ignores `--host` prints its
+    /// sessions again, none of which does
+    fn parse(text: &str) -> Option<Facts> {
+        let objects = json::parse_stream(text).ok()?;
+        let host = objects.iter().map(|o| o.get("host")).find(|h| h.truthy())?;
+        let Value::Array(missing) = host.get("missing") else {
+            return None;
+        };
+        Some(Facts {
+            commit: host.get("commit").as_str().map(String::from),
+            missing: missing.iter().filter_map(|t| t.as_str().map(String::from)).collect(),
+        })
+    }
+}
+
+/// the length of a full hex commit SHA
+const SHA_HEX_LEN: usize = 40;
+
+/// The workstation's checkout and the commit it is at: the one its
+/// `crustasium-sessions` links into, as on a host.
+struct Head {
+    checkout: PathBuf,
+    commit: String,
+}
+
+impl Head {
+    /// none where that script links into no checkout. `host_facts` in
+    /// `crustasium-sessions` finds a host's checkout the same way; change both
+    fn read() -> Option<Head> {
+        let home = std::env::var_os("HOME")?;
+        let script = PathBuf::from(home).join(".local/bin/crustasium-sessions");
+        let checkout = std::fs::canonicalize(script).ok()?.parent()?.parent()?.to_path_buf();
+        let commit = output(Command::new("git").arg("-C").arg(&checkout).args(["rev-parse", "HEAD"]));
+        let commit = commit.trim().to_string();
+        (!commit.is_empty()).then_some(Head { checkout, commit })
+    }
+
+    /// how a host at `commit` stands against this HEAD; none where they match.
+    /// A commit this checkout does not hold counts as diverged, and is asked
+    /// again at the next gather, since a fetch can bring it. What git did
+    /// resolve is kept per pair of commits, which never changes, as a gather
+    /// asks every second
+    fn standing(&self, commit: &str) -> Option<Standing> {
+        let key = (self.commit.clone(), commit.to_string());
+        if let Some(&kept) = Head::kept().get(&key) {
+            return kept;
+        }
+        let standing = match self.compare(commit) {
+            Compared::Same => None,
+            Compared::Differs(standing) => Some(standing),
+            Compared::Unresolved => return Some(Standing::Diverged),
+        };
+        Head::kept().insert(key, standing);
+        standing
+    }
+
+    /// the standings kept, by (HEAD, a host's commit)
+    fn kept() -> MutexGuard<'static, HashMap<(String, String), Option<Standing>>> {
+        static KEPT: OnceLock<Mutex<HashMap<(String, String), Option<Standing>>>> = OnceLock::new();
+        lock(KEPT.get_or_init(Default::default))
+    }
+
+    fn compare(&self, commit: &str) -> Compared {
+        if commit == self.commit {
+            return Compared::Same;
+        }
+        // a commit is hex; anything else is no commit of ours, and must
+        // not read as an option
+        if commit.len() != SHA_HEX_LEN || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Compared::Unresolved;
+        }
+        let counts = output(
+            Command::new("git")
+                .arg("-C")
+                .arg(&self.checkout)
+                .args(["rev-list", "--left-right", "--count", &format!("HEAD...{commit}")]),
+        );
+        // commits only HEAD holds, then commits only the host's
+        let parsed = counts.trim().split_once('\t').and_then(|(here, there)| {
+            Some((here.parse::<u32>().ok()?, there.parse::<u32>().ok()?))
+        });
+        match parsed {
+            None => Compared::Unresolved,
+            Some((0, 0)) => Compared::Same,
+            Some((_, 0)) => Compared::Differs(Standing::Behind),
+            Some((0, _)) => Compared::Differs(Standing::Ahead),
+            Some(_) => Compared::Differs(Standing::Diverged),
+        }
+    }
+}
+
+/// What git made of a host's commit against HEAD.
+enum Compared {
+    Same,
+    Differs(Standing),
+    /// git could not say: a commit this checkout does not hold, or one that is
+    /// not a hex SHA
+    Unresolved,
 }
 
 /// When a part of a gather began, and the value `jumped` held then.
@@ -318,6 +494,7 @@ impl Polls {
             &on_show,
             sessions::read(&Sources::from_env()),
         )];
+        let head = Head::read();
         let mut started = lock(&self.polled);
         self.sync(&mut started);
         for polled in started.iter() {
@@ -326,7 +503,7 @@ impl Polls {
             if shows_this && !matches!(kept.answer, Answer::Unanswered) {
                 since = since.older(&kept.since);
             }
-            hosts.push(polled.remote.host(&kept.answer, &on_show));
+            hosts.push(polled.remote.host(&kept.answer, &on_show, head.as_ref()));
         }
         Gathered { hosts, since: since.jumped }
     }
@@ -517,7 +694,7 @@ impl Remote {
     /// the host as `answer` has it: down if ssh failed, with its sessions if
     /// it answered, and neither if it has not. Its pane on show is set only
     /// where the frame's right pane shows its relay window
-    fn host(&self, answer: &Answer, on_show: &OnShow) -> Host {
+    fn host(&self, answer: &Answer, on_show: &OnShow, head: Option<&Head>) -> Host {
         let mut host = Host {
             label: self.name.clone(),
             ssh_host: self.ssh_host.clone(),
@@ -525,12 +702,14 @@ impl Remote {
             down: matches!(answer, Answer::Down),
             on_show: None,
             sessions: Vec::new(),
+            health: Health::default(),
         };
-        if let Answer::Up { sessions, client_pane } = answer {
+        if let Answer::Up { sessions, client_pane, facts } = answer {
             if on_show.relays(&self.ssh_host) {
                 host.on_show = client_pane.clone();
             }
             host.sessions = listed(sessions.clone(), host.on_show.as_deref());
+            host.health = Health::of(facts.as_ref(), head);
         }
         host
     }
@@ -572,14 +751,17 @@ impl Remote {
 
 impl Answer {
     /// what `remote_command` printed: the sessions, then \036 and the client's
-    /// pane. With no \036 the whole of it is sessions, and there is no client
+    /// pane, then \036 and the host's facts. With no \036 the whole of it is
+    /// sessions, and there is no client
     fn from_output(out: &str) -> Answer {
-        let (sessions, pane) = out.split_once('\u{1e}').unwrap_or((out, ""));
-        let pane = pane.replace('\n', "");
+        let mut parts = out.splitn(3, '\u{1e}');
+        let sessions = parts.next().unwrap_or_default();
+        let pane = parts.next().unwrap_or_default().replace('\n', "");
         Answer::Up {
             // an answer that is not all JSON shows as a host with no sessions
             sessions: json::parse_stream(sessions).unwrap_or_default(),
             client_pane: (!pane.is_empty()).then_some(pane),
+            facts: parts.next().and_then(Facts::parse),
         }
     }
 }
@@ -683,6 +865,20 @@ mod tests {
             .unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(String::from_utf8_lossy(&out.stdout).starts_with("listed-by-new-name\n"));
+    }
+
+    #[test]
+    fn the_remote_command_asks_for_the_hosts_facts_in_the_same_call() {
+        assert!(remote_command("w").ends_with("printf '\\036'; $cs --host"));
+    }
+
+    #[test]
+    fn reads_a_hosts_facts_and_none_from_a_host_that_ignores_the_flag() {
+        let facts = Facts::parse("{\"host\":{\"commit\":\"abc\",\"missing\":[\"jq\",\"bash 5\"]}}\n");
+        assert_eq!(facts, Some(Facts { commit: Some("abc".into()), missing: vec!["jq".into(), "bash 5".into()] }));
+        let none = Facts::parse("{\"host\":{\"commit\":null,\"missing\":[]}}");
+        assert_eq!(none, Some(Facts { commit: None, missing: vec![] }));
+        assert_eq!(Facts::parse(&session("a", "null", "cli")), None);
     }
 
     #[test]
