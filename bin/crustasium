@@ -139,9 +139,9 @@
 #                     update of the same host is refused. After one that
 #                     failed, the heading says update failed and why, until a
 #                     gather shows the host matching or the next update; where
-#                     install.sh was what failed, until an install of that host
-#                     from this workstation succeeds. A failure of this
-#                     workstation stands until the next update of it or a
+#                     install.sh was what failed, until an `:update` or
+#                     `:connect` of that host succeeds. A failure of this
+#                     workstation stands until a later bare `:update` or a
 #                     successful `install.sh workstation`. The headings read
 #                     these from files under
 #                     ${XDG_STATE_HOME:-~/.local/state}/crustasium/update.

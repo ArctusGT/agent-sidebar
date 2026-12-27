@@ -246,8 +246,8 @@ A host whose script predates `--host` shows `unknown`; a host that matches
 shows no standing. While `:update` runs on a host its heading says `updating`.
 After one that failed it says `update failed` and why, on the lines below,
 until a gather shows the host matching or the next update; where `install.sh`
-was what failed, until an install of that host from this workstation succeeds.
-A failure under `local` stays until a later `:update` or `install.sh
+was what failed, until an `:update` or `:connect` of that host succeeds.
+A failure under `local` stays until a later bare `:update` or `install.sh
 workstation` there succeeds.
 
 ### A session another account runs

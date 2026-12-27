@@ -20,8 +20,8 @@ A host on its own checkout is updated only by hand, with a pull and
 - While an update runs, the host's heading says **updating**. A failed
   update shows **update failed** and its reason until the next gather shows
   the host matching, or the next update. Where `install.sh` is the step that
-  failed, **update failed** stays until an install from the workstation
-  succeeds on that host, with the latest failure's reason.
+  failed, **update failed** stays until an `:update` or `:connect` of that
+  host succeeds, with the latest failure's reason.
 - Where an update rebuilds a loop, on a workstation host or on this
   workstation, the running sidebar there is restarted to run it. So it is
   where `:connect` rebuilds the loop of a workstation host.
