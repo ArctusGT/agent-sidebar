@@ -24,7 +24,7 @@ The measurement, if kept, lives in git history, where it already is.
 **Acceptance criteria:**
 - [x] `ask-strata --help` names no provider, model or pi version
       (validated by: test)
-- [ ] `ask-strata --help` still lists every exit status and the environment
+- [x] `ask-strata --help` still lists every exit status and the environment
       it reads (validated by: test)
 
 **Out of scope:**
