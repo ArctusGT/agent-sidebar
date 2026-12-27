@@ -33,7 +33,7 @@ A host on its own checkout is updated only by hand, with a pull and
 - The host heading's marks from multi-host-agents/051
 
 **Acceptance criteria:**
-- [ ] `:update` on a stub host that is behind leaves it at the workstation's
+- [x] `:update` on a stub host that is behind leaves it at the workstation's
       commit (validated by: test)
 - [ ] `:update` with no host updates each behind or unknown host in turn, and
       leaves hosts that match alone (validated by: test)

@@ -146,6 +146,12 @@ gather. The new host runs the hook side once `:connect` has installed it there
 (its summary, such as `HOST: installed 1a2b3c4d5`, shows in tmux's message
 line, and the whole report is in `${TMPDIR:-/tmp}/crustasium.log`).
 
+`:update HOST` in the picker brings a host already listed to the workstation's
+commit, through the same install and with the same refusals: a commit the
+public repository lacks, or uncommitted changes in the host's checkout. HOST is
+the host's `name`, which Tab completes. `crustasium update --help` says the
+rest.
+
 A relay's client on its host is recorded there, by pid, as
 `@relay_client_<workstation>` (the workstation being `CLAUDE_SIDEBAR_WORKSTATION`,
 else `uname -n` up to its first `.`, each byte but a letter, digit or `_` made

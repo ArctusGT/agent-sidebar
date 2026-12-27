@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# Check `crustasium update` (what the picker's :update runs) against stub
+# hosts: `update HOST` brings a host to the workstation's commit through the
+# install path `:connect` uses. Also the picker's dispatch and Tab completion
+# of `:update`.
+#   update.sh        (no arguments)
+# Environment: BINARY, the crustasium-loop the workstation runs (default: this
+# crate's release build, built if absent).
+# The working checkout is a scratch git repo holding copies of this one's
+# files, and the workstation is installed from it by its own
+# `install.sh workstation`, with a stub cargo whose build is BINARY. The remote
+# hosts clone and fetch from a bare repo beside it, named by git config in the
+# environment (url.<bare>.insteadOf), so nothing reaches the network. A stub
+# ssh runs each command in a HOME of its own under the scratch directory.
+# Changes nothing outside its temporary directory, under ${TMPDIR:-/tmp}.
+usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
+[[ $1 == --help ]] && { usage; exit 0; }
+(( $# == 0 )) || { usage >&2; exit 2; }
+source "$(dirname "$0")/lib.sh"
+run=$(mktemp -d "${TMPDIR:-/tmp}/chkupdate.XXXXXX")
+run=$(cd "$run" && pwd -P)
+trap 'rm -rf "$run"' EXIT
+export TMPDIR=$run GIT_AUTHOR_NAME=x GIT_AUTHOR_EMAIL=x@x GIT_COMMITTER_NAME=x GIT_COMMITTER_EMAIL=x@x
+unset XDG_CONFIG_HOME XDG_STATE_HOME GIT_CONFIG
+mkdir -p "$run/bin" "$run/home"
+
+# the working checkout: this repo's files as they are now, in one commit, and
+# the bare repo it was pushed to, which a host clones from
+co=$run/co
+mkdir "$co"
+(cd "$repo" && git ls-files -co --exclude-standard -z -- . ':!.agents' ':!.claude' ':!.efforts' ':!docs' |
+  xargs -0 tar -cf -) | tar -xf - -C "$co"
+git -C "$co" init -q -b main
+git -C "$co" add .
+git -C "$co" commit -q -m first
+git clone -q --bare "$co" "$run/remote.git"
+git -C "$co" remote add origin "$run/remote.git"
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.$run/remote.git.insteadOf GIT_CONFIG_VALUE_0=https://github.com/ArctusGT/crustasium
+
+# a stub cargo: its build is the loop under test. It logs the checkout it built
+cat >"$run/bin/cargo" <<STUB
+#!/bin/sh
+[ "\$1" = --version ] && { echo "cargo 1.92.0"; exit; }
+target= manifest=
+while [ \$# -gt 0 ]; do
+  case \$1 in --target-dir) target=\$2; shift ;; --manifest-path) manifest=\$2; shift ;; esac
+  shift
+done
+echo "\$manifest" >>"$run/cargo.log"
+mkdir -p "\$target/release" && cp "$BINARY" "\$target/release/crustasium-loop"
+STUB
+# a stub ssh: the host named is a HOME of its own. An install on a host holding
+# a file `hold` waits until it is gone
+cat >"$run/bin/ssh" <<STUB
+#!/bin/sh
+op=
+all=\$*
+while [ "\${1#-}" != "\$1" ]; do
+  case \$1 in -o) shift ;; -O) op=\$2; shift ;; esac
+  shift
+done
+host=\$1
+shift
+dir=$run/hosts/\$host
+if [ -n "\$op" ]; then [ -e "\$dir/master" ]; exit; fi
+case "\$*" in *'commit=\$1'*)
+  echo "\$host" >>$run/installs.log
+  while [ -e "\$dir/hold" ]; do sleep 0.1; done ;;
+esac
+case "\$all" in *ControlMaster=auto*) mkdir -p "\$dir"; touch "\$dir/master" ;; esac
+exec env -u XDG_STATE_HOME -u XDG_CONFIG_HOME HOME="\$dir/home" PATH="$run/bin:\$PATH" sh -c "\$*"
+STUB
+chmod +x "$run/bin/cargo" "$run/bin/ssh"
+export PATH=$run/bin:$PATH
+
+# the workstation, installed from the working checkout
+HOME=$run/home "$co/install.sh" workstation >"$run/ws-install.out" 2>&1 || { cat "$run/ws-install.out"; exit 1; }
+share=$run/home/.local/share/crustasium
+# the workstation's own command, on its PATH, as the picker's run-shell has it
+ws() { env HOME="$run/home" PATH="$run/home/.local/bin:$PATH" CLAUDE_SIDEBAR_HOSTS="$run/hosts.toml" "$@"; }
+update() { ws "$run/home/.local/bin/crustasium" update "$@"; }
+# every host's heading as the sidebar draws it, one line each, less its colours
+# and blank lines, a heading's lines joined by a space
+headings() {
+  ws crustasium-loop rows | perl -0ne 'chomp; @f = split /\t/, $_, -1;
+    next unless $f[0] ne "" && $f[1] eq "" && $f[3] eq "" && $f[4] eq "";
+    $f[7] =~ s/\e\[[0-9;]*m//g; $f[7] =~ s/\x{e2}\x{a0}\x{80}//g; $f[7] =~ s/\n\s*/ /g; $f[7] =~ s/\s+$//;
+    print "$f[7]\n"'
+}
+heading() { headings | grep -E "^$1( |\$)"; } # $1 host
+
+head_of() { git -C "$1" rev-parse HEAD; }
+home_of() { echo "$run/hosts/$1/home"; }
+clone_of() { echo "$(home_of "$1")/.local/share/crustasium"; }
+# a commit on the working checkout, pushed to the remote and installed on the
+# workstation: it is now at a later commit than the hosts
+advance() {
+  echo "# $1" >>"$co/bin/crustasium-tmux-status"
+  git -C "$co" commit -q -am "$1"
+  git -C "$co" push -q origin main
+  HOME=$run/home "$co/install.sh" workstation >"$run/ws-install.out" 2>&1
+}
+# a host named $1, installed by the install path at the workstation's commit
+add_host() { # $1 name
+  printf '[[host]]\nname = "%s"\nssh = "%s"\n\n' "$1" "$1" >>"$run/hosts.toml"
+  ws "$run/home/.local/bin/crustasium" install-host "$1" >"$run/$1.add.out" 2>&1
+}
+
+add_host behind
+add_host current
+advance second
+git -C "$(clone_of current)" fetch -q origin
+git -C "$(clone_of current)" checkout -q --detach "$(head_of "$share")"
+check "a host behind shows behind" test "$(heading behind)" = "behind  behind"
+
+update behind >"$run/behind.out" 2>&1
+check "update HOST leaves a host behind at the workstation's commit" test "$(head_of "$(clone_of behind)")" = "$(head_of "$share")"
+check "its report ends in the installed summary" test "$(tail -1 "$run/behind.out")" = "behind: installed $(head_of "$share" | cut -c1-9)"
+check "its heading has no mark" test "$(heading behind)" = behind
+check "an unknown host is refused by name" test "$(update nope 2>&1)" = "no host headed nope"
+
+# the picker: :update HOST runs `update --tmux HOST`, and Tab completes the
+# command and the names of the hosts file
+picker_command() { # $1 the text after `:`; prints what tmux was asked to do
+  (tmux() { echo "$1 ${*: -1}"; }
+    self=crustasium
+    eval "$(sed -n '/^hosts_file() {/,/^}/p; /^hosts_listed() {/,/^}/p; /^trim() {/,/^}/p; /^picker_update() {/,/^}/p; /^picker_command() {/,/^}/p' "$co/bin/crustasium")"
+    CLAUDE_SIDEBAR_HOSTS=$run/hosts.toml picker_command "$1" '')
+}
+check ":update HOST runs update on it" test "$(picker_command 'update behind')" = "run-shell crustasium update --tmux behind "
+check ":update alone updates them all" test "$(picker_command update)" = "run-shell crustasium update --tmux "
+check ":update of no host of the hosts file says so" test "$(picker_command 'update nope')" = "display-message no host headed nope"
+tab() { FZF_QUERY=$1 ws "$run/home/.local/bin/crustasium" picker-fzf tab; }
+check "Tab completes :up to :update and its space" test "$(tab ':up')" = 'change-query(:update )'
+check "Tab completes :con to :connect still" test "$(tab ':con')" = 'change-query(:connect )'
+check "Tab leaves a bare : alone, two commands starting with it" test -z "$(tab ':')"
+check "Tab completes a host name" test "$(tab ':update be')" = 'change-query(:update behind)'
+check "Tab completes a name matched inside the text" test "$(tab ':update rren')" = 'change-query(:update current)'
+check "Tab with no name matching changes nothing" test -z "$(tab ':update zzz')"
+exit $fail

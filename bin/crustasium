@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# crustasium [rows|pick N|pin-shown N|kick|edge|jump|attach|new|start|repos|picker|picker-fzf ACTION DIR|close-pane|close-entry [HOST PANE RELAY ID]|keys|push [--tmux] [--settings] HOST|install-host [--tmux] [--relay SESSION] HOST [COMMIT]]: list every Claude session on this host and
+# crustasium [rows|pick N|pin-shown N|kick|edge|jump|attach|new|start|repos|picker|picker-fzf ACTION DIR|close-pane|close-entry [HOST PANE RELAY ID]|keys|push [--tmux] [--settings] HOST|install-host [--tmux] [--relay SESSION] HOST [COMMIT]|update [--tmux] [HOST]]: list every Claude session on this host and
 # on each host the hosts file lists, grouped by host, and jump to one. A session
 # idle past the stale cutoff (`STALE_AFTER` in the loop) with no subagents or
 # shells running is left to the picker, unless its repo holds a hotkey: that
@@ -108,7 +108,10 @@
 #                     exactly, to the hosts file as a [[host]] table, which
 #                     the sidebar lists from its next gather, and deleting
 #                     back past `:connect` brings the sessions and repos back.
-#                     Tab completes the query: `:con` to `:connect `, and a
+#                     `:update HOST` runs `update` on the host headed HOST,
+#                     and `:update` alone on every host it names.
+#                     Tab completes the query: `:con` to `:connect `, `:up` to
+#                     `:update `, a partial HOST as it does an alias, and a
 #                     partial alias to the one alias the list leaves, wherever
 #                     in it the text matched, or else to the prefix the aliases
 #                     left share. `:wrap` with a session chosen (a stale one
@@ -120,6 +123,13 @@
 #                     repo or a host that did not answer is shown nothing and
 #                     sent nothing, and tmux's message line says why. Any other
 #                     command is reported in tmux's message line
+#   update [--tmux] [HOST]
+#                     bring the host headed HOST in the hosts file to this
+#                     workstation's commit, as `install-host` does, with the
+#                     same refusals. A host listed with `login = false` is
+#                     updated through its relay, opened if none is. With
+#                     --tmux, as the picker's :update runs it, the report goes
+#                     to the log and the summary to tmux's message line
 #   picker-fzf ACTION DIR
 #                     the picker's own fzf bindings call this, with ACTION one of
 #                     change, tab or list and DIR the picker's scratch
@@ -809,6 +819,57 @@ install_host_command() { # [--help] [--tmux] [--relay SESSION] HOST [COMMIT]
     return 0
   fi
   install_host "$1" "$2" "$relay"
+}
+
+# the [[host]] tables of the hosts file, one per line: its name, its ssh host,
+# and 0 where it says `login = false`, else 1, joined by \x1f. Read as the
+# loop's `parse_remotes` reads them; change both
+hosts_listed() {
+  perl -ne 'BEGIN { $n = -1 } chomp; s/^\s+//;
+    if (/^\[\[host\]\]/) { $n++; $login[$n] = 1 }
+    next if $n < 0;
+    $name[$n] = $1 if /^name *= *"?([^"]*)/;
+    $ssh[$n] = $1 if /^ssh *= *"?([^"]*)/;
+    $login[$n] = 0 if /^login *= *false/;
+    END { print join("\x1f", $name[$_] // "", $ssh[$_] // "", $login[$_]), "\n" for 0 .. $n }' "$(hosts_file)" 2>/dev/null
+}
+
+# bring the host headed $1 to this workstation's commit; with $2, tmux's message
+# line gets the summary and the log the report
+update_host() { # $1 name, $2 1 for --tmux
+  local name ssh_host login relay=
+  while IFS=$'\x1f' read -r name ssh_host login; do
+    [[ $name == "$1" ]] || continue
+    ((login)) || relay=$name
+    update_report "$2" "$(install_host "$ssh_host" "" "$relay" 2>&1)"
+    return
+  done < <(hosts_listed)
+  update_report "$2" "no host headed $1"
+  return 1
+}
+
+# print report $2 of an update, or with $1 = 1, log it and put its last line,
+# the summary, on tmux's message line
+update_report() { # $1 1 for --tmux, $2 report
+  local summary=${2##*$'\n'}
+  if (($1)); then
+    printf '%s\n' "$2" >>"${TMPDIR:-/tmp}/crustasium.log"
+    tmux display-message "${summary//#/##}"
+  else
+    printf '%s\n' "$2"
+  fi
+}
+
+# `update [HOST]`, as the header says
+update() { # [--help] [--tmux] HOST
+  local to_tmux=0
+  if [[ $1 == --help ]]; then
+    awk 'NR>1 && /^#   update / {p=1; sub(/^# ?/, ""); print; next} p && /^#     / {sub(/^# ?/, ""); print; next} p {exit}' "$self"
+    return 0
+  fi
+  [[ $1 == --tmux ]] && { to_tmux=1; shift; }
+  [[ $# == 1 && $1 != -* ]] || { "$self" --help >&2; return 2; }
+  update_host "$1" "$to_tmux"
 }
 
 # the git repos under the home directory, one per line written from `~`, with
@@ -1689,7 +1750,7 @@ picker() {
   out=$(fzf --delimiter $'\x1f' --with-nth 7 --ansi --layout reverse --no-sort --print-query \
     ${close:+--bind "$close:abort"} \
     --prompt 'start or show> ' --with-shell 'bash -c' \
-    --header 'enter: show or start   HEADING:PATH: new directory   ! COMMAND: run in the item'"'"'s directory   :connect: add a host   :wrap: ask a session what is left   tab: complete' \
+    --header 'enter: show or start   HEADING:PATH: new directory   ! COMMAND: run in the item'"'"'s directory   :connect: add a host   :update: update hosts   :wrap: ask a session what is left   tab: complete' \
     --bind "change:transform:$(printf '%q ' "$self" picker-fzf change "$tmp")" \
     --bind "tab:transform:$(printf '%q ' "$self" picker-fzf tab)" \
     < <({ picker_items "$tmp" "$rows" | tee "$tmp/items"; : >"$tmp/items.done"; }))
@@ -1729,8 +1790,9 @@ picker_command() { # $1 command text, $2 chosen item
   local name=${1#"${1%%[![:space:]]*}"}
   case $name in
     connect | "connect "*) picker_connect "${name#connect}" "$2" ;;
+    update | "update "*) picker_update "${name#update}" ;;
     wrap) picker_wrap "$2" ;;
-    *) tmux display-message "unknown command :${name//#/##}: try :connect or :wrap" ;;
+    *) tmux display-message "unknown command :${name//#/##}: try :connect, :update or :wrap" ;;
   esac
 }
 
@@ -1754,11 +1816,26 @@ is_connect_query() {
   return 1
 }
 
-# the text of query $1 after `:connect`, with the spaces around it gone
-connect_filter() {
-  local rest=${1#:connect}
-  rest=${rest#"${rest%%[![:space:]]*}"}
+# text $1 with the spaces around it gone
+trim() {
+  local rest=${1#"${1%%[![:space:]]*}"}
   printf '%s' "${rest%"${rest##*[![:space:]]}"}"
+}
+
+# the text of query $1 after `:connect`, with the spaces around it gone
+connect_filter() { trim "${1#:connect}"; }
+
+# `:update`: run `update` on the host headed $1, the text after `:update`, or on
+# every host where there is none, by the frame's tmux, so the float is gone and
+# a slow host does not hold it open
+picker_update() { # $1 text after :update
+  local host
+  host=$(trim "$1")
+  if [[ -n $host ]] && ! hosts_listed | cut -d$'\x1f' -f1 | grep -qxF -- "$host"; then
+    tmux display-message "no host headed ${host//#/##}"
+    return 0
+  fi
+  tmux run-shell -b "$(printf '%q ' "$self" update --tmux ${host:+"$host"})"
 }
 
 # fzf's own bindings in the picker, as `crustasium picker-fzf ACTION DIR`,
@@ -1806,28 +1883,39 @@ picker_list() { # $1 scratch directory
 }
 
 # the completion of query $FZF_QUERY, as fzf's change-query: a partial command
-# after `:` to the command and a space, and after `:connect ` the alias the
-# filter leaves where it leaves one, whatever part of it was typed, or else the
-# longest prefix the aliases left share where that extends the text. Nothing is
-# printed where there is nothing to complete
+# after `:` to the command and a space, and after `:connect ` or `:update ` the
+# alias or host name the filter leaves where it leaves one, whatever part of it
+# was typed, or else the longest prefix those left share where that extends the
+# text. Nothing is printed where there is nothing to complete
 picker_tab() {
-  local typed matches common
+  local command
+  local -a matching=()
   case $FZF_QUERY in
     ":connect "*)
-      typed=$(connect_filter "$FZF_QUERY")
       # the alias is the seventh field, the one fzf shows, after the six
       # picker_alias_items leaves empty
-      matches=$(picker_alias_items "$FZF_QUERY" | cut -d$'\x1f' -f7)
-      common=$(longest_common_prefix <<<"$matches")
-      # several aliases are matched inside as well as at the start, so only a
-      # prefix that extends what was typed is offered; one alias is the match
-      if [[ $matches != *$'\n'* && -n $matches && $matches != "$typed" ]] || [[ $common == "$typed"?* ]]; then
-        printf 'change-query(:connect %s)' "$common"
-      fi ;;
+      picker_complete connect "$(connect_filter "$FZF_QUERY")" "$(picker_alias_items "$FZF_QUERY" | cut -d$'\x1f' -f7)" ;;
+    ":update "*)
+      command=$(trim "${FZF_QUERY#:update}")
+      picker_complete update "$command" "$(hosts_listed | cut -d$'\x1f' -f1 | grep -iF -- "$command")" ;;
     :*)
-      [[ connect == "${FZF_QUERY#:}"* ]] && printf 'change-query(:connect )' ;;
+      for command in connect update; do
+        [[ $command == "${FZF_QUERY#:}"* ]] && matching+=("$command")
+      done
+      ((${#matching[@]} != 1)) || printf 'change-query(:%s )' "${matching[0]}" ;;
   esac
   return 0
+}
+
+# complete text $2 after `:$1 ` from $3, the names it matches, one per line
+picker_complete() { # $1 command, $2 typed, $3 matches
+  local common
+  common=$(longest_common_prefix <<<"$3")
+  # several names are matched inside as well as at the start, so only a prefix
+  # that extends what was typed is offered; one name is the match
+  if [[ $3 != *$'\n'* && -n $3 && $3 != "$2" ]] || [[ $common == "$2"?* ]]; then
+    printf 'change-query(:%s %s)' "$1" "$common"
+  fi
 }
 
 # the longest prefix every line of stdin starts with; nothing for no lines
@@ -2078,6 +2166,7 @@ case $1 in
   attach) attach "$2" ;;
   push) shift; push "$@" ;;
   install-host) shift; install_host_command "$@" ;;
+  update) shift; update "$@" ;;
   new) new "$2" "$3" "$4" ;;
   start) start "$2" ;;
   repos) repos ;;
