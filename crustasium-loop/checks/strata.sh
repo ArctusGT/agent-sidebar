@@ -2,7 +2,8 @@
 # Check `ask-strata` against a stub `pi`: it writes the stub's answer to the result
 # file, prints only that path and exits 0; a failing stub, a missing pi and an
 # unreadable file exit 1 with the reason in the result file; the file's
-# contents appear in the result only where the stub's answer quotes them; and
+# contents appear in the result only where the stub's answer or, when it fails,
+# its stderr quotes them; and
 # while it runs the calling session counts one subagent more in both gathers
 # (crustasium-sessions and `crustasium-loop sessions`), none once it ends,
 # including when it is killed (TERM, HUP, KILL). Not INT: a command started in
@@ -33,9 +34,10 @@ echo "the canary is $canary" >"$run/data.txt"
 session_id=11111111-2222-3333-4444-555555555555
 
 # a stub pi: logs its arguments and the length of its stdin, then does
-# $PI_MODE: partial (half an answer on stdout, then exit 1), answer (an answer that does not quote the file), quote (one that
-# does), fail (a reason on stderr, exit 1), wait (answers once $PI_LOG.go
-# exists) or hang (records its pid and sleeps)
+# $PI_MODE: partial (half an answer on stdout, then exit 1), answer (an answer
+# that does not quote the file), quote (one that does), quote_err (the file's
+# contents on stderr, exit 1), fail (a reason on stderr, exit 1), wait (answers
+# once $PI_LOG.go exists) or hang (records its pid and sleeps)
 cat >"$run/pi-bin/pi" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$@" >"$PI_LOG"
@@ -69,6 +71,13 @@ run_ask_strata() { # $1.. arguments for ask-strata; PI_PATH the directory that h
       [[ -n $KEEP ]] && exec sleep 600' claude "$@" </dev/null
 }
 result() { cat "$(cat "$run/stdout")"; }
+
+# Each mode is listed in the stub's comment as `mode (what it does)`, and the grep below looks for that shape.
+check "the stub's comment names every mode its case handles" bash -c '
+  comment=$(awk "/^# a stub pi:/ {on=1} /^cat >/ {on=0} on" "$0")
+  for mode in $(sed -n "/^case /,/^esac/ s/^ *\([a-z_]*\)) .*/\1/p" "$1/pi-bin/pi"); do
+    grep -Eq "(^|[^a-z_])$mode \\(" <<<"$comment" || { echo "unlisted: $mode"; exit 1; }
+  done' "$0" "$run"
 
 PI_MODE=answer run_ask_strata "$run/data.txt" "what is the canary?"
 check "an answer: exits 0" test "$(cat "$run/status")" = 0
