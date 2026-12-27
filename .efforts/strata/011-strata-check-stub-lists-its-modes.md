@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** The strata check's stub pi handles a mode its comment does not list
-**Status:** ready-for-agent
+**Status:** ready-for-closure
 
 **Current behavior:**
 The strata check builds a stub pi that acts by a mode variable. The comment
@@ -17,7 +17,7 @@ what it does.
 - The stub pi's mode list in the strata check
 
 **Acceptance criteria:**
-- [ ] Every mode the stub's `case` handles is named in the comment above it
+- [x] Every mode the stub's `case` handles is named in the comment above it
       (validated by: test)
 
 **Out of scope:**
