@@ -28,7 +28,7 @@ names are offered only through Tab, and Enter ignores the chosen item.
 - `picker_update`: takes the chosen item, as `picker_connect` does
 
 **Acceptance criteria:**
-- [ ] With the query `:update `, the picker shows the entry for every marked
+- [x] With the query `:update `, the picker shows the entry for every marked
       host first, then each host in the hosts file, and no session or repo
       (validated by: test)
 - [ ] `:update` and part of a host's name, then Enter, updates the chosen

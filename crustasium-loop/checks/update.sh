@@ -3,8 +3,9 @@
 # hosts: `update HOST` brings a host to the workstation's commit through the
 # install path `:connect` uses, and `update` alone this workstation and then
 # every host that needs it. Also what the headings say of an update, the
-# restart of a sidebar whose loop was rebuilt, and the picker's dispatch and
-# Tab completion of `:update`.
+# restart of a sidebar whose loop was rebuilt, and the picker's dispatch, Tab
+# completion and items of `:update`, the last typed into fzf on a tmux server of
+# the check's own.
 #   update.sh        (no arguments)
 # Environment: BINARY, the crustasium-loop the workstation runs (default: this
 # crate's release build, built if absent).
@@ -522,5 +523,35 @@ check "Tab leaves a bare : alone, two commands starting with it" test -z "$(tab 
 check "Tab completes a host name" test "$(tab ':update be')" = 'change-query(:update behind)'
 check "Tab completes a name matched inside the text" test "$(tab ':update rren')" = 'change-query(:update current)'
 check "Tab with no name matching changes nothing" test -z "$(tab ':update zzz')"
+# the picker itself, fzf and all, in a pane of a tmux server of its own, with a
+# stub tmux first on its PATH that records what the picker asks of tmux
+printf '[[host]]\nname = "%s"\nssh = "%s"\n\n' behind-2 behind-2 behind behind current current >"$run/hosts.toml"
+mkdir -p "$run/pick/crustasium" "$run/pickbin"
+printf '#!/bin/sh\necho "$*" >>"%s"\n' "$run/asked" >"$run/pickbin/tmux"
+chmod +x "$run/pickbin/tmux"
+ws env TMPDIR="$run/pick" crustasium-loop rows >"$run/pick/crustasium/rows.0"
+picker_tmux() { env -u TMUX "$real_tmux" -L chkupdpick "$@"; }
+screen() { picker_tmux capture-pane -p -t pick: 2>/dev/null; }
+# the items on screen: the lines under fzf's header, less the cursor's mark
+items() { screen | sed -n '/enter: show or start/,$p' | sed -e 1d -e 's/^[> ]*//' -e 's/ *$//' | grep . | tr '\n' ';'; }
+items_are() { [[ $(items) == "$1" ]]; }
+typed() { picker_tmux send-keys -t pick: -l "$1"; }
+key() { picker_tmux send-keys -t pick: "$@"; }
+shows() { screen | grep -qF -- "$1"; }
+open_picker() {
+  picker_tmux kill-server 2>/dev/null
+  : >"$run/asked"
+  picker_tmux -f /dev/null new-session -d -s pick -x 140 -y 40 "env HOME='$run/home' \
+    PATH='$run/pickbin:$run/home/.local/bin:$PATH' TMPDIR='$run/pick' CLAUDE_SIDEBAR_HOSTS='$run/hosts.toml' \
+    FZF_DEFAULT_OPTS='--no-unicode --no-scrollbar' '$run/home/.local/bin/crustasium' picker"
+  until_true shows ' repo '
+}
+all_hosts='every marked host;behind-2;behind;current;'
+
+open_picker
+typed ':update '
+until_true items_are "$all_hosts"
+check ":update lists the entry for every marked host, then the hosts, and nothing else" test "$(items)" = "$all_hosts"
+picker_tmux kill-server
 ((!fail)) || cat "$run/headings"
 exit $fail
