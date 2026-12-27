@@ -56,12 +56,13 @@ A remote host needs no clone and no build. From the workstation:
 
 puts the host side on HOST (an ssh destination, as the hosts file names
 them) from the clone's last commit, never its working tree. `:connect` in the
-picker runs `crustasium install-host HOST [COMMIT]` instead; the commit must
-be on the host's origin first (GitHub, for a fresh clone), and
-`install-host --help` says the rest. The host side is what `host-side` lists,
-which `install.sh host` links from the checkout on the host itself and `push`
-copies as files: `crustasium-sessions`, the three scripts the hooks and status line
-call (`crustasium-state`, `crustasium-statusline`, `crustasium-tmux-status`),
+picker runs `crustasium install-host --tmux --relay NAME HOST` instead (NAME
+is the host's table name), at the workstation's HEAD, which must be on the
+host's origin first (GitHub, for a fresh clone). `install-host --help` says the
+rest. The host side is what `host-side` lists, which `install.sh host` links
+from the checkout on the host itself and `push` copies as files:
+`crustasium-sessions`, the three scripts the hooks and status line call
+(`crustasium-state`, `crustasium-statusline`, `crustasium-tmux-status`),
 `crustasium`, which the workstation runs there as
 `crustasium attach` to open a background session, `crustasium repos` to
 list the host's git repos and `crustasium start` to start a new session in
