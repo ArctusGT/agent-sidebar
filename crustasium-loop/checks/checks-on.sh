@@ -128,6 +128,9 @@ nothing_left() {
   done
   [[ $(subagents) == 0 ]]
 }
+# whether the session holds no subagent marker. Read before any count, which
+# removes a marker whose run is gone
+no_marker() { [[ -z $(ls -A "$scratch/state/crustasium/$session.agents" 2>/dev/null) ]]; }
 # wait up to $1 seconds for the test $2..
 within() {
   local tries=$(($1 * 10)); shift
@@ -140,6 +143,7 @@ out=$(on remote-1 copy.sh 2>&1); status=$?
 check "an uncommitted change and a new file reach the copy, an ignored file does not" \
   test "$status" = 0 -a "$(grep -c '^ok    copy.sh$' <<<"$out")" = 1
 ((status == 0)) || echo "$out"
+check "after a run the session's marker is removed" no_marker
 check "after a run nothing of it is left" nothing_left
 
 reset
@@ -151,7 +155,7 @@ check "a once-failing check is reported flaky" grep -qx 'flaky once.sh' <<<"$out
 check "a failure exits 1" test "$status" = 1
 logs=$(sed -n 's/^logs: //p' <<<"$out")
 check "each check's log is kept on this host" grep -q '^ok    passes' "$logs/pass.sh.log"
-check "the session counts no subagent after a failed run" test "$(subagents)" = 0
+check "after a failed run the session's marker is removed" no_marker
 reset
 out=$(on remote-1 once.sh 2>&1); status=$?
 check "a run whose only failure is once exits 0" test "$status" = 0
@@ -197,6 +201,8 @@ interrupted() { # $1 signal
   wait "$pid" 2>/dev/null
   status=$?
   check "$1 ends the command nonzero" test "$status" != 0
+  # nothing runs on KILL to clear the marker, so there the count says it
+  [[ $1 == KILL ]] || check "after $1 the session's marker is removed" no_marker
   check "after $1 nothing of the run is left" within 20 nothing_left
 }
 interrupted TERM
