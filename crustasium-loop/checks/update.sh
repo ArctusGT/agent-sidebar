@@ -580,6 +580,18 @@ enter_on ':update behind' 'behind-2;behind;'
 check "a name typed in full wins over a longer one under the cursor" runs_update 'behind '
 enter_on ':update zzz' ''
 check "text no host holds updates nothing, and says so" test "$(cat "$run/asked")" = "display-message no host headed zzz"
+enter_on ':update' "$all_hosts"
+check ":update and Enter runs the bare update" runs_update ''
+# the cursor moved down among the sessions and repos before the command is typed
+open_picker
+# every host's repos are in, so there are items to move down through
+until_true shows ' 4/4 '
+key Down Down
+typed ':update'
+until_true items_are "$all_hosts"
+key Enter
+until_true test -s "$run/asked"
+check "and so it does with the cursor moved down before :update was typed" runs_update ''
 picker_tmux kill-server 2>/dev/null
 ((!fail)) || cat "$run/headings"
 exit $fail

@@ -33,7 +33,7 @@ names are offered only through Tab, and Enter ignores the chosen item.
       (validated by: test)
 - [x] `:update` and part of a host's name, then Enter, updates the chosen
       host alone (validated by: test)
-- [ ] `:update` and Enter, with nothing else typed or moved, runs the bare
+- [x] `:update` and Enter, with nothing else typed or moved, runs the bare
       `:update` (validated by: test)
 - [ ] Clearing the query brings the sessions and repos back, and changing it
       to `:connect` shows the aliases (validated by: test)
