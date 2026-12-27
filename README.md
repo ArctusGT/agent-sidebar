@@ -145,7 +145,9 @@ its `name` the alias with `.` and `:` made `-` (and a number after it where
 another host, or `local`, has the name). The loop rereads the file at each
 gather. The new host runs the hook side once `:connect` has installed it there
 (its summary, such as `HOST: installed 1a2b3c4d5`, shows in tmux's message
-line, and the whole report is in `${TMPDIR:-/tmp}/crustasium.log`).
+line, and the whole report is in `${TMPDIR:-/tmp}/crustasium.log`). While it
+installs, a small pane at the top right of the frame shows each step and then
+the outcome, without taking the focus.
 
 `:update HOST` in the picker brings a host already listed to the workstation's
 commit, through the same install as `:connect` and with the same refusals. HOST

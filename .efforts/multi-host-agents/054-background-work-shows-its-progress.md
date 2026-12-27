@@ -27,7 +27,7 @@ one that has not started, and only the process list tells them apart.
 - A way for a background job to report a step, which the overlay reads
 
 **Acceptance criteria:**
-- [ ] A stub install that reports three steps shows each in turn, then its
+- [x] A stub install that reports three steps shows each in turn, then its
       outcome, then the overlay closes (validated by: test)
 - [ ] A failed stub install leaves its reason on show before the overlay
       closes (validated by: test)

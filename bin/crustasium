@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# crustasium [rows|pick N|pin-shown N|kick|edge|jump|attach|new|start|repos|picker|picker-fzf ACTION DIR|close-pane|close-entry [HOST PANE RELAY ID]|keys|push [--tmux] [--settings] HOST|install-host [--tmux] [--relay SESSION] HOST [COMMIT]|update [--tmux] [HOST]|restart-sidebar]: list every Claude session on this host and
+# crustasium [rows|pick N|pin-shown N|kick|edge|jump|attach|new|start|repos|picker|picker-fzf ACTION DIR|close-pane|close-entry [HOST PANE RELAY ID]|keys|push [--tmux] [--settings] HOST|install-host [--tmux] [--relay SESSION] HOST [COMMIT]|update [--tmux] [HOST]|restart-sidebar|progress-view DIR]: list every Claude session on this host and
 # on each host the hosts file lists, grouped by host, and jump to one. A session
 # idle past the stale cutoff (`STALE_AFTER` in the loop) with no subagents or
 # shells running is left to the picker, unless its repo holds a hotkey: that
@@ -281,6 +281,19 @@
 #                     It logs in to no host itself: once authenticated, the install
 #                     rides that master only, and fails at once where it has
 #                     closed
+#                     With --tmux each step (connecting, waiting on a login,
+#                     cloning or fetching, checking out, linking) and then the
+#                     outcome also show in the frame's progress overlay
+#                     (`progress-view`); with no frame running, nowhere
+#   progress-view DIR
+#                     what the progress overlay runs: a floating pane at the
+#                     top right of the frame, one line per background job
+#                     recorded in DIR, which is
+#                     ${XDG_STATE_HOME:-~/.local/state}/crustasium/jobs. A job
+#                     opens it as it reports, and never gives it focus. A
+#                     finished job's
+#                     outcome stays 5s, one whose process died is dropped, and
+#                     with no job left the pane closes
 #   keys frame        apply the keybindings file: bind the frame's keys in the
 #                     tmux it runs under (the frame's conf calls it, and a
 #                     reload of that conf calls it again). The file is
@@ -666,13 +679,114 @@ push() { # [--help] [--tmux] [--settings] HOST
   push_host "$1" "$replace_settings"
 }
 
+# where each background job that reports to the progress overlay keeps its line,
+# in a file named for its pid: `EXPIRY\x1fHOST\x1fTEXT`, EXPIRY 0 while the job
+# runs and then the time, in seconds, its outcome is shown until
+jobs_dir() { echo "${XDG_STATE_HOME:-$HOME/.local/state}/crustasium/jobs"; }
+job_linger=5 # seconds a finished job's outcome stays on show
+job_file=    # this process's, set by job_start; empty, it reports nowhere
+
+# report this process's job from here on: job_step and job_end write its line
+job_start() { job_file=$(jobs_dir)/$$; mkdir -p "${job_file%/*}"; }
+
+# write this job's line whole, and open the overlay where the frame has none
+job_write() { # $1 expiry, $2 host, $3 text
+  [[ -n $job_file ]] || return 0
+  printf '%s\x1f%s\x1f%s\n' "$1" "$2" "$3" >"${job_file%/*}/.$$" &&
+    mv -f "${job_file%/*}/.$$" "$job_file"
+  progress_open "${job_file%/*}"
+}
+job_step() { job_write 0 "$1" "$2"; }                             # $1 host, $2 step
+job_end() { job_write $((EPOCHSECONDS + job_linger)) "$1" "$2"; } # $1 host, $2 outcome
+
+# the overlay's width: 60 cells, or the window's where that is narrower
+progress_width() { echo $(($1 < 60 ? $1 : 60)); } # $1 window width
+
+# open the overlay on jobs directory $1, unless the frame shows one; nothing
+# where no frame runs. tmux tests and opens in one step, so two jobs reporting
+# at once make one. A float of `new-pane -d` takes no focus, where a popup would
+# take the keyboard. An overlay about to close marks itself
+# @crustasium_closing, and so is not counted
+progress_open() { # $1 jobs directory
+  local window width
+  window=$(tmux -L frame display -p -t frame: '#{window_width}' 2>/dev/null) || return 0
+  width=$(progress_width "$window")
+  tmux -L frame if-shell -F -t frame: '#{m:*progress-view*,#{P:#{?@crustasium_closing,,#{pane_start_command}}}}' '' \
+    "new-pane -d -A -t frame: -x $width -y 3 -X $((window - width)) -Y 0 '$self' progress-view '$1'" >/dev/null 2>&1
+}
+
+# the overlay's lines for jobs directory $1, wrapped at spaces to $2 cells,
+# into `lines`. Removes the file of an outcome shown long enough and of a job
+# whose process is gone without one
+progress_lines() { # $1 jobs directory, $2 cells
+  local file expiry host text head
+  lines=()
+  for file in "$1"/[0-9]*; do
+    IFS=$'\x1f' read -r expiry host text 2>/dev/null <"$file" || continue
+    if ((expiry ? EPOCHSECONDS >= expiry : 0)) || { ((!expiry)) && ! kill -0 "${file##*/}" 2>/dev/null; }; then
+      rm -f "$file"
+      continue
+    fi
+    text="$host: $text"
+    while ((${#text} > $2)); do
+      head=${text:0:$2 + 1}
+      [[ $head == *" "* ]] && head=${head% *} || head=${text:0:$2}
+      lines+=("$head")
+      text=${text:${#head}}
+      text=${text# }
+    done
+    lines+=("$text")
+  done
+}
+
+# `progress-view DIR`, as the header says: redraws until DIR holds no job. It
+# takes the alternate screen and the mouse, so a wheel or a drag over it is
+# passed to it, and ignored, rather than putting it in copy-mode, which would
+# hold back its redraws. A tick runs no process while nothing changes, but one
+# a second to follow the window's width
+progress_view() { # $1 jobs directory
+  local window pane_width pane_height width=60 lines shown= tick=0
+  stty -echo 2>/dev/null
+  printf '\e[?1049h\e[?1000h\e[?25l\e[?7l'
+  while :; do
+    progress_lines "$1" $((width - 2)) # the border takes a cell each side
+    ((${#lines[@]})) || break
+    if ((tick++ % 4 == 0)) || [[ $shown != "${lines[*]}" ]]; then
+      read -r window pane_width pane_height < <(tmux display -p -t "$TMUX_PANE" '#{window_width} #{pane_width} #{pane_height}') || return 0
+      width=$(progress_width "$window")
+      progress_lines "$1" $((width - 2))
+      ((${#lines[@]})) || break
+      # a pane's size counts no border, a resize's does
+      if ((pane_width != width - 2 || pane_height != ${#lines[@]})); then
+        tmux resize-pane -t "$TMUX_PANE" -x "$width" -y $((${#lines[@]} + 2)) \; \
+          move-pane -t "$TMUX_PANE" -X $((window - width)) -Y 0
+        shown=
+      fi
+    fi
+    if [[ $shown != "${lines[*]}" ]]; then
+      shown=${lines[*]}
+      printf '\e[H\e[2J%s' "${lines[0]}"
+      ((${#lines[@]} == 1)) || printf '\r\n%s' "${lines[@]:1}"
+    fi
+    # the wait is a read of the pane's input, which starts no process and
+    # takes the mouse reports passed to it
+    read -rs -t 0.25 -n 4096
+  done
+  # a job that reports from here on opens an overlay of its own; one that
+  # reported just before the mark found this one, so it is looked for again
+  tmux set -p -t "$TMUX_PANE" @crustasium_closing 1
+  progress_lines "$1" $((width - 2))
+  ((!${#lines[@]})) || progress_open "$1"
+}
+
 # the status of an install whose `install.sh` failed, after the checkout moved
 install_sh_failed=4
 
 # what `install-host` runs on the host, as the argument of `sh -c`: that `sh`
 # takes `sh` as $0 and the commit as $1. The argument
 # sits in single quotes, so it holds no single quote. Prints a line per step
-# and, last, the summary. A host changes only once COMMIT is known to be in a
+# and, last, the summary, with a line `@step STEP` ahead of each step, which
+# `relay_steps` takes out. A host changes only once COMMIT is known to be in a
 # clone: a fresh clone is made in $HOME and moved to its place after the check.
 install_host_script() {
   echo "install_sh_failed=$install_sh_failed"
@@ -706,6 +820,7 @@ work=$checkout
 if [ $cloning = 1 ]; then
   work=$HOME/.crustasium.new.$$
   trap "rm -rf \"$work\"" EXIT
+  echo "@step cloning"
   git clone -q "$url" "$work" 2>&1 || { echo "could not clone $url: nothing changed"; echo "not installed, clone failed"; exit 1; }
   echo "cloned $url"
 else
@@ -717,6 +832,7 @@ else
     echo "not installed, uncommitted changes in $checkout"
     exit 1
   fi
+  echo "@step fetching"
   git -C "$checkout" fetch -q origin 2>&1 || { echo "could not fetch in $checkout: nothing changed"; echo "not installed, fetch failed"; exit 1; }
 fi
 if ! git -C "$work" cat-file -e "$commit^{commit}" 2>/dev/null; then
@@ -725,6 +841,7 @@ if ! git -C "$work" cat-file -e "$commit^{commit}" 2>/dev/null; then
   exit 1
 fi
 already_at=$(git -C "$work" rev-parse HEAD 2>/dev/null)
+echo "@step checking out $short"
 git -C "$work" checkout -q --detach "$commit" 2>&1 || { echo "could not check out $short in $checkout"; echo "not installed, checkout failed"; exit 1; }
 if [ $cloning = 1 ]; then
   mkdir -p "$(dirname "$checkout")" && mv "$work" "$checkout" || { echo "not installed, cannot move the clone to $checkout"; exit 1; }
@@ -734,6 +851,7 @@ echo "checkout $checkout at $short"
 # cargo, which builds the loop, is where rustup puts it, which the shell ssh
 # starts need not have on its PATH
 [ $role = host ] || PATH=$PATH:$HOME/.cargo/bin
+if [ $role = host ]; then echo "@step linking"; else echo "@step building and linking"; fi
 install_out=$(cd "$checkout" && ./install.sh $role 2>&1) && status=0 || status=$?
 echo "$install_out"
 [ $status = 0 ] || { echo "checkout is at $short, install.sh $role failed ($status)"; exit $install_sh_failed; }
@@ -770,6 +888,18 @@ echo "$summary$restart_note"
 REMOTE
 }
 
+# pass on the lines of ssh host $1's install but its `@step STEP` ones, each of
+# which is reported as the job's step as it arrives
+relay_steps() { # $1 ssh host
+  local line
+  while IFS= read -r line || [[ -n $line ]]; do
+    case $line in
+      "@step "*) job_step "$1" "${line#@step }" ;;
+      *) printf '%s\n' "$line" ;;
+    esac
+  done
+}
+
 # install the host side on ssh host $1 from a checkout on it, at commit $2
 # (default: HEAD of the checkout this script runs from), and print what
 # happened, each line headed by the host and the last a summary. Fails where
@@ -789,7 +919,10 @@ install_host() { # $1 ssh host, $2 commit or empty, $3 relay session or empty
   # with `login = false` do: if the master has closed since, ssh fails at once
   # where it would log in with no bound on the wait
   ssh_opts+=(-o ControlMaster=no -o ProxyCommand=false)
-  report=$(host_ssh "$host" "sh -c '$(install_host_script)' sh $commit" </dev/null 2>&1) || status=$?
+  report=$(
+    host_ssh "$host" "sh -c '$(install_host_script)' sh $commit" </dev/null 2>&1 | relay_steps "$host"
+    exit "${PIPESTATUS[0]}"
+  ) || status=$?
   while IFS= read -r line; do echo "$host: $line"; done <<<"$report"
   # the host's own refusals exit 1 after a summary; only ssh's 255 has none
   ((status != 255)) || echo "$host: not installed, ssh failed (255)"
@@ -823,6 +956,8 @@ wait_for_relay_master() { # $1 ssh host, $2 relay session, $3 seconds
   # deadline made from it can fall up to a second short of the bound
   for ((polls = seconds * 2; polls > 0; polls--)); do
     master_up "$host" && return 0
+    # a second on with no master, the relay is waiting on its login
+    ((polls != seconds * 2 - 2)) || job_step "$host" "waiting on you: approve the ssh login, or answer the relay in $relay"
     sleep 0.5
   done
   echo "$host: not installed, authentication timed out: its relay opened no connection in ${seconds}s"
@@ -849,15 +984,21 @@ bounded_ssh_true() { # $1 ssh host, $2 seconds
 # install itself, which has no fixed length, is not bounded
 host_authenticated() { # $1 ssh host, $2 relay session or empty
   local host=$1 relay=$2 bound=${CLAUDE_SIDEBAR_AUTH_TIMEOUT:-60}
+  # with no relay, nothing tells an ssh waiting on an approval from a slow one
+  if [[ -n $relay ]] || master_up "$host"; then
+    job_step "$host" connecting
+  else
+    job_step "$host" "connecting: approve the ssh login if asked"
+  fi
   [[ -z $relay ]] || wait_for_relay_master "$host" "$relay" "$bound" || return 1
   bounded_ssh_true "$host" "$bound"
 }
 
 # `install-host HOST [COMMIT]`, as the header says. With --tmux the report goes
 # to the log and its last line to tmux's message line, for a caller with no
-# terminal
+# terminal, and the steps and outcome to the progress overlay
 install_host_command() { # [--help] [--tmux] [--relay SESSION] HOST [COMMIT]
-  local report to_tmux=0 relay=
+  local report to_tmux=0 relay= outcome
   if [[ $1 == --help ]]; then
     awk 'NR>1 && /^#   install-host / {p=1; sub(/^# ?/, ""); print; next} p && /^#     / {sub(/^# ?/, ""); print; next} p {exit}' "$self"
     return 0
@@ -866,7 +1007,11 @@ install_host_command() { # [--help] [--tmux] [--relay SESSION] HOST [COMMIT]
   [[ $1 == --relay && -n $2 ]] && { relay=$2; shift 2; }
   [[ $# -ge 1 && $# -le 2 && $1 != -* ]] || { "$self" --help >&2; return 2; }
   if ((to_tmux)); then
+    job_start
     report=$(install_host "$1" "$2" "$relay" 2>&1) && clear_update_marks "$1"
+    outcome=${report##*$'\n'}
+    outcome=${outcome#"$1: "}
+    job_end "$1" "$outcome"
     show_report 1 "$report"
     return 0
   fi
@@ -2408,6 +2553,9 @@ case $1 in
   push) shift; push "$@" ;;
   install-host) shift; install_host_command "$@" ;;
   update) shift; update "$@" ;;
+  progress-view)
+    [[ $# == 2 && $2 != -* ]] || { "$self" --help >&2; exit 2; }
+    progress_view "$2" ;;
   restart-sidebar)
     [[ $# == 1 ]] || { "$self" --help >&2; exit 2; }
     restart_sidebar ;;
