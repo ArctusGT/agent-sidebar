@@ -1,0 +1,421 @@
+#!/usr/bin/env bash
+# checks-on HOST [--against COMMIT] [CHECK...]: run `cargo test` and the checks
+# of this checkout on the Linux host HOST, and report what failed.
+#   HOST     an ssh destination whose relay is open: the run rides the master
+#            connection at /tmp/crustasium-%C, and without one starts nothing
+#   CHECK    a script in crustasium-loop/checks, by name; default: all that
+#            take no argument
+#   --against COMMIT
+#            run what failed in COMMIT's tree too, and report only the failing
+#            lines this checkout has and COMMIT does not. A COMMIT whose lib.sh
+#            ignores CHECKS_TMP may leave its /tmp/tt.* on HOST
+# What is copied is the working tree, uncommitted and new files included,
+# ignored files left out. On HOST the run keeps to a new directory, /tmp/cr.*,
+# which holds its HOME, TMPDIR and tmux sockets; that directory and every
+# process of the run are gone when it ends, is interrupted or loses the
+# connection. Four checks run at once, and each that fails is run again alone:
+#   ok     passed
+#   flaky  failed beside the others, passed alone
+#   FAIL   failed both times, with its failing lines
+#   known  with --against, failed only lines COMMIT fails too
+# Prints those, then the directory on this host holding each check's log.
+# Takes several minutes. While it runs, the Claude session named by
+# CLAUDE_CODE_SESSION_ID shows one subagent more in the sidebar.
+# Exit status:
+#   0  no FAIL
+#   1  a FAIL
+#   2  usage
+#   3  no master connection to HOST
+#   4  the run did not finish
+#  129, 130, 143  ended by HUP, INT or TERM
+# Environment: CLAUDE_CODE_SESSION_ID, as above; TMPDIR places the log
+# directory; on HOST, CARGO_HOME and RUSTUP_HOME say where its cargo is
+# (default ~/.cargo and ~/.rustup). Changes nothing on this host but that log
+# directory and the session's subagent marker.
+#
+# The script also runs itself on HOST, from the copy, as --on-host, --work and
+# --one, which are not for a caller.
+usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
+
+jobs_at_once=4
+check_seconds=900
+# the longest the upload may take, a few MB: ten minutes is under 10 KB/s
+upload_seconds=600
+cargo_manifest=crustasium-loop/Cargo.toml
+
+# ---- on HOST ----
+
+# the pids of the processes carrying this run's mark in their environment,
+# which every descendant of --work inherits, a daemonised tmux server too.
+# Without /proc (a Mac, where the check of this script runs) ps shows it
+marked_pids() {
+  if [[ -d /proc/self ]]; then
+    grep -lzxF "CRUSTASIUM_CHECK_RUN=$dir" /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3
+  else
+    ps -A -Eww -o pid=,command= |
+      run_dir=$dir awk 'index($0 " ", " CRUSTASIUM_CHECK_RUN=" ENVIRON["run_dir"] " ") {print $1}'
+  fi
+}
+
+# end everything the run started: the tmux servers on sockets in its
+# directory, which `env -i` leaves unmarked, then every marked process
+reap() {
+  local sock pids signal=TERM tries
+  while IFS= read -r sock; do
+    tmux -S "$sock" kill-server 2>/dev/null
+  done < <(find "$dir" -type s -path '*/tmux-*' 2>/dev/null)
+  for ((tries = 0; tries < 20; tries++)); do
+    pids=$(marked_pids)
+    [[ -n $pids ]] || return 0
+    # shellcheck disable=SC2086
+    kill -$signal $pids 2>/dev/null
+    sleep 0.5
+    signal=KILL
+  done
+}
+
+# give the run its own HOME, TMPDIR and tmux sockets below $dir, keeping the
+# host's tools. Ends the script, with 4, where the host lacks one
+isolate() {
+  local tool node missing=
+  # the host's own tools, found before HOME moves; ~/.local/bin first, where a
+  # host keeps the tmux to use
+  export CARGO_HOME=${CARGO_HOME:-$HOME/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}
+  node=$(mise which node 2>/dev/null)
+  PATH=$HOME/.local/bin:$CARGO_HOME/bin:${node:+${node%/*}:}$PATH
+  for tool in git jq tmux cargo timeout; do
+    command -v "$tool" >/dev/null || missing+=" $tool"
+  done
+  [[ -z $missing ]] || { echo "checks-on: the host lacks:$missing"; exit 4; }
+
+  # CHECKS_TMP is where the checks' lib.sh puts its tmux sockets
+  export HOME=$dir/h TMPDIR=$dir/t TMUX_TMPDIR=$dir/m CHECKS_TMP=$dir/m
+  mkdir -p "$HOME" "$TMPDIR" "$TMUX_TMPDIR" "$dir/logs"
+  unset TMUX TMUX_PANE SSH_AUTH_SOCK DISPLAY WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS \
+    XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_RUNTIME_DIR CLAUDE_CODE_SESSION_ID
+}
+
+# --on-host DIR COMMIT [CHECK...]: run the work below DIR, marked, while stdin
+# brings a line a second. Its end, or a minute's silence, is the caller gone.
+# The report goes to stderr as it is made, a tar of the logs to stdout
+on_host() {
+  dir=$1
+  local commit=$2 status caller_watch_pid tries
+  shift 2
+  exec 4>&1 1>&2
+  # caught rather than ignored: a command this script starts gets SIGPIPE's
+  # default back, where an ignored one stays ignored in every check
+  trap : PIPE
+  trap 'reap; rm -rf "$dir"' EXIT
+  trap 'exit 1' HUP INT TERM
+
+  isolate
+
+  # a background job's stdin is /dev/null, so the watcher reads a copy
+  exec 3<&0
+  { while read -r -t 60 _ <&3; do :; done; kill -TERM $$; } 4>&- &
+  caller_watch_pid=$!
+  env CRUSTASIUM_CHECK_RUN="$dir" bash "$dir/w/dev/checks-on" --work "$dir" "$commit" "$@" </dev/null 3<&- 4>&- &
+  wait $!
+  status=$?
+  kill "$caller_watch_pid" 2>/dev/null
+  # a check's own watcher clears up within a second of it, which reap would cut off
+  for ((tries = 0; tries < 6; tries++)); do
+    [[ -n $(marked_pids) ]] || break
+    sleep 0.5
+  done
+  reap
+  tar -cf - -C "$dir/logs" . >&4
+  exit "$status"
+}
+
+# make the copy at $1 a repository, as the checks expect to run in one
+make_repo() { # $1 tree
+  git -C "$1" init -q -b main
+  echo /.agents/ >>"$1/.git/info/exclude"
+  git -C "$1" add -A
+  git -C "$1" commit -q --allow-empty -m tree
+}
+
+# --one TREE LOGDIR NAME: run `cargo test`, the release build or a check in
+# TREE, keeping its output in LOGDIR/NAME.log and its status beside it
+run_one() { # $1 tree, $2 log directory, $3 name
+  local command
+  case $3 in
+    'cargo test') command=(cargo test --locked --manifest-path "$cargo_manifest") ;;
+    'cargo build') command=(cargo build --release --locked --manifest-path "$cargo_manifest") ;;
+    *) command=("crustasium-loop/checks/$3") ;;
+  esac
+  (cd "$1" && timeout "$check_seconds" "${command[@]}") >"$2/$3.log" 2>&1 </dev/null
+  echo $? >"$2/$3.exit"
+}
+
+# whether the run logged as $1/$2 recorded how it ended
+finished_run() { # $1 log directory, $2 name
+  [[ $(cat "$1/$2.exit" 2>/dev/null) =~ ^[0-9]+$ ]]
+}
+
+# what failed in the run logged as $1/$2, nothing where it exited 0: its
+# failing lines, or how it ended where they do not say, a run with no exit
+# status recorded as not finished. The run's own paths are made one word, so
+# two trees' lines compare
+failing_lines() { # $1 log directory, $2 name
+  local status lines
+  if ! finished_run "$1" "$2"; then
+    echo "did not finish: no exit status recorded"
+    return 0
+  fi
+  status=$(cat "$1/$2.exit")
+  ((status != 0)) || return 0
+  lines=$(grep -E '^FAIL|^DIFFER|DIFFER$|^test .* FAILED$|^error' "$1/$2.log" | sed "s#$dir/[^ :'\"]*#PATH#g")
+  case $status in
+    1) lines=${lines:-"exited 1 with no failing line"} ;;
+    124) lines+=${lines:+$'\n'}"timed out after ${check_seconds}s" ;;
+    *) lines+=${lines:+$'\n'}"exited $status" ;;
+  esac
+  printf '%s\n' "$lines"
+}
+
+# run the items $2..., which failed twice, in COMMIT's tree, DIR/a, logged in
+# $1/against
+run_against() { # $1 log directory, $2.. names
+  local logs=$1 name
+  shift
+  make_repo "$dir/a"
+  run_one "$dir/a" "$logs/against" 'cargo build'
+  for name; do
+    # a check COMMIT does not have leaves every line this checkout's own
+    [[ $name == cargo* || -e $dir/a/crustasium-loop/checks/$name ]] || continue
+    run_one "$dir/a" "$logs/against" "$name"
+  done
+}
+
+# a line for each of the items $3... with its failing lines, then the counts.
+# Fails where one is FAIL
+report() { # $1 log directory, $2 commit or empty, $3.. names
+  local logs=$1 commit=$2 name first again own failed=0 flaky=0 known=0
+  shift 2
+  for name; do
+    first=$(failing_lines "$logs" "$name")
+    if [[ -z $first ]]; then
+      echo "ok    $name"
+      continue
+    fi
+    again=$(failing_lines "$logs/again" "$name")
+    if [[ -z $again ]]; then
+      echo "flaky $name"
+      sed 's/^/        /' <<<"$first"
+      flaky=$((flaky + 1))
+      continue
+    fi
+    own=$again
+    if finished_run "$logs/against" "$name"; then
+      own=$(grep -vxF -f <(failing_lines "$logs/against" "$name") <<<"$again")
+    fi
+    if [[ -z $own ]]; then
+      echo "known $name ($commit fails the same)"
+      known=$((known + 1))
+    else
+      echo "FAIL  $name"
+      sed 's/^/        /' <<<"$own"
+      failed=$((failed + 1))
+    fi
+  done
+  echo "$# run, $failed failed, $flaky flaky${commit:+, $known known}"
+  ((failed == 0))
+}
+
+# --work DIR COMMIT [CHECK...]: the run itself, in DIR/w and, for COMMIT, DIR/a
+work() {
+  dir=$1
+  local commit=$2 logs=$1/logs check name
+  shift 2
+  local checks=("$@") items failed_twice=()
+  git config --global user.name checks
+  git config --global user.email checks@example.invalid
+  make_repo "$dir/w"
+  if ((${#checks[@]} == 0)); then
+    for check in "$dir"/w/crustasium-loop/checks/*.sh; do
+      name=${check##*/}
+      # sourced, and takes an argument
+      [[ $name == lib.sh || $name == profile.sh ]] || checks+=("$name")
+    done
+  fi
+  mkdir -p "$logs/again" "$logs/against"
+
+  # cargo first and alone, so the checks find the build made
+  run_one "$dir/w" "$logs" 'cargo test'
+  run_one "$dir/w" "$logs" 'cargo build'
+  # under sh, which outlives a --one that is killed: xargs starts no more once
+  # one of its own children dies by a signal
+  printf '%s\n' "${checks[@]}" |
+    xargs -P "$jobs_at_once" -I{} sh -c 'bash "$@" || :' sh "$dir/w/dev/checks-on" --one "$dir/w" "$logs" {}
+
+  items=('cargo test' 'cargo build' "${checks[@]}")
+  for name in "${items[@]}"; do
+    [[ -z $(failing_lines "$logs" "$name") ]] && continue
+    run_one "$dir/w" "$logs/again" "$name"
+    [[ -n $(failing_lines "$logs/again" "$name") ]] && failed_twice+=("$name")
+  done
+
+  if [[ -n $commit ]] && ((${#failed_twice[@]})); then
+    run_against "$logs" "${failed_twice[@]}"
+  fi
+  report "$logs" "$commit" "${items[@]}"
+}
+
+# ---- on this host ----
+
+# every file of the repository at $1 that is not ignored, a submodule's own
+# files in place of its entry, as NUL-ended paths under prefix $2
+tree_files() { # $1 directory, $2 prefix
+  local file
+  while IFS= read -r -d '' file; do
+    file=${file%/}
+    if [[ ! -L $1/$file && -d $1/$file ]]; then
+      tree_files "$1/$file" "$2$file/"
+    elif [[ -e $1/$file || -L $1/$file ]]; then
+      printf '%s\0' "$2$file"
+    fi
+  done < <(git -C "$1" ls-files -z -co --exclude-standard)
+}
+
+# put under $2 what is sent: the working tree as w, and commit $3, where given,
+# as a, with the working tree's kit, which `git archive` leaves out. No macOS
+# metadata goes into the tar
+pack() { # $1 repo, $2 directory, $3 commit or empty
+  mkdir -p "$2/w" || return
+  tree_files "$1" '' >"$2.files"
+  COPYFILE_DISABLE=1 tar --no-xattrs -C "$1" --null -T "$2.files" -cf - | tar -xf - -C "$2/w" || return
+  if [[ -n $3 ]]; then
+    mkdir "$2/a" && git -C "$1" archive "$3" | tar -xf - -C "$2/a" || return
+    if [[ -d $2/w/.agents ]]; then
+      rm -rf "$2/a/.agents" && cp -R "$2/w/.agents" "$2/a/.agents" || return
+    fi
+  fi
+  COPYFILE_DISABLE=1 tar --no-xattrs -C "$2" -cf "$2.tar" .
+}
+
+# the marker event $1 (agent-on or agent-off) for the calling session
+subagent_marker() { # $1 event
+  [[ -n $CLAUDE_CODE_SESSION_ID ]] || return 0
+  jq -nc --arg s "$CLAUDE_CODE_SESSION_ID" --arg a "checks-on-$$" --argjson p $$ \
+    '{session_id: $s, agent_id: $a, run_pid: $p}' |
+    "$repo/bin/crustasium-state" "$1" 2>/dev/null
+}
+
+# however this ends: end the input the run on HOST watches, give it 15s to
+# clear up and close, and clear the marker
+finish() {
+  local tries
+  [[ -n $feed_pid ]] && kill "$feed_pid" 2>/dev/null
+  if [[ -n $ssh_pid ]]; then
+    for ((tries = 0; tries < 150; tries++)); do
+      kill -0 "$ssh_pid" 2>/dev/null || break
+      sleep 0.1
+    done
+    kill "$ssh_pid" 2>/dev/null
+  fi
+  subagent_marker agent-off
+  rm -rf "$logs/send" "$logs/send.tar" "$logs/send.files" "$logs/in" "$logs/logs.tar"
+  [[ -n $finished ]] || rm -rf "$logs"
+}
+
+# send the payload to HOST and run it there over main's ssh_opts, the report
+# coming to stdout and the tar of logs to $logs/logs.tar. Sets feed_pid and
+# ssh_pid, for finish, so it is never run in a subshell. Returns ssh's status
+run_on_host() { # $1 host, $2 commit or empty, $3.. checks
+  local host=$1 commit=$2 bootstrap status
+  shift 2
+
+  # run by HOST's shell: unpack as many bytes as the first line says, then hand
+  # over to the copy of this script
+  bootstrap='d=$(mktemp -d /tmp/cr.XXXXXX) || exit 4
+trap "rm -rf $d" EXIT
+trap "exit 4" HUP INT TERM
+IFS= read -r -t '$upload_seconds' size || exit 4
+timeout '$upload_seconds' head -c "$size" | tar -xf - -C "$d"
+ended=("${PIPESTATUS[@]}")
+[[ ${ended[0]} != 124 && ${ended[1]} == 0 ]] || exit 4
+exec bash "$d/w/dev/checks-on" --on-host "$d" "$@"'
+
+  # the payload, then a line a second for as long as this process lives
+  mkfifo "$logs/in"
+  {
+    wc -c <"$logs/send.tar" | tr -d ' '
+    cat "$logs/send.tar"
+    while kill -0 $$ && echo; do sleep 1; done
+  } >"$logs/in" 2>/dev/null &
+  feed_pid=$!
+  # shellcheck disable=SC2029
+  ssh "${ssh_opts[@]}" "$host" "bash -c '$bootstrap' sh '$commit' $*" \
+    <"$logs/in" 2>&1 >"$logs/logs.tar" &
+  ssh_pid=$!
+  wait "$ssh_pid"
+  status=$?
+  ssh_pid=
+  return "$status"
+}
+
+main() {
+  local host commit= check checks=() status ssh_opts
+  while (($#)); do
+    case $1 in
+      --against)
+        (($# > 1)) || { usage >&2; exit 2; }
+        commit=$2
+        shift
+        ;;
+      -*) usage >&2; exit 2 ;;
+      *) if [[ -z $host ]]; then host=$1; else checks+=("${1##*/}"); fi ;;
+    esac
+    shift
+  done
+  [[ -n $host ]] || { usage >&2; exit 2; }
+  repo=$(cd "$(dirname "$0")/.." && pwd)
+  for check in "${checks[@]}"; do
+    [[ $check =~ ^[A-Za-z0-9_-]+\.sh$ && -f $repo/crustasium-loop/checks/$check ]] ||
+      { echo "checks-on: no check named $check" >&2; exit 2; }
+  done
+  if [[ -n $commit ]]; then
+    commit=$(git -C "$repo" rev-parse --verify --quiet --short "$commit^{commit}") ||
+      { echo "checks-on: no such commit" >&2; exit 2; }
+  fi
+
+  # the relay's master, asked for locally; the run's one ssh may only ride it,
+  # as ProxyCommand=false fails any connection of its own
+  ssh_opts=(-o ControlPath=/tmp/crustasium-%C)
+  ssh "${ssh_opts[@]}" -O check "$host" >/dev/null 2>&1 || {
+    echo "checks-on: no master connection to $host, nothing started: open the host's relay (select it in the sidebar, or ssh-tmux $host), then run this again" >&2
+    exit 3
+  }
+  ssh_opts+=(-o ControlMaster=no -o BatchMode=yes -o ProxyCommand=false)
+
+  logs=$(mktemp -d "${TMPDIR:-/tmp}/checks.XXXXXX") || exit 4
+  feed_pid= ssh_pid= finished=
+  trap finish EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  subagent_marker agent-on
+  pack "$repo" "$logs/send" "$commit" || { echo "checks-on: could not pack the checkout" >&2; exit 4; }
+
+  run_on_host "$host" "$commit" "${checks[@]}"
+  status=$?
+
+  if ((status > 1)) || [[ ! -s $logs/logs.tar ]] || ! tar -xf "$logs/logs.tar" -C "$logs"; then
+    echo "checks-on: the run did not finish (ssh exited $status)" >&2
+    exit 4
+  fi
+  finished=1
+  echo "logs: $logs"
+  exit "$status"
+}
+
+case $1 in
+  --help) usage ;;
+  --on-host) shift; on_host "$@" ;;
+  --work) shift; work "$@" ;;
+  --one) shift; run_one "$@" ;;
+  *) main "$@" ;;
+esac

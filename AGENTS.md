@@ -42,6 +42,13 @@ every agent worktree's whole copy of the repo too, so leave
     grep -R --exclude-dir=.research --exclude-dir=worktrees <pattern> .
     find -L . \( -path ./.research -o -path ./.claude/worktrees \) -prune -o <test> -print
 
+## The checks
+
+On the Mac, run the suite on the Linux workstation, with `dev/checks-on
+linux-ws --against main`, in the background, as it takes several minutes. The
+suite can hang the Mac's kernel, so never run it whole there, nor `decoy.sh` or
+`e2e.sh`. `dev/checks-on --help` says what it takes and reports.
+
 ## Worktrees
 
 Agents work a slice in a worktree under `.claude/worktrees/`, which

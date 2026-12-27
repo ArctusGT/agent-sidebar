@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** One command copies a checkout as it stands to another host, runs the check suite there, brings back what failed, and shows as a subagent of the session that ran it
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
@@ -52,21 +52,21 @@ test. Nothing in the sidebar shows such a run.
 - The project's instructions to agents, which say how the suite is run
 
 **Acceptance criteria:**
-- [ ] With a stub ssh that runs its command locally, an uncommitted change and
+- [x] With a stub ssh that runs its command locally, an uncommitted change and
       a new file reach the copy, and an ignored file does not
       (validated by: test)
-- [ ] A passing, a failing and a once-failing stub check are each reported as
+- [x] A passing, a failing and a once-failing stub check are each reported as
       what they are, and the exit status follows (validated by: test)
-- [ ] With `--against`, a line both trees fail is not reported as the
+- [x] With `--against`, a line both trees fail is not reported as the
       checkout's (validated by: test)
-- [ ] The calling session's subagent count is one more during a run, and back
+- [x] The calling session's subagent count is one more during a run, and back
       after it ends, fails or is interrupted (validated by: test)
-- [ ] After a run and after an interrupted one, no process or directory of it
+- [x] After a run and after an interrupted one, no process or directory of it
       is left on the host (validated by: test)
-- [ ] With no master connection open it exits nonzero, says to open the
+- [x] With no master connection open it exits nonzero, says to open the
       host's relay, and runs no ssh that could ask for a login
       (validated by: test)
-- [ ] The project's instructions tell agents on the Mac to run the full suite
+- [x] The project's instructions tell agents on the Mac to run the full suite
       this way, and `decoy.sh` and `e2e.sh` never locally
       (validated by: test)
 - [ ] A full run from the Mac on linux-ws shows as a subagent in the sidebar,

@@ -4,6 +4,7 @@
 #   SIDEBAR  the crustasium script (default: the repo's)
 #   BINARY   the crustasium-loop binary (default: this crate, built
 #            into its target/ if absent)
+#   CHECKS_TMP  where the tmux sockets go, a short path (default /tmp)
 # bash 5 (EPOCHREALTIME, mapfile).
 # Nothing here touches the usual tmux, ~/.local or a live sidebar's cache;
 # each run's directory, and the TMPDIR its sidebar caches in, is its own.
@@ -16,8 +17,8 @@ unset TMUX TMUX_PANE
 # a tmux that names no socket and runs without the stub (a PATH without the
 # scratch bin, `env -i`) reaches a default server the check owns. The directory
 # is under /tmp rather than TMPDIR, to keep the socket's path under macOS's
-# 104-byte limit.
-TMUX_TMPDIR=$(mktemp -d /tmp/tt.XXXXXX) || exit 1
+# 104-byte limit. CHECKS_TMP names another short directory for it.
+TMUX_TMPDIR=$(mktemp -d "${CHECKS_TMP:-/tmp}/tt.XXXXXX") || exit 1
 export TMUX_TMPDIR
 # a background watcher kills each server on it and removes it when the
 # check's shell exits
