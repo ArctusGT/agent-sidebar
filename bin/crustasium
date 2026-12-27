@@ -685,6 +685,9 @@ push() { # [--help] [--tmux] [--settings] HOST
 jobs_dir() { echo "${XDG_STATE_HOME:-$HOME/.local/state}/crustasium/jobs"; }
 job_linger=5 # seconds a finished job's outcome stays on show
 job_file=    # this process's, set by job_start; empty, it reports nowhere
+# what the overlay's pane, and no other, has in its start command: the verb it
+# runs. tmux-mirror matches the same, to leave the overlay alone
+progress_pattern='*progress-view*'
 
 # report this process's job from here on: job_step and job_end write its line
 job_start() { job_file=$(jobs_dir)/$$; mkdir -p "${job_file%/*}"; }
@@ -711,7 +714,7 @@ progress_open() { # $1 jobs directory
   local window width
   window=$(tmux -L frame display -p -t frame: '#{window_width}' 2>/dev/null) || return 0
   width=$(progress_width "$window")
-  tmux -L frame if-shell -F -t frame: '#{m:*progress-view*,#{P:#{?@crustasium_closing,,#{pane_start_command}}}}' '' \
+  tmux -L frame if-shell -F -t frame: "#{m:$progress_pattern,#{P:#{?@crustasium_closing,,#{pane_start_command}}}}" '' \
     "new-pane -d -A -t frame: -x $width -y 3 -X $((window - width)) -Y 0 '$self' progress-view '$1'" >/dev/null 2>&1
 }
 
@@ -742,18 +745,19 @@ progress_lines() { # $1 jobs directory, $2 cells
 # `progress-view DIR`, as the header says: redraws until DIR holds no job. It
 # takes the alternate screen and the mouse, so a wheel or a drag over it is
 # passed to it, and ignored, rather than putting it in copy-mode, which would
-# hold back its redraws. A tick runs no process while nothing changes, but one
-# a second to follow the window's width
+# hold back its redraws. A tick runs no process while the lines stand: the
+# window's width is read, and the pane placed, only as they change
 progress_view() { # $1 jobs directory
-  local window pane_width pane_height width=60 lines shown= tick=0
+  local window pane_width pane_height width=60 lines shown=
   stty -echo 2>/dev/null
   printf '\e[?1049h\e[?1000h\e[?25l\e[?7l'
   # a click on the overlay would focus it: give the focus back to where it was
-  tmux set-hook -g 'window-pane-changed[54]' "if -F '#{m:*progress-view*,#{pane_start_command}}' last-pane"
+  tmux set-hook -g 'window-pane-changed[54]' "if -F '#{m:$progress_pattern,#{pane_start_command}}' last-pane"
   while :; do
     progress_lines "$1" $((width - 2)) # the border takes a cell each side
     ((${#lines[@]})) || break
-    if ((tick++ % 4 == 0)) || [[ $shown != "${lines[*]}" ]]; then
+    # the count too: two wraps of one text join alike
+    if [[ $shown != "${#lines[@]} ${lines[*]}" ]]; then
       read -r window pane_width pane_height < <(tmux display -p -t "$TMUX_PANE" '#{window_width} #{pane_width} #{pane_height}') || return 0
       width=$(progress_width "$window")
       progress_lines "$1" $((width - 2))
@@ -762,11 +766,8 @@ progress_view() { # $1 jobs directory
       if ((pane_width != width - 2 || pane_height != ${#lines[@]})); then
         tmux resize-pane -t "$TMUX_PANE" -x "$width" -y $((${#lines[@]} + 2)) \; \
           move-pane -t "$TMUX_PANE" -X $((window - width)) -Y 0
-        shown=
       fi
-    fi
-    if [[ $shown != "${lines[*]}" ]]; then
-      shown=${lines[*]}
+      shown="${#lines[@]} ${lines[*]}"
       printf '\e[H\e[2J%s' "${lines[0]}"
       ((${#lines[@]} == 1)) || printf '\r\n%s' "${lines[@]:1}"
     fi
@@ -1018,7 +1019,7 @@ install_host_command() { # [--help] [--tmux] [--relay SESSION] HOST [COMMIT]
       outcome=${report##*$'\n'}
       outcome=${outcome#"$1: "}
     else
-      outcome="failed: $(update_reason "$1" "$report")"
+      outcome="failed: $(failure_reason "$1" "$report")"
     fi
     job_end "$1" "$outcome"
     show_report 1 "$report"
@@ -1067,10 +1068,10 @@ clear_update_marks() { # $1 ssh host
   done < <(crustasium-loop hosts)
 }
 
-# why an update failed, from its report $2: the summary, less its leading
-# `$1: ` and `not installed, `, and the first complaint of an install.sh that
-# failed on the host
-update_reason() { # $1 ssh host, or local, $2 report
+# why an install or an update failed, from its report $2: the summary, less its
+# leading `$1: ` and `not installed, `, and the first complaint of an install.sh
+# that failed on the host
+failure_reason() { # $1 ssh host, or local, $2 report
   local why=${2##*$'\n'} complaint
   why=${why#"$1: "}
   why=${why#not installed, }
@@ -1095,7 +1096,7 @@ update_marked() { # $1 local or hosts/NAME, $2 ssh host or local, $3 1 for --tmu
   # a subshell, so the ssh options one install sets do not reach the next
   report=$("$@" 2>&1) || status=$?
   if ((status)); then
-    why=$(update_reason "$ssh_host" "$report")
+    why=$(failure_reason "$ssh_host" "$report")
     # the marker first, so a gather never takes the failure for one that a
     # matching commit ends
     if [[ -n $unfinished ]] && { ((status == install_sh_failed)) || [[ -e $(update_dir)/$unfinished ]]; }; then
