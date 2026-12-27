@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** A small overlay in a corner of the frame shows each step of work the sidebar runs in the background, such as a host install, while it runs, and closes once it ends
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** [multi-host-agents/050-connect-installs-a-host-from-a-checkout]
 
 **Current behavior:**
@@ -33,7 +33,7 @@ one that has not started, and only the process list tells them apart.
       closes (validated by: test)
 - [x] Typing in the frame's right pane while the overlay shows reaches that
       pane (validated by: test)
-- [ ] From the Mac, `:connect` to a host shows its steps in the overlay as
+- [x] From the Mac, `:connect` to a host shows its steps in the overlay as
       it installs (validated by: maintainer)
 
 **Out of scope:**
