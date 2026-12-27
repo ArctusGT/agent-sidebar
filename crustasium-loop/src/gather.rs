@@ -285,7 +285,7 @@ pub fn gather() -> Vec<Host> {
 /// the hosts file's hosts, one line each, in its order: name, ssh host, and 0
 /// where it says `login = false`, else 1, joined by \x1f
 pub fn hosts_table() -> String {
-    remotes().iter().map(|remote| remote.line() + "\n").collect()
+    remotes().iter().map(|remote| remote.table_line() + "\n").collect()
 }
 
 /// `hosts_table` from a gather: each line followed by the host's standing
@@ -777,14 +777,16 @@ fn assignment<'a>(line: &'a str, key: &str) -> Option<&'a str> {
 }
 
 impl Remote {
-    fn line(&self) -> String {
+    /// its line of `hosts_table`
+    fn table_line(&self) -> String {
         [&*self.name, &*self.ssh_host, if self.login { "1" } else { "0" }].join("\x1f")
     }
 
+    /// its line of `standings_table`, as `health` stands
     fn standing_line(&self, health: &Health) -> String {
         let unfinished = matches!(health.update, Some(Update::Unfinished(_)));
         [
-            &*self.line(),
+            &*self.table_line(),
             health.standing.map_or("", Standing::key),
             if unfinished { "1" } else { "0" },
         ]
@@ -995,7 +997,7 @@ mod tests {
     #[test]
     fn a_standing_line_names_the_standing_apart_from_the_headings_words() {
         let remote = &parse_remotes("[[host]]\nname = \"a\"\nssh = \"b\"\nlogin = false\n")[0];
-        assert_eq!(remote.line(), "a\x1fb\x1f0");
+        assert_eq!(remote.table_line(), "a\x1fb\x1f0");
         let health = Health {
             standing: Some(Standing::NotCheckout),
             update: Some(Update::Unfinished("why".into())),

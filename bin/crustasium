@@ -138,8 +138,8 @@
 #                     runs, the host's heading says updating, and after one that
 #                     failed, update failed and why, until a gather shows the
 #                     host matching or the next update; where it was install.sh
-#                     that failed, only the next update clears it. Both come
-#                     from a file in
+#                     that failed, only the next update clears it. The
+#                     heading reads both from a file per host in
 #                     ${XDG_STATE_HOME:-~/.local/state}/crustasium/update.
 #                     Where the loop was rebuilt, on the host or here, the
 #                     sidebar running there is restarted. With --tmux, as the
@@ -728,9 +728,9 @@ install_out=$(cd "$checkout" && ./install.sh $role 2>&1) && status=0 || status=$
 echo "$install_out"
 [ $status = 0 ] || { echo "checkout is at $short, install.sh $role failed ($status)"; exit $install_sh_failed; }
 # a sidebar running here keeps the loop it started with until it is restarted
-restarted=
+restart_note=
 case $install_out in *"installed ~/.local/bin/crustasium-loop"*)
-  "$bin/crustasium" restart-sidebar 2>&1 || restarted=", sidebar not restarted" ;;
+  "$bin/crustasium" restart-sidebar 2>&1 || restart_note=", sidebar not restarted" ;;
 esac
 settings_kept=0
 settings_written=0
@@ -742,7 +742,7 @@ if [ ! -e "$settings" ] && [ ! -L "$settings" ]; then
   else
     rm -f "$settings.new.$$"
     echo "could not write settings.json"
-    echo "installed $short, settings.json not written$restarted"
+    echo "installed $short, settings.json not written$restart_note"
     exit 0
   fi
 elif cmp -s "$checkout/host-settings.json" "$settings"; then
@@ -756,7 +756,7 @@ if [ "$already_at" = "$commit" ] && [ $settings_written = 0 ]; then
   case $install_out in *"nothing to change"*) summary="up to date at $short" ;; esac
 fi
 [ $settings_kept = 0 ] || summary="$summary, differing settings.json kept"
-echo "$summary$restarted"
+echo "$summary$restart_note"
 REMOTE
 }
 
@@ -878,8 +878,9 @@ mark_update() { # $1 heading name, $2 the file's contents
   fi
 }
 
-# why an update failed, from its report $2: the summary, less the $1 heading
-# it, with the first complaint of an install.sh that failed on the host
+# why an update failed, from its report $2: the summary, less its leading
+# `$1: ` and `not installed, `, and the first complaint of an install.sh that
+# failed on the host
 update_reason() { # $1 ssh host, or local, $2 report
   local why=${2##*$'\n'} complaint
   why=${why#"$1: "}
@@ -909,8 +910,8 @@ update_marked() { # $1 heading name, $2 ssh host or local, $3 1 for --tmux, then
   return $status
 }
 
-# bring the host headed $1 to this workstation's commit; with $2, tmux's message
-# line gets the summary and the log the report
+# bring the host headed $1 to this workstation's commit; with $2 = 1, tmux's
+# message line gets the summary and the log the report
 update_host() { # $1 name, $2 1 for --tmux
   local table name ssh_host login relay=
   table=$(crustasium-loop hosts) || {
@@ -927,8 +928,8 @@ update_host() { # $1 name, $2 1 for --tmux
   return 1
 }
 
-# print report $2 of an install or an update, or with $1 = 1, log it and put its last line,
-# the summary, on tmux's message line
+# print report $2 of an install or an update, or with $1 = 1, log it and put
+# its last line, the summary, on tmux's message line
 show_report() { # $1 1 for --tmux, $2 report
   local summary=${2##*$'\n'}
   if (($1)); then
@@ -988,7 +989,7 @@ update_local() { # $1 1 for --tmux
 # one that fails not stopping the next
 update_every_host() { # $1 1 for --tmux
   local table name ssh_host login standing unfinished status=0
-  local -a names=()
+  local -a to_update=()
   update_local "$1" || status=1
   table=$(crustasium-loop standings) || {
     show_report "$1" "hosts not updated: the gather failed"
@@ -996,11 +997,11 @@ update_every_host() { # $1 1 for --tmux
   }
   while IFS=$'\x1f' read -r name ssh_host login standing unfinished; do
     case $standing:$unfinished in
-      behind:* | unknown:* | not-checkout:* | *:1) names+=("$name") ;;
+      behind:* | unknown:* | not-checkout:* | *:1) to_update+=("$name") ;;
     esac
   done <<<"$table"
-  ((${#names[@]})) || show_report "$1" "no host to update"
-  for name in "${names[@]}"; do
+  ((${#to_update[@]})) || show_report "$1" "no host to update"
+  for name in "${to_update[@]}"; do
     update_host "$name" "$1" || status=1
   done
   return $status

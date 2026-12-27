@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Check `crustasium update` (what the picker's :update runs) against stub
 # hosts: `update HOST` brings a host to the workstation's commit through the
-# install path `:connect` uses. Also the picker's dispatch and Tab completion
-# of `:update`.
+# install path `:connect` uses, and `update` alone this workstation and then
+# every host that needs it. Also what the headings say of an update, the
+# restart of a sidebar whose loop was rebuilt, and the picker's dispatch and
+# Tab completion of `:update`.
 #   update.sh        (no arguments)
 # Environment: BINARY, the crustasium-loop the workstation runs (default: this
 # crate's release build, built if absent).
@@ -248,6 +250,7 @@ cp "$run/hosts.all" "$run/hosts.toml"
 
 # a host that is itself a workstation: its installed checkout moves and reruns
 # `install.sh workstation`; its working checkout is left alone
+
 # a host named $1 with a working checkout of its own at the commit installed
 add_clone_host() { # $1 name
   printf '[[host]]\nname = "%s"\nssh = "%s"\n\n' "$1" "$1" >>"$run/hosts.toml"
@@ -310,8 +313,9 @@ check "and the next one that goes through clears it" test "$(local_heading)" = l
 # matching and its install unfinished: the failure stays until the next update
 rm -rf "$run/hosts" "$run/hosts.toml" "$run/home/.local/state/crustasium/update"
 add_host blocked
-own=$(home_of blocked)/.local/bin/crustasium-state
-rm "$own" && echo own >"$own"
+# a file of the host's own where install.sh would link one
+in_the_way=$(home_of blocked)/.local/bin/crustasium-state
+rm "$in_the_way" && echo own >"$in_the_way"
 advance ninth
 update blocked >"$run/blocked.out" 2>&1
 check "install.sh failing: the host's checkout has moved" test "$(head_of "$(clone_of blocked)")" = "$(head_of "$share")"
@@ -321,7 +325,7 @@ check "and again at the next gather" grep -q '^blocked  update failed ' <(headin
 : >"$run/installs.log"
 update >"$run/blocked-all.out" 2>&1
 check "a bare update takes in a host left unfinished" test "$(cat "$run/installs.log")" = blocked
-rm "$own"
+rm "$in_the_way"
 update >"$run/blocked-fixed.out" 2>&1
 check "and once its install goes through, the heading has no mark" test "$(heading blocked)" = blocked
 
@@ -382,7 +386,7 @@ change_loop() { # $1 what: a commit on the working checkout that changes the loo
 
 add_host behind
 printf '[[host]]\nname = "kept"\nssh = "blocked"\n\n' >>"$run/hosts.toml"
-rm -f "$own" && echo own >"$own"
+rm -f "$in_the_way" && echo own >"$in_the_way"
 start_frame "$tmux_dirs" "$run/home" "$run/hosts.toml"
 check "the sidebar runs the loop installed" until_true runs "$tmux_dirs" "$share"
 neighbours "$tmux_dirs" >"$run/neighbours"
