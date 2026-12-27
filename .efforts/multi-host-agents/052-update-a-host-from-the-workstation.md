@@ -35,7 +35,7 @@ A host on its own checkout is updated only by hand, with a pull and
 **Acceptance criteria:**
 - [x] `:update` on a stub host that is behind leaves it at the workstation's
       commit (validated by: test)
-- [ ] `:update` with no host updates each behind or unknown host in turn, and
+- [x] `:update` with no host updates each behind or unknown host in turn, and
       leaves hosts that match alone (validated by: test)
 - [x] A refused update shows **update failed** with the reason in the
       heading (validated by: test)

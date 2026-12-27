@@ -126,7 +126,9 @@
 #   update [--tmux] [HOST]
 #                     bring the host headed HOST in the hosts file to this
 #                     workstation's commit, as `install-host` does, with the
-#                     same refusals. A host listed with `login = false` is
+#                     same refusals. With no HOST, every host a gather of its
+#                     own marks behind, unknown or not a checkout, one at a
+#                     time, as the hosts file lists them. A host listed with `login = false` is
 #                     updated through its relay, opened if none is. While it
 #                     runs, the host's heading says updating, and after one
 #                     that failed, update failed and why, until a gather shows
@@ -907,16 +909,42 @@ update_report() { # $1 1 for --tmux, $2 report
   fi
 }
 
+# the names of the hosts a gather marks behind, unknown or not a checkout, one
+# per line, as a gather made now finds them
+hosts_to_update() {
+  crustasium-loop rows | perl -0ne 'chomp; @f = split /\t/, $_, -1;
+    # a heading: an ssh host and a relay, and no pane, id or entry number
+    next unless $f[0] ne "" && $f[1] eq "" && $f[3] eq "" && $f[4] eq "";
+    ($line = $f[7]) =~ s/\e\[[0-9;]*m//g; $line =~ s/\n.*//s;
+    print "$f[2]\n" if $line =~ /^\Q$f[2]\E  (?:behind|unknown|not a checkout)(?:  |$)/'
+}
+
+# update every host hosts_to_update names, one at a time, one that fails not
+# stopping the next
+update_every_host() { # $1 1 for --tmux
+  local names name status=0
+  mapfile -t names < <(hosts_to_update)
+  ((${#names[@]})) || update_report "$1" "no host to update"
+  for name in "${names[@]}"; do
+    update_host "$name" "$1" || status=1
+  done
+  return $status
+}
+
 # `update [HOST]`, as the header says
-update() { # [--help] [--tmux] HOST
+update() { # [--help] [--tmux] [HOST]
   local to_tmux=0
   if [[ $1 == --help ]]; then
     awk 'NR>1 && /^#   update / {p=1; sub(/^# ?/, ""); print; next} p && /^#     / {sub(/^# ?/, ""); print; next} p {exit}' "$self"
     return 0
   fi
   [[ $1 == --tmux ]] && { to_tmux=1; shift; }
-  [[ $# == 1 && $1 != -* ]] || { "$self" --help >&2; return 2; }
-  update_host "$1" "$to_tmux"
+  [[ $# -le 1 && $1 != -* ]] || { "$self" --help >&2; return 2; }
+  if (($#)); then
+    update_host "$1" "$to_tmux"
+  else
+    update_every_host "$to_tmux"
+  fi
 }
 
 # the git repos under the home directory, one per line written from `~`, with

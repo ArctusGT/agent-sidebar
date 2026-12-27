@@ -31,8 +31,14 @@ mkdir "$co"
 (cd "$repo" && git ls-files -co --exclude-standard -z -- . ':!.agents' ':!.claude' ':!.efforts' ':!docs' |
   xargs -0 tar -cf -) | tar -xf - -C "$co"
 git -C "$co" init -q -b main
+# the first commit's crustasium-sessions ignores --host, as one that predates it
+cp "$co/bin/crustasium-sessions" "$run/sessions.real"
+printf '#!/bin/sh\necho\n' >"$co/bin/crustasium-sessions"
 git -C "$co" add .
 git -C "$co" commit -q -m first
+first=$(git -C "$co" rev-parse HEAD)
+cp "$run/sessions.real" "$co/bin/crustasium-sessions"
+git -C "$co" commit -q -am "facts"
 git clone -q --bare "$co" "$run/remote.git"
 git -C "$co" remote add origin "$run/remote.git"
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.$run/remote.git.insteadOf GIT_CONFIG_VALUE_0=https://github.com/ArctusGT/crustasium
@@ -183,6 +189,44 @@ check "--tmux: the message line gets the summary" grep -q '^display-message behi
 check "--tmux: the log gets the report" grep -q '^behind: checkout ' "$run/crustasium.log"
 rm "$run/bin/tmux"
 
+# :update alone: every host marked behind, unknown or not a checkout, one at a
+# time; one that matches, is ahead or has diverged is left alone
+rm "$run/hosts.toml"
+rm -rf "$run/hosts" "$run/home/.local/state/crustasium/update"
+add_host behind
+add_host old
+git -C "$(clone_of old)" checkout -q --detach "$first"
+advance sixth
+add_host current
+add_host ahead
+git -C "$(clone_of ahead)" commit -q --allow-empty -m only-here
+printf '[[host]]\nname = "pushed"\nssh = "pushed"\n\n' >>"$run/hosts.toml"
+ws "$run/home/.local/bin/crustasium" push pushed >"$run/push.out" 2>&1
+git -C "$share" fetch -q "$(clone_of ahead)" HEAD
+headings >"$run/headings"
+check "the hosts stand as set up" test "$(tr '\n' ';' <"$run/headings")" = "behind  behind;old  unknown;current;ahead  ahead;pushed  not a checkout;"
+ahead_at=$(head_of "$(clone_of ahead)")
+: >"$run/installs.log"
+: >"$run/hosts/behind/hold"
+update >"$run/all.out" 2>&1 &
+updating=$!
+for _ in $(seq 100); do [[ -s $run/installs.log ]] && break; sleep 0.1; done
+sleep 0.5
+check "one at a time: the next waits for the first" test "$(tr '\n' ' ' <"$run/installs.log")" = 'behind '
+rm "$run/hosts/behind/hold"
+wait $updating
+check "update alone installs on each behind, unknown or not a checkout host, in turn" test "$(tr '\n' ' ' <"$run/installs.log")" = 'behind old pushed '
+check "the behind host is at the workstation's commit" test "$(head_of "$(clone_of behind)")" = "$(head_of "$share")"
+check "the unknown host is at the workstation's commit" test "$(head_of "$(clone_of old)")" = "$(head_of "$share")"
+check "the host ahead is left where it was" test "$(head_of "$(clone_of ahead)")" = "$ahead_at"
+check "a failure does not stop the next, and shows" grep -q 'update failed' <(heading pushed)
+: >"$run/installs.log"
+cp "$run/hosts.toml" "$run/hosts.all"
+printf '[[host]]\nname = "behind2"\nssh = "current"\n' >"$run/hosts.toml"
+update >"$run/none.out" 2>&1
+check "with no host to update, it says so and installs nowhere" test "$(tail -1 "$run/none.out")" = "no host to update" -a ! -s "$run/installs.log"
+cp "$run/hosts.all" "$run/hosts.toml"
+
 # the picker: :update HOST runs `update --tmux HOST`, and Tab completes the
 # command and the names of the hosts file
 picker_command() { # $1 the text after `:`; prints what tmux was asked to do
@@ -201,4 +245,5 @@ check "Tab leaves a bare : alone, two commands starting with it" test -z "$(tab 
 check "Tab completes a host name" test "$(tab ':update be')" = 'change-query(:update behind)'
 check "Tab completes a name matched inside the text" test "$(tab ':update rren')" = 'change-query(:update current)'
 check "Tab with no name matching changes nothing" test -z "$(tab ':update zzz')"
+((!fail)) || cat "$run/headings"
 exit $fail

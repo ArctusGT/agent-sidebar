@@ -149,8 +149,9 @@ line, and the whole report is in `${TMPDIR:-/tmp}/crustasium.log`).
 `:update HOST` in the picker brings a host already listed to the workstation's
 commit, through the same install and with the same refusals: a commit the
 public repository lacks, or uncommitted changes in the host's checkout. HOST is
-the host's `name`, which Tab completes. `crustasium update --help` says the
-rest.
+the host's `name`, which Tab completes. `:update` alone updates every host
+whose heading says `behind`, `unknown` or `not a checkout`, one at a time.
+`crustasium update --help` says the rest.
 
 A relay's client on its host is recorded there, by pid, as
 `@relay_client_<workstation>` (the workstation being `CLAUDE_SIDEBAR_WORKSTATION`,
