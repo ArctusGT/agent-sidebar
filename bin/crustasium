@@ -233,6 +233,9 @@
 #                     holds one, and the install waits up to the same bound
 #                     for the master connection the relay opens, so the one
 #                     approval the host asks is the relay's
+#                     It logs in to no host itself: once authenticated, the install
+#                     rides that master only, and fails at once where it has
+#                     closed
 #   keys frame        apply the keybindings file: bind the frame's keys in the
 #                     tmux it runs under (the frame's conf calls it, and a
 #                     reload of that conf calls it again). The file is

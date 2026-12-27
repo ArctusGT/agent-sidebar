@@ -2,8 +2,9 @@
 # Check `crustasium install-host HOST` (what the picker's :connect runs)
 # against stub hosts: the clone, the checkout it uses, what it refuses, and the
 # settings it writes; that the host `:connect` adds has `login = false` and its
-# relay opened before the install; and that an install gives up, saying
-# authentication timed out, where ssh never finishes authenticating. The stub
+# relay opened before the install; that an install gives up, saying
+# authentication timed out, where ssh never finishes authenticating; and that an
+# install with no master to ride fails at once and installs nothing. The stub
 # ssh gives a host named `hang` no end of authenticating, answers `-O check`
 # for a host holding a master file, and a stub ssh-tmux makes that file
 # half a second after it runs.
@@ -54,7 +55,7 @@ dir=$run/hosts/\$host
 if [ -n "\$op" ]; then [ -e "\$dir/master" ]; exit; fi
 echo "\$host master=\$([ -e "\$dir/master" ] && echo yes || echo no)" >>$run/ssh.log
 [ "\$host" = hang ] && { echo \$\$ >$run/hang.pid; exec sleep 600; }
-# ControlMaster=auto opens a master (that of the host gone closes at once); a call with
+# ControlMaster=auto opens a master (a "gone" host opens none); a call with
 # ProxyCommand=false, which can only ride one, fails as ssh does without it
 case "\$all" in *ProxyCommand=false*) [ -e "\$dir/master" ] || { echo "ssh: no master" >&2; exit 255; } ;; esac
 case "\$all" in *ControlMaster=auto*) [ "\$host" = gone ] || { mkdir -p "\$dir"; touch "\$dir/master"; } ;; esac
