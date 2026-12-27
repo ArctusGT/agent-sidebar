@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # Check `crustasium install-host HOST` (what the picker's :connect runs)
 # against stub hosts: the clone, the checkout it uses, what it refuses, and the
-# settings it writes.
+# settings it writes; that the host `:connect` adds has `login = false` and its
+# relay opened before the install; and that an install gives up, saying
+# authentication timed out, where ssh never finishes authenticating. The stub
+# ssh gives a host named `hang` no end of authenticating, answers `-O check`
+# for a host holding a master file, and a stub ssh-tmux makes that file a
+# second after it runs.
 #   connect.sh       (no arguments)
 # The checkout is a scratch git repo holding copies of what a host installs, and
 # the remote it is cloned from is a bare repo beside it, named to the script by
@@ -37,13 +42,17 @@ export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.$run/remote.git.insteadOf GIT_CON
 # a stub ssh: the host named is a HOME of its own, run through sh as ssh's remote would
 cat >"$run/bin/ssh" <<STUB
 #!/bin/sh
+op=
 while [ "\${1#-}" != "\$1" ]; do
-  case \$1 in -o) shift ;; esac
+  case \$1 in -o) shift ;; -O) op=\$2; shift ;; esac
   shift
 done
 host=\$1
 shift
 dir=$run/hosts/\$host
+if [ -n "\$op" ]; then [ -e "\$dir/master" ]; exit; fi
+echo "\$host master=\$([ -e "\$dir/master" ] && echo yes || echo no)" >>$run/ssh.log
+[ "\$host" = hang ] && exec sleep 600
 mkdir -p "\$dir/home"
 path=\$PATH
 # the old-only hosts are bare: the workstation's own ~/.local/bin is not on their PATH
@@ -51,6 +60,16 @@ case "\$host" in oldonly | both) path=/usr/bin:/bin ;; esac
 exec env -u XDG_STATE_HOME -u XDG_CONFIG_HOME HOME=\$dir/home PATH="\$path" sh -c "\$*"
 STUB
 chmod +x "$run/bin/ssh"
+# the relay: it logs the host it was run for and, a second on, opens the master
+cat >"$run/bin/ssh-tmux" <<STUB
+#!/bin/sh
+echo "\$1" >>$run/relay.log
+[ "\$1" = nomaster ] && exit
+sleep 1
+mkdir -p $run/hosts/\$1
+touch $run/hosts/\$1/master
+STUB
+chmod +x "$run/bin/ssh-tmux"
 export PATH=$run/bin:$PATH
 
 install_host() { "$sidebar" install-host "$@"; } # HOST [COMMIT]; the report goes to stdout
@@ -221,6 +240,45 @@ check "a commit given by name is installed" test "$("$sidebar" install-host name
 check "a name that is no commit installs nothing" test "$("$sidebar" install-host bad nope 2>&1 | tail -1)" = "bad: not installed, nope is no commit in $(cd "$run/co" && pwd)"
 check "no host prints usage and exits 2" test "$("$sidebar" install-host 2>/dev/null; echo $?)" = 2
 check "install-host --help says what it changes" grep -q "install.sh" <("$sidebar" install-host --help)
-# textual: it reads the source, it does not drive the picker
-check "the picker's :connect runs install-host" grep -q 'self" install-host --tmux "\$2"' "$repo/bin/crustasium"
+
+# an ssh that never finishes authenticating: the install ends within the bound,
+# overridden here to 2s, and says so
+export CLAUDE_SIDEBAR_AUTH_TIMEOUT=2
+start=$EPOCHREALTIME
+install_host hang >"$run/hang.out" 2>&1
+elapsed=$(( (${EPOCHREALTIME/./} - ${start/./}) / 1000 ))
+check "ssh that never authenticates: the report says authentication timed out" grep -qx 'hang: not installed, authentication timed out after 2s' "$run/hang.out"
+check "it ends within the bound, with a margin, not at the real one" test "$elapsed" -ge 1500 -a "$elapsed" -lt 6000
+check "and nothing is left of it on the host" test ! -e "$(home_of hang)/.local"
+check "the hung ssh is killed, not left running" test -z "$(ps -axo command | grep '^sleep 600$')"
+install_host --tmux hang >/dev/null 2>&1
+check "--tmux: the log's last line, the summary, is the timeout" test "$(tail -1 "$run/crustasium.log")" = 'hang: not installed, authentication timed out after 2s'
+
+# `:connect` on a host: the table has login = false, and the relay is opened,
+# and has opened its master, before the install's first ssh. Run as the picker
+# runs it, tmux's run-shell being the one thing stubbed
+self=$sidebar
+# the relay is a window of a tmux server of the check's own (lib.sh's), so the
+# stub that only logged messages gives way to the real tmux
+rm "$run/bin/tmux"
+: >"$run/ssh.log"
+add_host() { # $1 hosts file, $2 alias
+  (tmux() { [[ $1 == run-shell ]] && printf '%s\n' "$3" >"$run/run-shell"; return 0; }
+    source <(sed -n '/^picker_add_host/,/^}/p' "$sidebar"); picker_add_host "$1" "$2")
+}
+add_host "$run/conf/hosts.toml" relayed
+check ":connect writes the host with login = false" grep -qx 'login = false' "$run/conf/hosts.toml"
+check ":connect runs install-host with the relay session named for the host" grep -q 'install-host --tmux --relay relayed relayed' "$run/run-shell"
+sh -c "$(cat "$run/run-shell")" >/dev/null 2>&1
+check "the relay was opened for the host" test "$(cat "$run/relay.log")" = relayed
+check "every ssh of the install came after the master was up" test "$(sort -u "$run/ssh.log")" = 'relayed master=yes'
+check "the install went through" grep -qx "relayed: installed ${second:0:9}" "$run/crustasium.log"
+# a relay that opens no master: the bound passes, nothing is installed
+: >"$run/ssh.log"
+start=$EPOCHREALTIME
+install_host --relay nomaster nomaster >"$run/nomaster.out" 2>&1
+elapsed=$(( (${EPOCHREALTIME/./} - ${start/./}) / 1000 ))
+check "a relay that opens no master: authentication timed out, nothing installed" grep -q 'nomaster: not installed, authentication timed out: its relay opened no connection in 2s' "$run/nomaster.out"
+check "it waited out the bound, no more" test "$elapsed" -ge 1500 -a "$elapsed" -lt 6000
+check "and no ssh reached the host" test ! -s "$run/ssh.log"
 exit $fail

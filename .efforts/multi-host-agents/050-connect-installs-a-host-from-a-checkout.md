@@ -58,9 +58,9 @@ that runs `install.sh host` from its own checkout is left untouched by
       (validated by: test)
 - [x] A host with no Claude settings gets `host-settings.json`, and one
       with its own settings keeps them (validated by: test)
-- [ ] A host `:connect` adds is written with `login = false`, and its relay
+- [x] A host `:connect` adds is written with `login = false`, and its relay
       is opened before the install starts (validated by: test)
-- [ ] An install against a stub host whose authentication never finishes
+- [x] An install against a stub host whose authentication never finishes
       ends within the bound, and the report says authentication timed out
       (validated by: test)
 - [ ] From the Mac, `:connect` to a host the sidebar lacks shows its
