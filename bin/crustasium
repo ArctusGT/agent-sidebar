@@ -111,8 +111,10 @@
 #                     Once it reads `:update` the items are an entry for every
 #                     marked host, then the hosts file's hosts; text after it
 #                     leaves only the hosts whose names hold it, any case.
-#                     `:update HOST` runs `update` on the host headed HOST,
-#                     and `:update` alone on every host it names.
+#                     Enter runs `update` on the host under the cursor, or on
+#                     the host the text names exactly; on the first entry, as
+#                     `:update` alone does, on every host `update` with no HOST
+#                     takes in. Text no host's name holds updates nothing.
 #                     Tab completes the query: `:con` to `:connect `, `:up` to
 #                     `:update `, a partial HOST as it does an alias, and a
 #                     partial alias to the one alias the list leaves, wherever
@@ -1992,7 +1994,7 @@ picker_command() { # $1 command text, $2 chosen item
   local name=${1#"${1%%[![:space:]]*}"}
   case $name in
     connect | "connect "*) picker_connect "${name#connect}" "$2" ;;
-    update | "update "*) picker_update "${name#update}" ;;
+    update | "update "*) picker_update "${name#update}" "$2" ;;
     wrap) picker_wrap "$2" ;;
     *) tmux display-message "unknown command :${name//#/##}: try :connect, :update or :wrap" ;;
   esac
@@ -2048,15 +2050,25 @@ matching_hosts() { host_names | grep -iF -- "$1"; }
 # the text of query $1 after `:update`, with the spaces around it gone
 update_filter() { trim "${1#:update}"; }
 
-# `:update`: run `update` on the host headed $1, the text after `:update`, or on
-# every host where there is none, by the frame's tmux, so the float is gone and
-# a slow host does not hold it open
-picker_update() { # $1 text after :update
-  local host
+# `:update`: run `update` on the host headed $1, the text after `:update`, when
+# the hosts file names it, and otherwise on the host of item $2 chosen in the
+# picker, when its name holds that text. With neither text nor a host's item,
+# `update` runs bare, on every host: the item is then the one for every marked
+# host, or one left on screen by a reload that had not finished. Run by the
+# frame's tmux, so the float is gone and a slow host does not hold it open
+picker_update() { # $1 text after :update, $2 chosen item
+  local host chosen=
   host=$(trim "$1")
-  if [[ -n $host ]] && ! host_names | grep -qxF -- "$host"; then
-    tmux display-message "no host headed ${host//#/##}"
-    return 0
+  # a host's item, as picker_update_items writes it
+  [[ $2 != update$'\x1f'* ]] || chosen=${2##*$'\x1f'}
+  if [[ -z $host ]]; then
+    host=$chosen
+  elif ! host_names | grep -qxF -- "$host"; then
+    if [[ -z $chosen ]] || ! matching_hosts "$host" | grep -qxF -- "$chosen"; then
+      tmux display-message "no host headed ${host//#/##}"
+      return 0
+    fi
+    host=$chosen
   fi
   tmux run-shell -b "$(printf '%q ' "$self" update --tmux ${host:+"$host"})"
 }
