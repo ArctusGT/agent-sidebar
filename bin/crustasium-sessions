@@ -66,7 +66,8 @@ shopt -s nullglob extglob
 
 # the line `--host` prints, by hand rather than through jq, which may be what
 # is missing. The checkout is the repository the script's link points into, or
-# the one it is in; the commit is null where there is none, or no git
+# the one it is in; the commit is null where there is none, or no git. The
+# loop's `Head::read` finds the workstation's checkout the same way; change both
 host_facts() {
   local script=$0 checkout commit= tool missing=
   [[ -L $script ]] && { script=$(readlink "$script"); [[ $script == /* ]] || script=$(dirname "$0")/$script; }

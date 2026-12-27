@@ -217,11 +217,11 @@ percentage turn red, the cue to hand off and clear. A session the frame's right
 pane is not showing plays a sound on the workstation when it starts waiting or
 its turn closes; `CLAUDE_SIDEBAR_CHIME=off` turns the sounds off. A host whose poll
 has failed shows `unreachable` beside its heading; one that has not answered since
-the sidebar started is listed with no sessions. A host's heading also says
-where its checkout stands against the workstation's HEAD (`behind`, `ahead`,
-`diverged`, or `not a checkout` where its scripts link into none, as after a
-`push`) and `missing` tools, from `crustasium-sessions --host`, which rides the
-same ssh call as the sessions; nothing shows for a host that matches. The list comes from the same
+the sidebar started is listed with no sessions. A host's heading also says where its checkout stands
+against the workstation's HEAD (`behind`, `ahead`, `diverged`, or `not a checkout` where its scripts link
+into none, as after a `push`) and which tools it lacks (`missing jq`), from
+`crustasium-sessions --host`, which rides the same ssh call as the sessions;
+nothing shows for a host that matches. The list comes from the same
 session files and process table read in-process on the workstation, rebuilt
 every second and at once when a tmux client changes session or window, and from
 `crustasium-sessions` on each remote host. Each remote host is polled on its own,

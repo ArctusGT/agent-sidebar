@@ -110,5 +110,10 @@ check "a host that has diverged shows diverged" test "$(heading diverged)" = "di
 check "a host at a commit the workstation has not fetched shows diverged" test "$(heading lost)" = "lost  diverged"
 check "a host with no checkout shows not a checkout" test "$(heading pushed)" = "pushed  not a checkout"
 check "a host lacking jq shows jq as missing" test "$(heading nojq)" = "nojq  missing jq"
+# the workstation fetches the commit it lacked: the host now stands ahead
+lost_is_ahead() { [[ $(heading lost) == "lost  ahead" ]]; }
+git -C "$ws" fetch -q "$run/hosts/lost/co" HEAD
+wait_for "lost to stand ahead once fetched" 6 lost_is_ahead
+check "a host's commit, once the workstation fetches it, shows where it stands" lost_is_ahead
 check "the facts ride the sessions call: every ssh call asks for both" test -z "$(grep -v ' with-facts$' "$run/ssh.log")"
 exit $fail

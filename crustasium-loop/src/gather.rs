@@ -303,7 +303,8 @@ struct Head {
 }
 
 impl Head {
-    /// none where that script links into no checkout
+    /// none where that script links into no checkout. `host_facts` in
+    /// `crustasium-sessions` finds a host's checkout the same way; change both
     fn read() -> Option<Head> {
         let home = std::env::var_os("HOME")?;
         let script = PathBuf::from(home).join(".local/bin/crustasium-sessions");
@@ -314,22 +315,30 @@ impl Head {
     }
 
     /// how a host at `commit` stands against this HEAD; none where they match.
-    /// A commit this checkout does not hold counts as diverged. Kept per pair
-    /// of commits, as a gather asks every second
+    /// A commit this checkout does not hold counts as diverged, and is asked
+    /// again at the next gather, since a fetch can bring it. What git did
+    /// resolve is kept per pair of commits, which never changes, as a gather
+    /// asks every second
     fn standing(&self, commit: &str) -> Option<Standing> {
         static KEPT: OnceLock<Mutex<HashMap<(String, String), Option<Standing>>>> = OnceLock::new();
         let key = (self.commit.clone(), commit.to_string());
         if let Some(&kept) = lock(KEPT.get_or_init(Default::default)).get(&key) {
             return kept;
         }
-        let found = self.compare(commit);
-        lock(KEPT.get_or_init(Default::default)).insert(key, found);
-        found
+        match self.compare(commit) {
+            Some(found) => {
+                lock(KEPT.get_or_init(Default::default)).insert(key, found);
+                found
+            }
+            None => Some(Standing::Diverged),
+        }
     }
 
-    fn compare(&self, commit: &str) -> Option<Standing> {
+    /// the standing of a host at `commit`, or none where git could not say:
+    /// a commit this checkout does not hold
+    fn compare(&self, commit: &str) -> Option<Option<Standing>> {
         if commit == self.commit {
-            return None;
+            return Some(None);
         }
         // a commit is hex; anything else is no commit of ours, and must
         // not read as an option
@@ -341,18 +350,15 @@ impl Head {
                     .arg(&self.checkout)
                     .args(["rev-list", "--left-right", "--count", &format!("HEAD...{commit}")]),
             )
-        });
+        })?;
         // commits only HEAD holds, then commits only the host's
-        let counts = counts.and_then(|text| {
-            let (here, there) = text.trim().split_once('\t')?;
-            Some((here.parse::<u32>().ok()?, there.parse::<u32>().ok()?))
-        });
-        match counts {
-            Some((0, 0)) => None,
-            Some((_, 0)) => Some(Standing::Behind),
-            Some((0, _)) => Some(Standing::Ahead),
+        let (here, there) = counts.trim().split_once('\t')?;
+        Some(match (here.parse::<u32>().ok()?, there.parse::<u32>().ok()?) {
+            (0, 0) => None,
+            (_, 0) => Some(Standing::Behind),
+            (0, _) => Some(Standing::Ahead),
             _ => Some(Standing::Diverged),
-        }
+        })
     }
 }
 
