@@ -50,7 +50,8 @@ That installs the sidebar under `~/.local/share/crustasium`.
 role), or a target already holding a file or a link elsewhere, and then
 changes nothing. A second run prints `nothing to change`.
 
-A remote host needs no clone and no build. From the workstation:
+A remote host that runs only the host side needs no clone and no build. From
+the workstation:
 
     crustasium push HOST
 
@@ -60,7 +61,7 @@ picker runs `crustasium install-host --tmux --relay NAME HOST` instead (NAME
 is the host's table name), at the workstation's HEAD, which must be on the
 host's origin first (GitHub, for a fresh clone). `install-host --help` says the
 rest. The host side is what `host-side` lists, which `install.sh host` links
-from the checkout on the host itself and `push` copies as files:
+from a checkout on the host and `push` copies as files:
 `crustasium-sessions`, the three scripts the hooks and status line call
 (`crustasium-state`, `crustasium-statusline`, `crustasium-tmux-status`),
 `crustasium`, which the workstation runs there as
@@ -147,24 +148,17 @@ gather. The new host runs the hook side once `:connect` has installed it there
 line, and the whole report is in `${TMPDIR:-/tmp}/crustasium.log`).
 
 `:update HOST` in the picker brings a host already listed to the workstation's
-commit, through the same install and with the same refusals: a commit the
-public repository lacks, or uncommitted changes in the host's checkout. HOST is
-the host's `name`, which Tab completes. `:update` alone first brings this
-workstation's installed checkout to the commit of the working checkout it was
-last installed from, then updates every host whose heading says `behind`,
-`unknown` or `not a checkout`, and every host where `install.sh` failed last
-time, one at a time.
-`crustasium update --help` says the rest.
+commit, through the same install as `:connect` and with the same refusals. HOST
+is the host's `name`, which Tab completes. `:update` alone does it for this
+workstation and then for every host that needs it. `crustasium update --help`
+says which those are and what is refused.
 
-A host with the loop installed is a workstation itself. `:update` moves its
-installed checkout, `~/.local/share/crustasium`, and runs `install.sh
-workstation` there, rebuilding its loop, and leaves its working checkout as it
-is.
-
-Where an update rebuilds a loop, on such a host or on this workstation, the
-running sidebar there is restarted so that it runs it: `crustasium
-restart-sidebar`, which respawns the sidebar's pane in the frame and nothing
-else.
+A host with the loop installed is a workstation itself. `:connect` and
+`:update` work in its installed checkout, `~/.local/share/crustasium`, cloning
+it where there is none, run `install.sh workstation` there, which builds its
+loop, and leave its working checkout as it is. Where either rebuilds a loop
+there, or `:update` rebuilds this workstation's, the running sidebar is
+restarted so that it runs it (`crustasium restart-sidebar`).
 
 A relay's client on its host is recorded there, by pid, as
 `@relay_client_<workstation>` (the workstation being `CLAUDE_SIDEBAR_WORKSTATION`,
@@ -249,10 +243,12 @@ HEAD: `behind`, `ahead`, `diverged`, or `not a checkout` where its scripts link 
 `push`. It names the tools it lacks (`missing jq`). Both come from
 `crustasium-sessions --host`, which rides the same ssh call as the sessions.
 A host whose script predates `--host` shows `unknown`; a host that matches
-shows nothing. While `:update` runs on a host its heading says `updating`, and
-after one that failed, `update failed` and why, on the lines below, until a
-gather shows the host matching or the next update. Where `install.sh` was what
-failed, they stay until the next update.
+shows no standing. While `:update` runs on a host its heading says `updating`.
+After one that failed it says `update failed` and why, on the lines below,
+until a gather shows the host matching or the next update; where `install.sh`
+was what failed, until an install of that host from this workstation succeeds.
+A failure under `local` stays until a later `:update` or `install.sh
+workstation` there succeeds.
 
 ### A session another account runs
 
