@@ -2062,10 +2062,8 @@ picker_update() { # $1 text after :update, $2 chosen item
   host=$(trim "$1")
   # a host's item, as picker_update_items writes it for this text
   [[ $2 != update$'\x1f'"$host"$'\x1f'* ]] || chosen=${2##*$'\x1f'}
-  if [[ -z $host ]]; then
-    host=$chosen
-  elif ! host_names | grep -qxF -- "$host"; then
-    if [[ -z $chosen ]]; then
+  if [[ -z $host ]] || ! host_names | grep -qxF -- "$host"; then
+    if [[ -n $host && -z $chosen ]]; then
       tmux display-message "no host headed ${host//#/##}"
       return 0
     fi
