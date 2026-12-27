@@ -71,6 +71,7 @@ run_ask_strata() { # $1.. arguments for ask-strata; PI_PATH the directory that h
 }
 result() { cat "$(cat "$run/stdout")"; }
 
+# Each mode is listed in the stub's comment as `mode (what it does)`, and the grep below looks for that shape.
 check "the stub's comment names every mode its case handles" bash -c '
   comment=$(awk "/^# a stub pi:/ {on=1} /^cat >/ {on=0} on" "$0")
   for mode in $(sed -n "/^case /,/^esac/ s/^ *\([a-z_]*\)) .*/\1/p" "$1/pi-bin/pi"); do
