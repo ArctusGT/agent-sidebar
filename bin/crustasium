@@ -745,19 +745,19 @@ master_up() { ssh "${ssh_opts[@]}" -O check "$1" >/dev/null 2>&1; }
 # session $2 if none is, so the one approval the host asks comes in the relay,
 # where its owner can see it. Says why not where it is not
 wait_for_relay_master() { # $1 ssh host, $2 relay session, $3 seconds
-  local host=$1 relay=$2 seconds=$3 deadline
-  deadline=$((SECONDS + seconds))
+  local host=$1 relay=$2 seconds=$3 polls
   open_relay "$host" "$relay" >/dev/null || {
     echo "$host: not installed, could not open its relay in $relay"
     return 1
   }
-  until master_up "$host"; do
-    if ((SECONDS >= deadline)); then
-      echo "$host: not installed, authentication timed out: its relay opened no connection in ${seconds}s"
-      return 1
-    fi
+  # two polls a second, counted: bash's SECONDS ticks whole seconds, so a
+  # deadline made from it can fall up to a second short of the bound
+  for ((polls = seconds * 2; polls > 0; polls--)); do
+    master_up "$host" && return 0
     sleep 0.5
   done
+  echo "$host: not installed, authentication timed out: its relay opened no connection in ${seconds}s"
+  return 1
 }
 
 # one `ssh true` to host $1 within $2 seconds: it opens the master where none

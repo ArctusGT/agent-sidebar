@@ -60,12 +60,12 @@ case "\$host" in oldonly | both) path=/usr/bin:/bin ;; esac
 exec env -u XDG_STATE_HOME -u XDG_CONFIG_HOME HOME=\$dir/home PATH="\$path" sh -c "\$*"
 STUB
 chmod +x "$run/bin/ssh"
-# the relay: it logs the host it was run for and, a second on, opens the master
+# the relay: it logs the host it was run for and, half a second on, opens the master
 cat >"$run/bin/ssh-tmux" <<STUB
 #!/bin/sh
 echo "\$1 \$(dirname "\$(dirname "\${TMUX%%,*}")")" >>$run/relay.log
 [ "\$1" = nomaster ] && exit
-sleep 1
+sleep 0.5
 mkdir -p $run/hosts/\$1
 touch $run/hosts/\$1/master
 STUB
