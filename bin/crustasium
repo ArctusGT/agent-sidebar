@@ -114,7 +114,8 @@
 #                     Enter runs `update` on the host under the cursor, or on
 #                     the host the text names exactly; on the first entry, as
 #                     `:update` alone does, on every host `update` with no HOST
-#                     takes in. Text no host's name holds updates nothing.
+#                     takes in. Text no host's name holds updates nothing,
+#                     and tmux's message line says so.
 #                     Tab completes the query: `:con` to `:connect `, `:up` to
 #                     `:update `, a partial HOST as it does an alias, and a
 #                     partial alias to the one alias the list leaves, wherever
@@ -2032,10 +2033,10 @@ connect_filter() { trim "${1#:connect}"; }
 
 # the picker's items while the query reads `:update`: one for every marked host,
 # first, where no text follows, then one per host matching_hosts lists. Six
-# fields, then the item as shown. The first is `update-all` or `update`, which no
-# other item has, and a host's second is the text it was listed for, which tells
-# picker_update a current item from one left on screen. The rest are empty, so
-# `:wrap` and a plain Enter see no session, directory or heading
+# fields, then the item as shown. The first field is `update-all` or `update`,
+# which no other item has, and a host item's second is the text it was listed
+# for, which tells picker_update a current item from one left on screen. The rest
+# are empty, so `:wrap` and a plain Enter see no session, directory or heading
 picker_update_items() { # $1 the query
   local filter name
   filter=$(update_filter "$1")
@@ -2055,8 +2056,10 @@ update_filter() { trim "${1#:update}"; }
 # the hosts file names it, and otherwise on the host of item $2 chosen in the
 # picker, when that item was listed for this text. With neither text nor such an
 # item, `update` runs bare, on every host: the item is then the one for every
-# marked host, or one left on screen by a reload that had not finished. Run by
-# the frame's tmux, so the float is gone and a slow host does not hold it open
+# marked host, or one left on screen by a reload that had not finished. Text
+# that names no host, with no such item, runs nothing, and tmux's message line
+# says so. `update` is run by the frame's tmux, so the float is gone and a slow
+# host does not hold it open
 picker_update() { # $1 text after :update, $2 chosen item
   local host chosen=
   host=$(trim "$1")
@@ -2073,13 +2076,13 @@ picker_update() { # $1 text after :update, $2 chosen item
 }
 
 # fzf's own bindings in the picker, as `crustasium picker-fzf ACTION DIR`,
-# which print fzf actions for $FZF_QUERY (`tab` ignores DIR). `change` sets search for the kind of
-# query and reloads the items when the query enters, changes within or leaves
-# `:connect` or `:update`; `tab` completes the query; `list` prints the items a
-# reload shows, the aliases, the hosts or the sessions and repos, as the query
-# last filed in DIR/query reads. Reloads
-# run apart from the typing and can end out of turn, so each shows the latest
-# query's items, not the query that started it
+# which print fzf actions for $FZF_QUERY (`tab` ignores DIR). `change` sets
+# search for the kind of query and reloads the items when the query enters,
+# changes within or leaves `:connect` or `:update`; `tab` completes the query;
+# `list` prints the items a reload shows, the aliases, the hosts or the sessions
+# and repos, as the query last filed in DIR/query reads. Reloads run apart from
+# the typing and can end out of turn, so each shows the latest query's items,
+# not the query that started it
 picker_fzf() { # $1 action, $2 scratch directory
   case $1 in
     change) picker_change "$2" ;;
@@ -2094,9 +2097,9 @@ picker_change() { # $1 scratch directory
   reload=$(printf '%q ' "$self" picker-fzf list "$1")
   # the marker $1/own-items is kept while the query has a list of its own, so
   # that leaving it knows the items on screen are not the sessions and repos.
-  # fzf keeps the cursor's place across a reload, so it is put back on the first
-  # item: `:update`'s first is every marked host, not whichever host the cursor's
-  # place among the sessions would fall on
+  # fzf keeps the cursor's position across a reload, so `first` moves it to the
+  # first item. Without that, `:update` and Enter would take whichever host is at
+  # the position the cursor had among the sessions, not every marked host
   if has_own_items "$FZF_QUERY"; then
     : >"$1/own-items"
     printf 'disable-search+reload(%s)+first' "$reload"

@@ -4,8 +4,8 @@
 # install path `:connect` uses, and `update` alone this workstation and then
 # every host that needs it. Also what the headings say of an update, the
 # restart of a sidebar whose loop was rebuilt, and the picker's dispatch, Tab
-# completion and items of `:update`, the last typed into fzf on a tmux server of
-# the check's own.
+# completion and items of `:update`, the items by typing into the picker, fzf and
+# all, on a tmux server of the check's own.
 #   update.sh        (no arguments)
 # Environment: BINARY, the crustasium-loop the workstation runs (default: this
 # crate's release build, built if absent).
@@ -599,12 +599,12 @@ printf 'Host direct\n' >"$run/home/.ssh/config"
 erase() { local n; for ((n = 0; n < $1; n++)); do key BSpace; done; } # $1 characters of the query
 open_picker
 until_true shows ' 4/4 '
-repos=$(items)
+sessions_and_repos=$(items)
 typed ':update'
 until_true items_are "$all_hosts"
 erase 7
-until_true items_are "$repos"
-check "clearing :update brings the sessions and repos back" test "$(items)" = "$repos"
+until_true items_are "$sessions_and_repos"
+check "clearing :update brings the sessions and repos back" test "$(items)" = "$sessions_and_repos"
 typed ':update'
 until_true items_are "$all_hosts"
 erase 6
