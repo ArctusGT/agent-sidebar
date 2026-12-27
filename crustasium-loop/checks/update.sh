@@ -510,20 +510,21 @@ picker_command() { # $1 the text after `:`, $2 the chosen item; prints what tmux
   (tmux() { echo "$1 ${*: -1}"; }
     self=crustasium
     PATH=$run/home/.local/bin:$PATH
-    eval "$(sed -n '/^host_names() /p; /^matching_hosts() /p; /^trim() {/,/^}/p; /^picker_update() {/,/^}/p; /^picker_command() {/,/^}/p' "$co/bin/crustasium")"
+    eval "$(sed -n '/^host_names() /p; /^trim() {/,/^}/p; /^picker_update() {/,/^}/p; /^picker_command() {/,/^}/p' "$co/bin/crustasium")"
     CLAUDE_SIDEBAR_HOSTS=$run/hosts.toml picker_command "$1" "$2")
 }
 check ":update HOST runs update on it" test "$(picker_command 'update behind')" = "run-shell crustasium update --tmux behind "
 check ":update alone updates them all" test "$(picker_command update)" = "run-shell crustasium update --tmux "
 check ":update of no host of the hosts file says so" test "$(picker_command 'update nope')" = "display-message no host headed nope"
 # items a reload that had not finished can leave under the cursor
-item() { printf '%s\x1f\x1f\x1f\x1f\x1f\x1f%s' "$1" "$2"; } # $1 first field, $2 shown
+item() { printf '%s\x1f%s\x1f\x1f\x1f\x1f\x1f%s' "$1" "$2" "$3"; } # $1 first field, $2 the text it was listed for, $3 shown
 session=$'\x1f\x1fx\x1f\x1f~\x1flocal\x1fsession'
 check "a session left on screen is not taken for a host" test "$(picker_command update "$session")" = "run-shell crustasium update --tmux "
-check "nor is an alias of :connect" test "$(picker_command update "$(item '' current)")" = "run-shell crustasium update --tmux "
+check "nor is an alias of :connect" test "$(picker_command update "$(item '' '' current)")" = "run-shell crustasium update --tmux "
 check "text and a session left on screen update nothing" test "$(picker_command 'update beh' "$session")" = "display-message no host headed beh"
-check "text and the entry for every host left on screen update nothing" test "$(picker_command 'update beh' "$(item update-all 'every marked host')")" = "display-message no host headed beh"
-check "text and a host left on screen that does not hold it update nothing" test "$(picker_command 'update beh' "$(item update current)")" = "display-message no host headed beh"
+check "text and the entry for every host left on screen update nothing" test "$(picker_command 'update beh' "$(item update-all '' 'every marked host')")" = "display-message no host headed beh"
+check "text and a host listed for other text update nothing" test "$(picker_command 'update beh' "$(item update '' current)")" = "display-message no host headed beh"
+check "a host listed for text since deleted runs the bare update" test "$(picker_command update "$(item update beh behind)")" = "run-shell crustasium update --tmux "
 tab() { FZF_QUERY=$1 ws "$run/home/.local/bin/crustasium" picker-fzf tab; }
 check "Tab completes :up to :update and its space" test "$(tab ':up')" = 'change-query(:update )'
 check "Tab completes :con to :connect still" test "$(tab ':con')" = 'change-query(:connect )'

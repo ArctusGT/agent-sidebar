@@ -2033,14 +2033,15 @@ connect_filter() { trim "${1#:connect}"; }
 # the picker's items while the query reads `:update`: one for every marked host,
 # first, where no text follows, then one per host matching_hosts lists. Six
 # fields, then the item as shown. The first is `update-all` or `update`, which no
-# other item has; the rest are empty, so `:wrap` and a plain Enter see no
-# session, directory or heading
+# other item has, and a host's second is the text it was listed for, which tells
+# picker_update a current item from one left on screen. The rest are empty, so
+# `:wrap` and a plain Enter see no session, directory or heading
 picker_update_items() { # $1 the query
   local filter name
   filter=$(update_filter "$1")
   [[ -n $filter ]] || printf 'update-all\x1f\x1f\x1f\x1f\x1f\x1fevery marked host\n'
   matching_hosts "$filter" | while IFS= read -r name; do
-    printf 'update\x1f\x1f\x1f\x1f\x1f\x1f%s\n' "$name"
+    printf 'update\x1f%s\x1f\x1f\x1f\x1f\x1f%s\n' "$filter" "$name"
   done
 }
 
@@ -2052,19 +2053,19 @@ update_filter() { trim "${1#:update}"; }
 
 # `:update`: run `update` on the host headed $1, the text after `:update`, when
 # the hosts file names it, and otherwise on the host of item $2 chosen in the
-# picker, when its name holds that text. With neither text nor a host's item,
-# `update` runs bare, on every host: the item is then the one for every marked
-# host, or one left on screen by a reload that had not finished. Run by the
-# frame's tmux, so the float is gone and a slow host does not hold it open
+# picker, when that item was listed for this text. With neither text nor such an
+# item, `update` runs bare, on every host: the item is then the one for every
+# marked host, or one left on screen by a reload that had not finished. Run by
+# the frame's tmux, so the float is gone and a slow host does not hold it open
 picker_update() { # $1 text after :update, $2 chosen item
   local host chosen=
   host=$(trim "$1")
-  # a host's item, as picker_update_items writes it
-  [[ $2 != update$'\x1f'* ]] || chosen=${2##*$'\x1f'}
+  # a host's item, as picker_update_items writes it for this text
+  [[ $2 != update$'\x1f'"$host"$'\x1f'* ]] || chosen=${2##*$'\x1f'}
   if [[ -z $host ]]; then
     host=$chosen
   elif ! host_names | grep -qxF -- "$host"; then
-    if [[ -z $chosen ]] || ! matching_hosts "$host" | grep -qxF -- "$chosen"; then
+    if [[ -z $chosen ]]; then
       tmux display-message "no host headed ${host//#/##}"
       return 0
     fi
