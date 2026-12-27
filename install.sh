@@ -7,14 +7,14 @@
 # commit and fetched from the checkout's path, so nothing need be pushed; the
 # installed checkout's origin is the working checkout's, and an uncommitted
 # edit is not installed. On a workstation nothing links into the checkout it
-# ran from. Links
-# that an earlier install made into another checkout are pointed at the
-# installed one. Run from the installed checkout, as `crustasium install-host`
-# does on a remote, it installs what is checked out there. A host needs no
-# checkout: `crustasium push` from a workstation puts on it what `host` links,
-# as listed in `host-side`. Also points the checkout it ran from, and the
-# installed one, at dev/githooks (core.hooksPath), which git never takes up
-# from a pull: post-merge there removes an agent's worktree once merged.
+# ran from. Links that an earlier install made into another checkout are
+# pointed at the installed one. Run from the installed checkout, as
+# `crustasium install-host` does on a remote, it installs what is checked out
+# there. A host needs no checkout: `crustasium push` from a workstation puts on
+# it what `host` links, as listed in `host-side`. Also points the checkout it
+# ran from, and the installed one, at dev/githooks (core.hooksPath), which git
+# never takes up from a pull: post-merge there removes an agent's worktree once
+# merged.
 #   install.sh host          a remote whose sessions a workstation's sidebar
 #                            lists and opens: what `host-side` lists, each at
 #                            the name it gives, xclip among them, a stand-in
@@ -27,11 +27,10 @@
 #                            tmux/tmux-frame.conf as ~/.tmux-frame.conf
 # Needs jq, bash 5, tmux and curl (which the xclip stand-in runs) for both
 # roles, and cargo 1.92, fzf 0.74 and perl for the workstation. Changes no
-# link while one is missing, or while
-# a target holds anything but its link into a checkout, or a checkout's
-# core.hooksPath names somewhere else; the installed checkout is updated once
-# the prerequisites are found, ahead of the links, and refused while it has
-# uncommitted changes.
+# link while one is missing, or while a target holds anything but its link
+# into a checkout, or a checkout's core.hooksPath names somewhere else. The
+# installed checkout is updated once the prerequisites are found, ahead of the
+# links, and refused while it has uncommitted changes.
 # Each command also gets its old name, kept for hosts that still call it, as a
 # link to the same file, so a hook or key binding that still calls an old name
 # runs the new command; the loop's old name links to the installed loop. The
@@ -48,6 +47,7 @@
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 repo=$(cd "$(dirname "$0")" && pwd -P)
 bin=$HOME/.local/bin
+share=$HOME/.local/share/crustasium
 
 # each target and the file in this checkout it links to, side by side
 targets=() sources=() old_targets=()
@@ -138,7 +138,8 @@ hooks_foreign() { # whether this checkout's hooks are set to somewhere else
 # checkout's HEAD there, and carries on from the installed checkout's own
 # install.sh. The installed checkout is made on first use, takes the commit by
 # fetching it from this checkout's path, and keeps this checkout's origin, where
-# it has one, so that a later fetch from there still works. Ends the run
+# it has one, so that a later fetch from there still works. Never returns: it
+# exits the run, after the installed checkout's install.sh has done its work
 hop_to_share() {
   local commit dirty origin
   if hooks_foreign; then
@@ -174,11 +175,11 @@ hop_to_share() {
   fi
   exit 0
 }
-share=$HOME/.local/share/crustasium
 [[ $role == workstation && ! $repo -ef $share ]] && hop_to_share
 
-# the checkout of this project, if any, that file $1 is in: the repository
-# nearest above it, when it holds install.sh and host-side
+# prints the checkout of this project that file $1 is in: the repository
+# nearest above it, when that repository holds install.sh and host-side. Prints
+# nothing, and returns 1 when the file is in another project's repository
 checkout_of() {
   local dir
   dir=$(dirname "$1")
@@ -304,7 +305,7 @@ if [[ $role == workstation ]]; then
     changed=1
   fi
 fi
-# the old pi extension is removed where it is a link to the file a checkout had it as
+# an old pi extension linked to a checkout's own pi extension file is removed
 pi_target=$(readlink "$old_pi" 2>/dev/null)
 pi_checkout=$(checkout_of "$pi_target")
 if [[ -n $pi_checkout && $pi_target == "$pi_checkout/pi/agent-sidebar.ts" ]]; then

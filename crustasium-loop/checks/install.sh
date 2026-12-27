@@ -236,6 +236,8 @@ refuses_foreign_hooks() { # $1 case
     grep -q 'core.hooksPath is .husky' "$run/$1.out" && [[ -z $(ls -A "$run/$1") ]] &&
     [[ $(git config --file "$run/$1.gitconfig" core.hooksPath) == .husky ]]
 }
+check "a core.hooksPath set elsewhere is named, exit non-zero, nothing changed" refuses_foreign_hooks hooks
+
 # an old-name link into a git repo that has an install.sh but is not this
 # project (no host-side) is another program's, so it is named and left, not
 # pointed at the installed checkout
@@ -250,8 +252,6 @@ refuses_link_into_unrelated_checkout() { # $1 case
     [[ $(readlink "$home/.local/bin/claude-sidebar") == "$other/bin/claude-sidebar" ]]
 }
 check "an old-name link into an unrelated checkout holding an install.sh is named and left" refuses_link_into_unrelated_checkout unrelated
-
-check "a core.hooksPath set elsewhere is named, exit non-zero, nothing changed" refuses_foreign_hooks hooks
 
 # whether host under HOME=$run/$1, with the checkout's core.hooksPath
 # naming dev/githooks by its absolute path, installs and leaves the setting.
@@ -296,7 +296,6 @@ names_missing_jq() { # $1 case, $2 role
 check "the PATH made for the next cases lacks jq" lacks_jq
 check "host: with PATH lacking jq, names jq and links nothing" names_missing_jq nojq-host host
 check "workstation: with PATH lacking jq, names jq and links nothing" names_missing_jq nojq-ws workstation
-
 
 # whether host under HOME=$run/nocargo, with PATH lacking cargo, installs
 no_cargo=$(path_without cargo)
