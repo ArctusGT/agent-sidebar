@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** The project, its repository and its commands take the name crustasium, while a host still calling the old command names keeps working
-**Status:** ready-for-human
+**Status:** ready-for-closure
 
 **Current behavior:**
 The project is agent-sidebar, at `github.com/ArctusGT/agent-sidebar`. Its
@@ -64,7 +64,7 @@ keybindings in `claude-sidebar` under the XDG config directory. Every host's
       (validated by: test)
 - [x] The GitHub repository is renamed to crustasium, and the old URL
       redirects (validated by: maintainer)
-- [ ] On the Mac and a remote host, sessions started before the update
+- [x] On the Mac and a remote host, sessions started before the update
       keep showing in the sidebar after it (validated by: maintainer)
 
 **Out of scope:**
