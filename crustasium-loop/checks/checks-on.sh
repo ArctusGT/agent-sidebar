@@ -173,6 +173,7 @@ reset
 out=$(on remote-1 --against HEAD fail.sh 2>&1); status=$?
 check "with --against only the commit's failures exits 0" test "$status" = 0
 check "and says the check is known" grep -q '^known fail.sh' <<<"$out"
+check "and counts it known in the summary" grep -qx '3 run, 0 failed, 0 flaky, 1 known' <<<"$out"
 
 reset
 out=$(on remote-1 noisy.sh 2>&1); status=$?

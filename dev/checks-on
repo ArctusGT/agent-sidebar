@@ -155,7 +155,7 @@ failing() { # $1 log directory, $2 name
 # --work DIR COMMIT [CHECK...]: the run itself, in DIR/w and, for COMMIT, DIR/a
 work() {
   dir=$1
-  local commit=$2 logs=$1/logs check name first again own failed=0 flaky=0 total=0
+  local commit=$2 logs=$1/logs check name first again own failed=0 flaky=0 known=0 total=0
   shift 2
   local checks=("$@") items again_of=()
   git config --global user.name checks
@@ -213,13 +213,14 @@ work() {
     fi
     if [[ -z $own ]]; then
       echo "known $name ($commit fails the same)"
+      known=$((known + 1))
     else
       echo "FAIL  $name"
       sed 's/^/        /' <<<"$own"
       failed=$((failed + 1))
     fi
   done
-  echo "$total run, $failed failed, $flaky flaky"
+  echo "$total run, $failed failed, $flaky flaky${commit:+, $known known}"
   ((failed == 0))
 }
 
