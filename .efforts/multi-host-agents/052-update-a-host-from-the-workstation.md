@@ -15,10 +15,14 @@ A host on its own checkout is updated only by hand, with a pull and
   from multi-host-agents/050, with the same refusals: commit not on
   GitHub, or uncommitted changes on the host.
 - `:update` with no host updates every host the health check marks behind,
-  unknown or not a checkout, one at a time.
+  unknown or not a checkout, one at a time, and retries every host left by
+  a failed `install.sh`.
 - While an update runs, the host's heading says **updating**. A failed
   update shows **update failed** and its reason until the next gather shows
-  the host matching, or the next update.
+  the host matching, or the next update. Where `install.sh` is the step that
+  failed, they stay until the next update of that host.
+- Where an update rebuilds a loop, on a workstation host or on this
+  workstation, the running sidebar there is restarted to run it.
 - Tab completes `:update` and the host names, as it does for `:connect`.
 - A host that is itself a workstation, one with the loop installed, is
   updated in its installed checkout like any host, and reruns
@@ -44,6 +48,8 @@ A host on its own checkout is updated only by hand, with a pull and
       leaving its working checkout unchanged (validated by: test)
 - [x] `:update` with no host moves this workstation's installed checkout to
       the working checkout's commit (validated by: test)
+- [x] After `:update` rebuilds a loop, the running sidebar's pane runs it and
+      its neighbours are untouched (validated by: test)
 - [ ] From the Mac, after a commit is pushed, `:update remote-1` brings
       remote-1's heading back to no mark (validated by: maintainer)
 - [ ] From the Mac, `:update linux-ws` brings linux-ws to the Mac's commit,

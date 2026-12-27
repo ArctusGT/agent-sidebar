@@ -152,13 +152,19 @@ public repository lacks, or uncommitted changes in the host's checkout. HOST is
 the host's `name`, which Tab completes. `:update` alone first brings this
 workstation's installed checkout to the commit of the working checkout it was
 last installed from, then updates every host whose heading says `behind`,
-`unknown` or `not a checkout`, one at a time.
+`unknown` or `not a checkout`, and every host where `install.sh` failed last
+time, one at a time.
 `crustasium update --help` says the rest.
 
 A host with the loop installed is a workstation itself. `:update` moves its
 installed checkout, `~/.local/share/crustasium`, and runs `install.sh
 workstation` there, rebuilding its loop, and leaves its working checkout as it
-is. A sidebar already running there keeps the old loop until it restarts.
+is.
+
+Where an update rebuilds a loop, on such a host or on this workstation, the
+running sidebar there is restarted so that it runs it: `crustasium
+restart-sidebar`, which respawns the sidebar's pane in the frame and nothing
+else.
 
 A relay's client on its host is recorded there, by pid, as
 `@relay_client_<workstation>` (the workstation being `CLAUDE_SIDEBAR_WORKSTATION`,
@@ -245,7 +251,8 @@ HEAD: `behind`, `ahead`, `diverged`, or `not a checkout` where its scripts link 
 A host whose script predates `--host` shows `unknown`; a host that matches
 shows nothing. While `:update` runs on a host its heading says `updating`, and
 after one that failed, `update failed` and why, on the lines below, until a
-gather shows the host matching or the next update.
+gather shows the host matching or the next update. Where `install.sh` was what
+failed, they stay until the next update.
 
 ### A session another account runs
 

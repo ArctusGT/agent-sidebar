@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# crustasium [rows|pick N|pin-shown N|kick|edge|jump|attach|new|start|repos|picker|picker-fzf ACTION DIR|close-pane|close-entry [HOST PANE RELAY ID]|keys|push [--tmux] [--settings] HOST|install-host [--tmux] [--relay SESSION] HOST [COMMIT]|update [--tmux] [HOST]]: list every Claude session on this host and
+# crustasium [rows|pick N|pin-shown N|kick|edge|jump|attach|new|start|repos|picker|picker-fzf ACTION DIR|close-pane|close-entry [HOST PANE RELAY ID]|keys|push [--tmux] [--settings] HOST|install-host [--tmux] [--relay SESSION] HOST [COMMIT]|update [--tmux] [HOST]|restart-sidebar]: list every Claude session on this host and
 # on each host the hosts file lists, grouped by host, and jump to one. A session
 # idle past the stale cutoff (`STALE_AFTER` in the loop) with no subagents or
 # shells running is left to the picker, unless its repo holds a hotkey: that
@@ -130,17 +130,26 @@
 #                     installed checkout, to the commit of the working checkout
 #                     `install.sh workstation` last installed it from, by that
 #                     checkout's `install.sh workstation`, under the `local`
-#                     heading, then every host a gather of its
-#                     own marks behind, unknown or not a checkout, one at a
-#                     time, as the hosts file lists them. A host listed with `login = false` is
-#                     updated through its relay, opened if none is. While it
-#                     runs, the host's heading says updating, and after one
-#                     that failed, update failed and why, until a gather shows
-#                     the host matching or the next update. Both come from a
-#                     file in ${XDG_STATE_HOME:-~/.local/state}/crustasium/update.
-#                     With
-#                     --tmux, as the picker's :update runs it, the report goes
-#                     to the log and the summary to tmux's message line
+#                     heading, then every host a gather of its own marks behind,
+#                     unknown or not a checkout, and every host whose install
+#                     an earlier update left unfinished, one at a time, as the
+#                     hosts file lists them. A host listed with `login = false`
+#                     is updated through its relay, opened if none is. While it
+#                     runs, the host's heading says updating, and after one that
+#                     failed, update failed and why, until a gather shows the
+#                     host matching or the next update; where it was install.sh
+#                     that failed, only the next update clears it. Both come
+#                     from a file in
+#                     ${XDG_STATE_HOME:-~/.local/state}/crustasium/update.
+#                     Where the loop was rebuilt, on the host or here, the
+#                     sidebar running there is restarted. With --tmux, as the
+#                     picker's :update runs it, the report goes to the log and
+#                     the summary to tmux's message line
+#   restart-sidebar   run the sidebar again in each pane of the frame's server
+#                     (`tmux -L frame`) tagged @claude_sidebar, so it runs the
+#                     loop installed now. No other pane is touched, and with no
+#                     frame there is nothing to do. `update` and `install-host`
+#                     run it where they rebuilt the loop
 #   picker-fzf ACTION DIR
 #                     the picker's own fzf bindings call this, with ACTION one of
 #                     change, tab or list and DIR the picker's scratch
@@ -236,7 +245,8 @@
 #                     host with the loop installed is a workstation: its
 #                     checkout is ~/.local/share/crustasium, whatever its links
 #                     point into, and `install.sh workstation` runs there,
-#                     which builds the loop.
+#                     which builds the loop, and where that rebuilt it, the
+#                     sidebar running there is restarted (`restart-sidebar`).
 #                     Also puts host-settings.json at ~/.claude/settings.json
 #                     where the host has none (a link counts as one); a host
 #                     that has one keeps it, and the report says it differs.
@@ -646,12 +656,16 @@ push() { # [--help] [--tmux] [--settings] HOST
   push_host "$1" "$replace_settings"
 }
 
+# the status of an install whose `install.sh` failed, after the checkout moved
+install_sh_failed=4
+
 # what `install-host` runs on the host, as the argument of `sh -c`: that `sh`
 # takes `sh` as $0 and the commit as $1. The argument
 # sits in single quotes, so it holds no single quote. Prints a line per step
 # and, last, the summary. A host changes only once COMMIT is known to be in a
 # clone: a fresh clone is made in $HOME and moved to its place after the check.
 install_host_script() {
+  echo "install_sh_failed=$install_sh_failed"
   cat <<'REMOTE'
 commit=$1
 url=https://github.com/ArctusGT/crustasium
@@ -710,7 +724,12 @@ echo "checkout $checkout at $short"
 [ $role = host ] || PATH=$PATH:$HOME/.cargo/bin
 install_out=$(cd "$checkout" && ./install.sh $role 2>&1) && status=0 || status=$?
 echo "$install_out"
-[ $status = 0 ] || { echo "checkout is at $short, install.sh $role failed ($status)"; exit 1; }
+[ $status = 0 ] || { echo "checkout is at $short, install.sh $role failed ($status)"; exit $install_sh_failed; }
+# a sidebar running here keeps the loop it started with until it is restarted
+restarted=
+case $install_out in *"installed ~/.local/bin/crustasium-loop"*)
+  "$bin/crustasium" restart-sidebar 2>&1 || restarted=", sidebar not restarted" ;;
+esac
 settings_kept=0
 settings_written=0
 settings=$HOME/.claude/settings.json
@@ -721,7 +740,7 @@ if [ ! -e "$settings" ] && [ ! -L "$settings" ]; then
   else
     rm -f "$settings.new.$$"
     echo "could not write settings.json"
-    echo "installed $short, settings.json not written"
+    echo "installed $short, settings.json not written$restarted"
     exit 0
   fi
 elif cmp -s "$checkout/host-settings.json" "$settings"; then
@@ -735,7 +754,7 @@ if [ "$already_at" = "$commit" ] && [ $settings_written = 0 ]; then
   case $install_out in *"nothing to change"*) summary="up to date at $short" ;; esac
 fi
 [ $settings_kept = 0 ] || summary="$summary, differing settings.json kept"
-echo "$summary"
+echo "$summary$restarted"
 REMOTE
 }
 
@@ -844,22 +863,12 @@ install_host_command() { # [--help] [--tmux] [--relay SESSION] HOST [COMMIT]
   install_host "$1" "$2" "$relay"
 }
 
-# the [[host]] tables of the hosts file, one per line: its name, its ssh host,
-# and 0 where it says `login = false`, else 1, joined by \x1f. Read as the
-# loop's `parse_remotes` reads them; change both
-hosts_listed() {
-  perl -ne 'BEGIN { $n = -1 } chomp; s/^\s+//;
-    if (/^\[\[host\]\]/) { $n++; $login[$n] = 1 }
-    next if $n < 0;
-    $name[$n] = $1 if /^name *= *"?([^"]*)/;
-    $ssh[$n] = $1 if /^ssh *= *"?([^"]*)/;
-    $login[$n] = 0 if /^login *= *false/;
-    END { print join("\x1f", $name[$_] // "", $ssh[$_] // "", $login[$_]), "\n" for 0 .. $n }' "$(hosts_file)" 2>/dev/null
-}
+# the names of the hosts file's hosts, one per line, as the loop reads them
+host_names() { crustasium-loop hosts | cut -d$'\x1f' -f1; }
 
 # what the loop's heading for $1 says of its update, in a file it reads (see
-# `gather.rs`): `updating PID`, the pid of the run, or `failed` and, on the next
-# line, why. With no $2, the heading says nothing
+# `gather.rs`): `updating PID`, the pid of the run, or `failed` or `unfinished`
+# and, on the next line, why. With no $2, the heading says nothing
 mark_update() { # $1 heading name, $2 the file's contents
   local dir=${XDG_STATE_HOME:-$HOME/.local/state}/crustasium/update
   if [[ -n $2 ]]; then
@@ -869,32 +878,29 @@ mark_update() { # $1 heading name, $2 the file's contents
   fi
 }
 
-# why an update failed, from its report $2: the summary, less the ssh host $1
-# heading each line, with the first complaint of an install.sh that failed
-update_reason() { # $1 ssh host or empty, $2 report
+# why an update failed, from its report $2: the summary, less the $1 heading
+# it, with the first complaint of an install.sh that failed on the host
+update_reason() { # $1 ssh host, or local, $2 report
   local why=${2##*$'\n'} complaint
   why=${why#"$1: "}
   why=${why#not installed, }
-  complaint=$(grep -m1 "^${1:+$1: }install.sh: " <<<"$2")
-  # here, with no host, the complaint is the whole reason
-  if [[ -n $complaint ]]; then
-    complaint=${complaint#*install.sh: }
-    if [[ -n $1 ]]; then why="$why: $complaint"; else why=$complaint; fi
-  fi
+  complaint=$(grep -m1 "^$1: install.sh: " <<<"$2")
+  [[ -z $complaint ]] || why="$why: ${complaint#*install.sh: }"
   printf '%s' "$why"
 }
 
 # run command $4…, which updates the host headed $1 and prints a report ending
 # in its summary, with the heading saying so meanwhile and, where it fails, why
-update_marked() { # $1 heading name, $2 ssh host or empty, $3 1 for --tmux, then the command
-  local name=$1 ssh_host=$2 to_tmux=$3 report status=0
+update_marked() { # $1 heading name, $2 ssh host or local, $3 1 for --tmux, then the command
+  local name=$1 ssh_host=$2 to_tmux=$3 report status=0 state=failed
   shift 3
   mark_update "$name" "updating $$"
   kick
   # a subshell, so the ssh options one install sets do not reach the next
   report=$("$@" 2>&1) || status=$?
   if ((status)); then
-    mark_update "$name" "failed"$'\n'"$(update_reason "$ssh_host" "$report")"
+    ((status != install_sh_failed)) || state=unfinished
+    mark_update "$name" "$state"$'\n'"$(update_reason "$ssh_host" "$report")"
   else
     mark_update "$name"
   fi
@@ -906,13 +912,17 @@ update_marked() { # $1 heading name, $2 ssh host or empty, $3 1 for --tmux, then
 # bring the host headed $1 to this workstation's commit; with $2, tmux's message
 # line gets the summary and the log the report
 update_host() { # $1 name, $2 1 for --tmux
-  local name ssh_host login relay=
+  local table name ssh_host login relay=
+  table=$(crustasium-loop hosts) || {
+    update_report "$2" "not updated: crustasium-loop could not list the hosts"
+    return 1
+  }
   while IFS=$'\x1f' read -r name ssh_host login; do
     [[ $name == "$1" ]] || continue
     ((login)) || relay=$name
     update_marked "$name" "$ssh_host" "$2" install_host "$ssh_host" "" "$relay"
     return
-  done < <(hosts_listed)
+  done <<<"$table"
   update_report "$2" "no host headed $1"
   return 1
 }
@@ -929,21 +939,36 @@ update_report() { # $1 1 for --tmux, $2 report
   fi
 }
 
-# the names of the hosts a gather marks behind, unknown or not a checkout, one
-# per line, as a gather made now finds them
-hosts_to_update() {
-  crustasium-loop rows | perl -0ne 'chomp; @f = split /\t/, $_, -1;
-    # a heading: an ssh host and a relay, and no pane, id or entry number
-    next unless $f[0] ne "" && $f[1] eq "" && $f[3] eq "" && $f[4] eq "";
-    ($line = $f[7]) =~ s/\e\[[0-9;]*m//g; $line =~ s/\n.*//s;
-    print "$f[2]\n" if $line =~ /^\Q$f[2]\E  (?:behind|unknown|not a checkout)(?:  |$)/'
+# install working checkout $1's commit on this workstation, as its
+# `install.sh workstation` does, cargo being where rustup puts it, and restart
+# the sidebar where that rebuilt the loop. The report ends in a summary
+install_from() { # $1 working checkout
+  local out status=0 why summary
+  out=$(PATH=$PATH:$HOME/.cargo/bin "$1/install.sh" workstation 2>&1) || status=$?
+  printf '%s\n' "$out"
+  if ((status)); then
+    why=$(grep -m1 '^install.sh: ' <<<"$out")
+    why=${why#install.sh: }
+    echo "local: not installed, ${why:-install.sh workstation failed ($status)}"
+    return $status
+  fi
+  summary="local: installed $(git -C "$1" rev-parse --short=9 HEAD)"
+  [[ $out != *"installed ~/.local/bin/crustasium-loop"* ]] || restart_sidebar ||
+    summary="$summary, sidebar not restarted"
+  echo "$summary"
 }
 
-# install working checkout $1's commit on this workstation, as its
-# `install.sh workstation` does, cargo being where rustup puts it
-install_from() { # $1 working checkout
-  PATH=$PATH:$HOME/.cargo/bin "$1/install.sh" workstation || return
-  echo "local: installed $(git -C "$1" rev-parse --short=9 HEAD)"
+# restart this host's running sidebar, so it runs the loop installed now: each
+# pane of the frame's server tagged @claude_sidebar, as `tmux-frame` tags it,
+# runs its command again. No other pane is touched, and no frame, or no sidebar
+# in it, is nothing to do
+restart_sidebar() {
+  local panes pane status=0
+  panes=$(tmux -L frame list-panes -a -F '#{@claude_sidebar} #{pane_id}' 2>/dev/null) || return 0
+  for pane in $(awk '$1 == 1 {print $2}' <<<"$panes"); do
+    tmux -L frame respawn-pane -k -t "$pane" || status=1
+  done
+  return $status
 }
 
 # bring this workstation's installed checkout to its working checkout's commit.
@@ -954,15 +979,26 @@ update_local() { # $1 1 for --tmux
   [[ -L $script ]] && script=$(readlink "$script")
   working=$(cat "$(dirname "$script")/../.git/crustasium-working-checkout" 2>/dev/null)
   [[ -n $working ]] || return 0
-  update_marked local "" "$1" install_from "$working"
+  update_marked local local "$1" install_from "$working"
 }
 
-# update this workstation, then every host hosts_to_update names against the
-# commit that leaves it at, one at a time, one that fails not stopping the next
+# update this workstation, then every host a gather made after it marks behind,
+# unknown or not a checkout, or left with an unfinished install, one at a time,
+# one that fails not stopping the next
 update_every_host() { # $1 1 for --tmux
-  local names name status=0
+  local table name ssh_host login standing unfinished status=0
+  local -a names=()
   update_local "$1" || status=1
-  mapfile -t names < <(hosts_to_update)
+  table=$(crustasium-loop standings) || {
+    update_report "$1" "hosts not updated: the gather failed"
+    return 1
+  }
+  while IFS=$'\x1f' read -r name ssh_host login standing unfinished; do
+    case $standing in
+      behind | unknown | not-checkout) names+=("$name") ;;
+      *) [[ $unfinished != 1 ]] || names+=("$name") ;;
+    esac
+  done <<<"$table"
   ((${#names[@]})) || update_report "$1" "no host to update"
   for name in "${names[@]}"; do
     update_host "$name" "$1" || status=1
@@ -1948,7 +1984,7 @@ connect_filter() { trim "${1#:connect}"; }
 picker_update() { # $1 text after :update
   local host
   host=$(trim "$1")
-  if [[ -n $host ]] && ! hosts_listed | cut -d$'\x1f' -f1 | grep -qxF -- "$host"; then
+  if [[ -n $host ]] && ! host_names | grep -qxF -- "$host"; then
     tmux display-message "no host headed ${host//#/##}"
     return 0
   fi
@@ -2014,7 +2050,7 @@ picker_tab() {
       picker_complete connect "$(connect_filter "$FZF_QUERY")" "$(picker_alias_items "$FZF_QUERY" | cut -d$'\x1f' -f7)" ;;
     ":update "*)
       command=$(trim "${FZF_QUERY#:update}")
-      picker_complete update "$command" "$(hosts_listed | cut -d$'\x1f' -f1 | grep -iF -- "$command")" ;;
+      picker_complete update "$command" "$(host_names | grep -iF -- "$command")" ;;
     :*)
       for command in connect update; do
         [[ $command == "${FZF_QUERY#:}"* ]] && matching+=("$command")
@@ -2284,6 +2320,9 @@ case $1 in
   push) shift; push "$@" ;;
   install-host) shift; install_host_command "$@" ;;
   update) shift; update "$@" ;;
+  restart-sidebar)
+    [[ $# == 1 ]] || { "$self" --help >&2; exit 2; }
+    restart_sidebar ;;
   new) new "$2" "$3" "$4" ;;
   start) start "$2" ;;
   repos) repos ;;

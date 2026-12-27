@@ -19,7 +19,14 @@ usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 source "$(dirname "$0")/lib.sh"
 run=$(mktemp -d "${TMPDIR:-/tmp}/chkupdate.XXXXXX")
 run=$(cd "$run" && pwd -P)
-trap 'rm -rf "$run"' EXIT
+# each stub host has a TMUX_TMPDIR of its own, under lib.sh's for its short path
+tmux_dirs=$TMUX_TMPDIR
+cleanup() {
+  local sock
+  for sock in "$tmux_dirs"/tmux-*/* "$tmux_dirs"/*/tmux-*/*; do [[ -S $sock ]] && "$real_tmux" -S "$sock" kill-server 2>/dev/null; done
+  rm -rf "$run"
+}
+trap cleanup EXIT
 export TMPDIR=$run GIT_AUTHOR_NAME=x GIT_AUTHOR_EMAIL=x@x GIT_COMMITTER_NAME=x GIT_COMMITTER_EMAIL=x@x
 unset XDG_CONFIG_HOME XDG_STATE_HOME GIT_CONFIG
 mkdir -p "$run/bin" "$run/home"
@@ -43,7 +50,10 @@ git clone -q --bare "$co" "$run/remote.git"
 git -C "$co" remote add origin "$run/remote.git"
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.$run/remote.git.insteadOf GIT_CONFIG_VALUE_0=https://github.com/ArctusGT/crustasium
 
-# a stub cargo: its build is the loop under test. It logs the checkout it built
+# a stub cargo: its build is a script that runs the loop under test, naming the
+# crate's sources it was built from, so that a change to them is a rebuild. Run
+# as a sidebar's loop, on a cache directory, it logs its pid and those sources.
+# The stub logs the checkout it built
 cat >"$run/bin/cargo" <<STUB
 #!/bin/sh
 [ "\$1" = --version ] && { echo "cargo 1.92.0"; exit; }
@@ -53,7 +63,14 @@ while [ \$# -gt 0 ]; do
   shift
 done
 echo "\$manifest" >>"$run/cargo.log"
-mkdir -p "\$target/release" && cp "$BINARY" "\$target/release/crustasium-loop"
+built=\$(cat "\$(dirname "\$manifest")"/src/*.rs | cksum | cut -d' ' -f1)
+mkdir -p "\$target/release"
+cat >"\$target/release/crustasium-loop" <<LOOP
+#!/bin/sh
+[ -d "\\\$1" ] && echo "\\\$\\\$ \$built" >>"$run/loop.log"
+exec "$BINARY" "\\\$@"
+LOOP
+chmod +x "\$target/release/crustasium-loop"
 STUB
 # a stub ssh: the host named is a HOME of its own. An install on a host holding
 # a file `hold` waits until it is gone
@@ -74,6 +91,8 @@ case "\$*" in *'commit=\$1'*)
   while [ -e "\$dir/hold" ]; do sleep 0.1; done ;;
 esac
 case "\$all" in *ControlMaster=auto*) mkdir -p "\$dir"; touch "\$dir/master" ;; esac
+mkdir -p "$tmux_dirs/\$host"
+export TMUX_TMPDIR="$tmux_dirs/\$host"
 exec env -u XDG_STATE_HOME -u XDG_CONFIG_HOME HOME="\$dir/home" PATH="$run/bin:\$PATH" sh -c "\$*"
 STUB
 chmod +x "$run/bin/cargo" "$run/bin/ssh"
@@ -287,12 +306,135 @@ rm "$share/notes.txt"
 update >"$run/local-fixed.out" 2>&1
 check "and the next one that goes through clears it" test "$(local_heading)" = local
 
+# install.sh failing after the checkout has moved leaves the host's commit
+# matching and its install unfinished: the failure stays until the next update
+rm -rf "$run/hosts" "$run/hosts.toml" "$run/home/.local/state/crustasium/update"
+add_host blocked
+own=$(home_of blocked)/.local/bin/crustasium-state
+rm "$own" && echo own >"$own"
+advance ninth
+update blocked >"$run/blocked.out" 2>&1
+check "install.sh failing: the host's checkout has moved" test "$(head_of "$(clone_of blocked)")" = "$(head_of "$share")"
+check "the gather then sees its commit matching, and it still says update failed" grep -q '^blocked  update failed ' <(heading blocked)
+check "and why" grep -q 'isafileofitsown' <(squeezed blocked)
+check "and again at the next gather" grep -q '^blocked  update failed ' <(heading blocked)
+: >"$run/installs.log"
+update >"$run/blocked-all.out" 2>&1
+check "a bare update takes in a host left unfinished" test "$(cat "$run/installs.log")" = blocked
+rm "$own"
+update >"$run/blocked-fixed.out" 2>&1
+check "and once its install goes through, the heading has no mark" test "$(heading blocked)" = blocked
+
+# a gather that fails is reported as one, not as nothing to update
+mkdir "$run/broken"
+printf '#!/bin/sh\n[ "$1" = standings ] && exit 1\nexec "%s" "$@"\n' "$BINARY" >"$run/broken/crustasium-loop"
+chmod +x "$run/broken/crustasium-loop"
+ws env PATH="$run/broken:$PATH" "$run/home/.local/bin/crustasium" update >"$run/broken.out" 2>&1
+broken=$?
+check "a failed gather fails the update" test $broken != 0
+check "and is reported as one" test "$(tail -1 "$run/broken.out")" = "hosts not updated: the gather failed"
+
+# a refused local update ends in a summary of its own, for tmux's message line
+echo x >>"$share/README.md"
+update >"$run/refused.out" 2>&1
+check "a refused local update's summary says why" grep -qx 'local: not installed, ~/.local/share/crustasium has uncommitted changes; changed nothing' "$run/refused.out"
+check "and it is the last line of the local report" test "$(sed -n '/^local: not installed/{n;p;}' "$run/refused.out")" = "no host to update"
+git -C "$share" checkout -q README.md
+
+# a rebuilt loop: the running sidebar is restarted, its neighbours left alone
+# the frame of the host at HOME $1, on its own tmux server: a sidebar beside a
+# pane, a second window and a second session
+on_frame() { env -u TMUX TMUX_TMPDIR="$1" "$real_tmux" -L frame "${@:2}"; } # $1 TMUX_TMPDIR, then tmux's arguments
+start_frame() { # $1 TMUX_TMPDIR, $2 HOME, $3 hosts file
+  local sidebar="env HOME='$2' PATH='$2/.local/bin:$PATH' TMPDIR='$2/' CLAUDE_SIDEBAR_HOSTS='$3' '$2/.local/bin/crustasium'"
+  mkdir -p "$1"
+  on_frame "$1" -f /dev/null new-session -d -s frame -x 120 -y 40 'sleep 3600'
+  on_frame "$1" set -p -t "$(on_frame "$1" split-window -dhP -F '#{pane_id}' -t frame "$sidebar")" @claude_sidebar 1
+  on_frame "$1" new-window -d -t frame: 'sleep 3600'
+  on_frame "$1" new-session -d -s other 'sleep 3600'
+}
+panes() { on_frame "$1" list-panes -a -F '#{pane_id} #{pane_pid} #{@claude_sidebar}' | sort; } # $1 TMUX_TMPDIR
+neighbours() { panes "$1" | awk '$3 != 1'; }
+sidebar_pid() { panes "$1" | awk '$3 == 1 {print $2}'; }
+# the sources of the loop running in the sidebar's pane, from the last loop
+# logged that descends from the pane's process
+sidebar_loop() { # $1 TMUX_TMPDIR
+  local pane pid built at found=
+  pane=$(sidebar_pid "$1")
+  [[ -e $run/loop.log ]] || return 0
+  while read -r pid built; do
+    at=$pid
+    while [[ -n $at && $at -gt 1 ]]; do
+      [[ $at == "$pane" ]] && { found=$built; break; }
+      at=$(ps -o ppid= -p "$at" | tr -d ' ')
+    done
+  done <"$run/loop.log"
+  echo "$found"
+}
+sources_of() { cat "$1"/crustasium-loop/src/*.rs | cksum | cut -d' ' -f1; } # $1 checkout
+runs() { [[ $(sidebar_loop "$1") == "$(sources_of "$2")" ]]; } # $1 TMUX_TMPDIR, $2 checkout
+until_true() { for _ in $(seq 100); do "$@" && return 0; sleep 0.1; done; return 1; }
+change_loop() { # $1 what: a commit on the working checkout that changes the loop's sources, pushed
+  echo "// $1" >>"$co/crustasium-loop/src/main.rs"
+  git -C "$co" commit -q -am "$1"
+  git -C "$co" push -q origin main
+}
+
+add_host behind
+rm "$own" 2>/dev/null
+printf '[[host]]\nname = "kept"\nssh = "blocked"\n\n' >>"$run/hosts.toml"
+rm -f "$own" && echo own >"$own"
+start_frame "$tmux_dirs" "$run/home" "$run/hosts.toml"
+check "the sidebar runs the loop installed" until_true runs "$tmux_dirs" "$share"
+neighbours "$tmux_dirs" >"$run/neighbours"
+before=$(sidebar_pid "$tmux_dirs")
+change_loop tenth
+# as the picker runs it: a job of the frame's server
+: >"$run/crustasium.log"
+on_frame "$tmux_dirs" run-shell -b "env HOME='$run/home' PATH='$run/home/.local/bin:$PATH' TMPDIR='$run/' CLAUDE_SIDEBAR_HOSTS='$run/hosts.toml' '$run/home/.local/bin/crustasium' update --tmux; touch '$run/done'"
+for _ in $(seq 600); do [[ -e $run/done ]] && break; sleep 0.1; done
+check "after a rebuild, the sidebar's pane runs the rebuilt loop" until_true runs "$tmux_dirs" "$share"
+check "its pane was run again" test "$(sidebar_pid "$tmux_dirs")" != "$before"
+check "its neighbours are untouched" cmp -s "$run/neighbours" <(neighbours "$tmux_dirs")
+check "the update went on to the hosts after the restart" test "$(head_of "$(clone_of behind)")" = "$(head_of "$share")"
+check "a host's failure and its reason outlive the restart" grep -q 'isafileofitsown' <(squeezed kept)
+# no rebuild, no restart
+before=$(sidebar_pid "$tmux_dirs")
+advance eleventh
+update >"$run/norebuild.out" 2>&1
+check "an update that rebuilds no loop leaves the sidebar running" test "$(sidebar_pid "$tmux_dirs")" = "$before"
+
+# the same on a workstation host
+add_clone_host remote-ws
+on_host remote-ws "$(home_of remote-ws)/work/install.sh" workstation >"$run/remote-ws.add.out" 2>&1
+host_tmux=$tmux_dirs/remote-ws
+start_frame "$host_tmux" "$(home_of remote-ws)" /dev/null
+check "a workstation host's sidebar runs its loop" until_true runs "$host_tmux" "$(clone_of remote-ws)"
+neighbours "$host_tmux" >"$run/neighbours"
+before=$(sidebar_pid "$host_tmux")
+local_before=$(sidebar_pid "$tmux_dirs")
+change_loop twelfth
+HOME=$run/home "$co/install.sh" workstation >"$run/ws-install.out" 2>&1
+update remote-ws >"$run/remote-ws.out" 2>&1
+check "update on it: its sidebar's pane runs the rebuilt loop" until_true runs "$host_tmux" "$(clone_of remote-ws)"
+check "and was run again" test "$(sidebar_pid "$host_tmux")" != "$before"
+check "its neighbours are untouched" cmp -s "$run/neighbours" <(neighbours "$host_tmux")
+check "the workstation's own sidebar is not restarted for it" test "$(sidebar_pid "$tmux_dirs")" = "$local_before"
+on_frame "$host_tmux" kill-server
+change_loop thirteenth
+HOME=$run/home "$co/install.sh" workstation >"$run/ws-install.out" 2>&1
+update remote-ws >"$run/remote-ws.out" 2>&1
+check "with no tmux server there, the update still succeeds" test "$(tail -1 "$run/remote-ws.out")" = "remote-ws: installed $(head_of "$share" | cut -c1-9)"
+
+printf '[[host]]\nname = "%s"\nssh = "%s"\n\n' behind behind current current >"$run/hosts.toml"
+
 # the picker: :update HOST runs `update --tmux HOST`, and Tab completes the
 # command and the names of the hosts file
 picker_command() { # $1 the text after `:`; prints what tmux was asked to do
   (tmux() { echo "$1 ${*: -1}"; }
     self=crustasium
-    eval "$(sed -n '/^hosts_file() {/,/^}/p; /^hosts_listed() {/,/^}/p; /^trim() {/,/^}/p; /^picker_update() {/,/^}/p; /^picker_command() {/,/^}/p' "$co/bin/crustasium")"
+    PATH=$run/home/.local/bin:$PATH
+    eval "$(sed -n '/^host_names() /p; /^trim() {/,/^}/p; /^picker_update() {/,/^}/p; /^picker_command() {/,/^}/p' "$co/bin/crustasium")"
     CLAUDE_SIDEBAR_HOSTS=$run/hosts.toml picker_command "$1" '')
 }
 check ":update HOST runs update on it" test "$(picker_command 'update behind')" = "run-shell crustasium update --tmux behind "
