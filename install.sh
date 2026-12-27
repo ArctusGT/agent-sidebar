@@ -6,7 +6,8 @@
 # first installs that checkout's HEAD in the installed one, detached at that
 # commit and fetched from the checkout's path, so nothing need be pushed; the
 # installed checkout's origin is the working checkout's, and an uncommitted
-# edit is not installed. Nothing links into the checkout it ran from. Links
+# edit is not installed. On a workstation nothing links into the checkout it
+# ran from. Links
 # that an earlier install made into another checkout are pointed at the
 # installed one. Run from the installed checkout, as `crustasium install-host`
 # does on a remote, it installs what is checked out there. A host needs no
@@ -25,8 +26,8 @@
 #                            ssh-tmux-clipboard, tmux-frame, tmux-mirror and
 #                            tmux/tmux-frame.conf as ~/.tmux-frame.conf
 # Needs jq, bash 5, tmux and curl (which the xclip stand-in runs) for both
-# roles, and cargo 1.92, fzf 0.74 and perl for the workstation. Changes
-# nothing while one is missing, or while
+# roles, and cargo 1.92, fzf 0.74 and perl for the workstation. Changes no
+# link while one is missing, or while
 # a target holds anything but its link into a checkout, or a checkout's
 # core.hooksPath names somewhere else; the installed checkout is updated once
 # the prerequisites are found, ahead of the links, and refused while it has
@@ -42,9 +43,7 @@
 # into a checkout is removed; any other file there is left.
 # HOME chooses where things land, and XDG_STATE_HOME and XDG_CONFIG_HOME the
 # state and config directories. GIT_CONFIG, if set, is where core.hooksPath is
-# read and written. INSTALL_SH_MOVED_TO is set by `workstation` for the
-# installed checkout's own run, to the commit it has just moved that checkout
-# to, so that a refusal there says so rather than "changed nothing".
+# read and written.
 # Written for bash 3.2, macOS's own, so that it can name bash 5 as missing.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 repo=$(cd "$(dirname "$0")" && pwd -P)
@@ -138,10 +137,10 @@ hooks_foreign() { # whether this checkout's hooks are set to somewhere else
 # a workstation run from a checkout other than the installed one installs this
 # checkout's HEAD there, and carries on from the installed checkout's own
 # install.sh. The installed checkout is made on first use, takes the commit by
-# fetching it from this checkout's path, and keeps this checkout's origin so
-# that a later fetch from there still works
-share=$HOME/.local/share/crustasium
-if [[ $role == workstation && ! $repo -ef $share ]]; then
+# fetching it from this checkout's path, and keeps this checkout's origin, where
+# it has one, so that a later fetch from there still works. Ends the run
+hop_to_share() {
+  local commit dirty origin
   if hooks_foreign; then
     echo "install.sh: this checkout's core.hooksPath is $hooks, not dev/githooks" >&2
     echo "install.sh: changed nothing; move those aside and run it again" >&2
@@ -159,15 +158,14 @@ if [[ $role == workstation && ! $repo -ef $share ]]; then
     fi
   else
     origin=$(git -C "$repo" remote get-url origin 2>/dev/null)
-    mkdir -p "$share" && git -C "$share" init -q &&
-      git -C "$share" remote add origin "${origin:-https://github.com/ArctusGT/crustasium}" || exit 1
+    mkdir -p "$share" && git -C "$share" init -q || exit 1
+    [[ -z $origin ]] || git -C "$share" remote add origin "$origin" || exit 1
   fi
   # a rerun at the same commit writes nothing in the installed checkout
   if [[ $(git -C "$share" rev-parse HEAD 2>/dev/null) != "$commit" ]]; then
     git -C "$share" fetch -q "$repo" "$commit" &&
       git -C "$share" checkout -q --detach "$commit" || { echo "install.sh: could not check out ${commit:0:9} in $(shown "$share")" >&2; exit 1; }
     echo "checkout $(shown "$share") at ${commit:0:9}"
-    export INSTALL_SH_MOVED_TO=${commit:0:9}
   fi
   "$share/install.sh" workstation || exit $?
   if [[ -z $hooks ]]; then
@@ -175,15 +173,20 @@ if [[ $role == workstation && ! $repo -ef $share ]]; then
     echo "set this checkout's core.hooksPath to dev/githooks"
   fi
   exit 0
-fi
+}
+share=$HOME/.local/share/crustasium
+[[ $role == workstation && ! $repo -ef $share ]] && hop_to_share
 
-# the checkout, if any, that file $1 is in: the nearest directory above it
-# holding install.sh and a .git
+# the checkout of this project, if any, that file $1 is in: the repository
+# nearest above it, when it holds install.sh and host-side
 checkout_of() {
   local dir
   dir=$(dirname "$1")
   while [[ $dir != / && $dir != . ]]; do
-    [[ -f $dir/install.sh && -e $dir/.git ]] && { echo "$dir"; return 0; }
+    if [[ -e $dir/.git ]]; then
+      [[ -f $dir/install.sh && -f $dir/host-side ]] && echo "$dir"
+      return
+    fi
     dir=$(dirname "$dir")
   done
   return 1
@@ -232,14 +235,7 @@ if hooks_foreign; then
   echo "install.sh: this checkout's core.hooksPath is $hooks, not dev/githooks" >&2
   taken=1
 fi
-if (( taken )); then
-  if [[ -n $INSTALL_SH_MOVED_TO ]]; then
-    echo "install.sh: $(shown "$repo") is now at $INSTALL_SH_MOVED_TO; no link changed; move those aside and run it again" >&2
-  else
-    echo "install.sh: changed nothing; move those aside and run it again" >&2
-  fi
-  exit 1
-fi
+(( taken )) && { echo "install.sh: no link changed; move those aside and run it again" >&2; exit 1; }
 
 changed=0
 
@@ -309,8 +305,9 @@ if [[ $role == workstation ]]; then
   fi
 fi
 # the old pi extension is removed where it is a link to the file a checkout had it as
-old_pi_checkout=$([[ -L $old_pi ]] && checkout_of "$(readlink "$old_pi")")
-if [[ -n $old_pi_checkout && $(readlink "$old_pi") == "$old_pi_checkout/pi/agent-sidebar.ts" ]]; then
+pi_target=$(readlink "$old_pi" 2>/dev/null)
+pi_checkout=$(checkout_of "$pi_target")
+if [[ -n $pi_checkout && $pi_target == "$pi_checkout/pi/agent-sidebar.ts" ]]; then
   rm -f "$old_pi" || exit 1
   echo "removed $(shown "$old_pi"): the extension is crustasium.ts now"
   changed=1

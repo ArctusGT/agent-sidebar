@@ -38,7 +38,8 @@ hooks_set() { # $1 case
 # the checkout HOME=$run/$1's links go into: its installed one on a workstation,
 # this checkout on a host
 root_of() { # $1 case
-  if [[ -d $run/$1/.local/share/crustasium ]]; then echo "$run/$1/.local/share/crustasium"; else echo "$repo"; fi
+  # physical, as install.sh names the checkout it runs from, where TMPDIR is behind a link
+  if [[ -d $run/$1/.local/share/crustasium ]]; then (cd "$run/$1/.local/share/crustasium" && pwd -P); else echo "$repo"; fi
 }
 
 # the file in the checkout $2 that ~/.local/bin/$1 links to
@@ -140,13 +141,22 @@ edit_in_working_checkout_reaches_nothing() { # $1 case, which moves_links_out_of
   local home=$run/$1 head
   head=$(git -C "$work" rev-parse HEAD)
   echo '# edited' >>"$work/bin/crustasium"
-  [[ $(git -C "$home/.local/share/crustasium" show HEAD:bin/crustasium | wc -l) == $(wc -l <"$home/.local/bin/crustasium") ]] &&
-    cmp -s "$home/.local/bin/crustasium" <(git -C "$work" show "$head:bin/crustasium") &&
+  cmp -s "$home/.local/bin/crustasium" <(git -C "$work" show "$head:bin/crustasium") &&
     install_in_work "$1" workstation &&
     cmp -s "$home/.local/bin/crustasium" <(git -C "$work" show "$head:bin/crustasium")
 }
 check "workstation: editing a tracked file in the working checkout changes nothing the links reach, a rerun included" edit_in_working_checkout_reaches_nothing moved-links
 git -C "$work" checkout -q -- bin/crustasium 2>/dev/null
+
+# the old pi extension, linked into the working checkout, is removed by the
+# install that moves the links out of it
+removes_old_extension_in_working_checkout() { # $1 case
+  local dir=$run/$1/.pi/agent/extensions
+  mkdir -p "$dir"
+  ln -s "$work/pi/agent-sidebar.ts" "$dir/agent-sidebar.ts"
+  install_in_work "$1" workstation && [[ ! -e $dir/agent-sidebar.ts && ! -L $dir/agent-sidebar.ts ]]
+}
+check "workstation: the old pi extension linked into a working checkout is removed" removes_old_extension_in_working_checkout pi-hop
 
 # a commit only the working checkout has is installed without a push, and the
 # installed checkout keeps the working one's origin
@@ -209,7 +219,7 @@ refuses_taken_target() { # $1 case, $2 command that makes the taken target at it
   ! install_in "$1" workstation &&
     grep -qF "~/.local/bin/$3" "$home.out" &&
     [[ $(cd "$home" && find . -path ./.local/share -prune -o -print | sort | tr '\n' ' ') == ". ./.local ./.local/bin ./.local/bin/$3 " ]] &&
-    [[ -z $(cd "$home/.local/bin" && ls -A | grep -vx "$3") ]]
+    grep -q 'no link changed' "$home.out"
 }
 real_file() { echo mine >"$1"; }
 foreign_link() { ln -s /usr/bin/true "$1"; }
@@ -226,11 +236,28 @@ refuses_foreign_hooks() { # $1 case
     grep -q 'core.hooksPath is .husky' "$run/$1.out" && [[ -z $(ls -A "$run/$1") ]] &&
     [[ $(git config --file "$run/$1.gitconfig" core.hooksPath) == .husky ]]
 }
-check "a taken target, after the installed checkout moved, is refused saying it moved" grep -q 'is now at .*no link changed' "$run/real.out"
+# an old-name link into a git repo that has an install.sh but is not this
+# project (no host-side) is another program's, so it is named and left, not
+# pointed at the installed checkout
+refuses_link_into_unrelated_checkout() { # $1 case
+  local home=$run/$1 other=$run/unrelated
+  mkdir -p "$other/bin" "$home/.local/bin"
+  git -C "$other" init -q
+  : >"$other/install.sh"
+  ln -s "$other/bin/claude-sidebar" "$home/.local/bin/claude-sidebar"
+  ! install_in "$1" workstation &&
+    grep -qF "~/.local/bin/claude-sidebar" "$home.out" &&
+    [[ $(readlink "$home/.local/bin/claude-sidebar") == "$other/bin/claude-sidebar" ]]
+}
+check "an old-name link into an unrelated checkout holding an install.sh is named and left" refuses_link_into_unrelated_checkout unrelated
+
 check "a core.hooksPath set elsewhere is named, exit non-zero, nothing changed" refuses_foreign_hooks hooks
 
 # whether host under HOME=$run/$1, with the checkout's core.hooksPath
-# naming dev/githooks by its absolute path, installs and leaves the setting
+# naming dev/githooks by its absolute path, installs and leaves the setting.
+# Run as host: a workstation also runs the installed checkout's install.sh,
+# which reads the same git config file (GIT_CONFIG) and finds there the working
+# checkout's absolute path, not its own
 accepts_absolute_hooks() { # $1 case
   git config --file "$run/$1.gitconfig" core.hooksPath "$repo/dev/githooks"
   install_in "$1" host &&
@@ -327,7 +354,7 @@ check "no pi on the PATH: nothing goes under ~/.pi" no_extension_without_pi no-p
 old_names_run_the_new() { # $1 case
   local bin=$run/$1/.local/bin old new
   for old in $old_links; do
-    new=$(basename "$(source_of "$old")")
+    new=$(basename "$(source_of "$old" "$repo")")
     [[ $("$bin/$old" --help 2>&1) == "$("$bin/$new" --help 2>&1)" && -n $("$bin/$old" --help 2>&1) ]] || return 1
   done
 }
