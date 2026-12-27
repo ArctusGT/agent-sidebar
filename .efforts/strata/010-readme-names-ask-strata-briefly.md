@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** The README's install section explains ask-strata mid-paragraph and leaves Strata unexplained
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 **Current behavior:**
 The install section's paragraph on what a host gets explains `ask-strata` and
