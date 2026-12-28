@@ -51,7 +51,7 @@ that rate, so this slice lowers the exposure and does not claim to end it.
 - [x] With hosts whose answers do not change, some answering and some
       failing, the loop gathers no more than 12 times in 10 s
       (validated by: test)
-- [ ] A changed answer shows in the rows without waiting for the next
+- [x] A changed answer shows in the rows without waiting for the next
       `GATHER_EVERY` (validated by: test)
 - [ ] With stubs counting what the loop starts, a gather starts at most three
       programs, and `git` starts at most twice in 10 s (validated by: test)

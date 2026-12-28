@@ -90,4 +90,14 @@ gathers=$(grep -c ' tmux list-panes -s' "$run/window")
 echo "      $gathers gathers in 10 s, $(grep -c ' ssh ' "$run/window") polls"
 check "the loop gathers, and no more than 12 times in 10 s" test "$gathers" -ge 7 -a "$gathers" -le 12
 
+# a changed answer, given just after a gather, the next a second off
+for name in second-name third-name; do
+  answer $name >"$run/change.new"
+  rm -f "$run/changed"
+  mv "$run/change.new" "$run/change"
+  wait_for "the changed answer" 10 rows_show $name
+  took=$(awk -v a="$(cat "$run/changed")" -v b="$EPOCHREALTIME" 'BEGIN { printf "%d", (b - a) * 1000 }')
+  echo "      changed answer to rows: $took ms"
+  check "a changed answer shows without waiting for the next gather (under 500 ms): $name" test "$took" -lt 500
+done
 exit $fail
