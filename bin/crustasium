@@ -715,9 +715,9 @@ job_write() { # $1 expiry, $2 host, $3 text
 job_step() { job_write 0 "$1" "$2" || :; } # $1 host, $2 step
 
 # end the job with its outcome, failing as job_write does
-job_end() { # $1 host, or empty where $2 names it, $2 outcome
+job_end() { # $1 outcome, headed by its host where it has one
   local status=0
-  job_write $((EPOCHSECONDS + job_linger)) "$1" "$2" || status=1
+  job_write $((EPOCHSECONDS + job_linger)) "" "$1" || status=1
   job_file=
   return $status
 }
@@ -1186,7 +1186,7 @@ show_report() { # $1 1 for --tmux, $2 report, $3 the overlay's line
   if (($1)); then
     printf '%s\n' "$2" >>"${TMPDIR:-/tmp}/crustasium.log"
     [[ -n $job_file ]] || job_start
-    job_end "" "${3:-$summary}" || tmux display-message "${summary//#/##}"
+    job_end "${3:-$summary}" || tmux display-message "${summary//#/##}"
   else
     printf '%s\n' "$2"
   fi
@@ -2545,8 +2545,8 @@ picker_add_host() { # $1 hosts file, $2 ssh alias
   }
   tmux display-message "added ${alias//#/##} to the sidebar as $name"
   # the host takes the host side in the background, once its relay has opened
-  # the master it is polled through; its summary replaces the message above,
-  # and the report goes to the log
+  # the master it is polled through; its steps and outcome show in the progress
+  # overlay, and the report goes to the log
   tmux run-shell -b "$(printf '%q ' "$self" install-host --tmux --relay "$name" "$alias")"
 }
 
