@@ -79,13 +79,10 @@ cat >"$run/bin/tmux" <<STUB
 #!/bin/sh
 [ "\$1" != display-message ] || echo "\$*" >>"$run/messages"
 if [ -e "$run/nofloat" ]; then
-  n=\$#
-  while [ \$n -gt 0 ]; do
-    a=\$1
-    shift
+  for a do
     case \$a in "new-pane "*) a="no-floating-panes \${a#new-pane }" ;; esac
     set -- "\$@" "\$a"
-    n=\$((n - 1))
+    shift
   done
 fi
 exec "$run/bin/tmux.real" "\$@"
@@ -126,6 +123,10 @@ floats() { f list-panes -t frame: -F '#{pane_floating_flag}' | grep -c 1; }
 no_float() { [[ $(floats) == 0 ]]; }
 active() { f display -p -t frame: '#{@frame_main}'; }
 now_ms() { local t=${EPOCHREALTIME/./}; echo $((t / 1000)); }
+lingered() { # $1 what, $2 since, in ms
+  local shown=$(($(now_ms) - $2))
+  check "$1 (${shown}ms)" test "$shown" -ge 2500 -a "$shown" -lt 8000
+}
 wait_for() { # $1 what, $2 seconds, then a command
   local what=$1 secs=$2 t0
   shift 2
@@ -173,8 +174,7 @@ wait_for "the outcome shows" 5 shows "three: installed 123abc"
 done_at=$(now_ms)
 check "and replaces the last step" not shows "three: linking"
 wait_for "the overlay closes" 9 no_float
-shown=$(($(now_ms) - done_at))
-check "after showing the outcome a few seconds (${shown}ms)" test "$shown" -ge 2500 -a "$shown" -lt 8000
+lingered "after showing the outcome a few seconds" "$done_at"
 check "nothing of it is left on screen" not shows "three:"
 check "and no job is left recorded" test -z "$(ls "$run/state/crustasium/jobs")"
 
@@ -248,8 +248,7 @@ wait_for "it says it stopped before it finished" 4 shows "hangs: stopped before 
 stopped_at=$(now_ms)
 check "in place of its step" not shows "hangs: linking"
 wait_for "then the overlay closes" 9 no_float
-shown=$(($(now_ms) - stopped_at))
-check "after showing that a few seconds (${shown}ms)" test "$shown" -ge 2500 -a "$shown" -lt 8000
+lingered "after showing that a few seconds" "$stopped_at"
 check "and the job is no longer recorded" test -z "$(ls "$run/state/crustasium/jobs")"
 kill "$(cat "$run/hangs.pid")" 2>/dev/null
 
@@ -268,16 +267,13 @@ wait_for "update: the next host's first step shows" 3 shows "three: cloning"
 check "and the failure is still on show" shows "broken: failed: clone failed"
 wait_for "update: the second step shows" 5 shows "three: checking out 123abc"
 check "and the failure is still on show" shows "broken: failed: clone failed"
-broken_gone() { ! shows "broken: "; }
-wait_for "the failure leaves" 8 broken_gone
-shown=$(($(now_ms) - failed_at))
-check "after its few seconds (${shown}ms)" test "$shown" -ge 2500 -a "$shown" -lt 8000
+wait_for "the failure leaves" 8 not shows "broken: "
+lingered "after its few seconds" "$failed_at"
 check "with the second host still under way" shows "three: "
 wait_for "update: the second host's outcome shows" 5 shows "three: installed 123abc"
 done_at=$(now_ms)
 wait_for "then the overlay closes" 9 no_float
-shown=$(($(now_ms) - done_at))
-check "after showing that a few seconds (${shown}ms)" test "$shown" -ge 2500 -a "$shown" -lt 8000
+lingered "after showing that a few seconds" "$done_at"
 check "the update put no summary on the message line" no_message
 check "the log holds this workstation's report" log_has "local: installed $installed"
 check "and the failed host's" log_has "broken: not installed, clone failed"
