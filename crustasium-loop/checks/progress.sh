@@ -3,7 +3,8 @@
 # --tmux` (what the picker's :connect and :update run) report to: each step in
 # turn, then the outcome, then the overlay closes; an update's hosts each have
 # theirs, and an outcome stays while the next host's steps show; with an overlay
-# nothing goes to the message line; a failure's reason stays on show before it does; typing
+# nothing goes to the message line, and with none, no frame or a tmux without
+# floating panes, the summary does; a failure's reason stays on show before it does; typing
 # in the frame's right pane or its sidebar reaches the focused one while the
 # overlay shows, after a click on the overlay too; two jobs have a line each in
 # one overlay; a relay waiting on its login says so; and a job that dies says
@@ -70,11 +71,23 @@ echo \$\$ >$run/hangs.pid
 echo "@step linking"; exec sleep 60
 HOST
 
-# the stub tmux records what is put on the message line
+# the stub tmux records what is put on the message line, and while $run/nofloat
+# exists asks the server for a command it has not, in place of `new-pane`, as a
+# tmux without floating panes would
 mv "$run/bin/tmux" "$run/bin/tmux.real"
 cat >"$run/bin/tmux" <<STUB
 #!/bin/sh
 [ "\$1" != display-message ] || echo "\$*" >>"$run/messages"
+if [ -e "$run/nofloat" ]; then
+  n=\$#
+  while [ \$n -gt 0 ]; do
+    a=\$1
+    shift
+    case \$a in "new-pane "*) a="no-floating-panes \${a#new-pane }" ;; esac
+    set -- "\$@" "\$a"
+    n=\$((n - 1))
+  done
+fi
 exec "$run/bin/tmux.real" "\$@"
 STUB
 chmod +x "$run/bin/tmux"
@@ -273,4 +286,24 @@ check "and no host has a line" not shows "three:"
 wait_for "the overlay closes" 14 no_float
 check "nothing on the message line" no_message
 
+# a tmux without floating panes: the summary is on the message line
+: >"$run/nofloat"
+connect three
+wait_for "no floating panes: an install's summary is on the message line" 12 grep -qxF "display-message three: installed 123abc" "$run/messages"
+: >"$run/messages"
+echo three >"$run/behind"
+update
+wait_for "no floating panes: an update's summary is on the message line" 12 grep -qxF "display-message three: installed 123abc" "$run/messages"
+check "and this workstation's" grep -qxF "display-message local: installed $installed" "$run/messages"
+check "and no overlay opened" no_float
+rm "$run/nofloat"
+
+# no frame running: the same
+f kill-server
+: >"$run/messages"
+in_scratch "$SIDEBAR" install-host --tmux three >/dev/null 2>&1
+check "no frame: an install's summary is on the message line" grep -qxF "display-message three: installed 123abc" "$run/messages"
+: >"$run/messages"
+CLAUDE_SIDEBAR_HOSTS=$run/hosts.toml in_scratch "$run/share/bin/crustasium" update --tmux >/dev/null 2>&1
+check "no frame: an update's summary is on the message line" grep -qxF "display-message three: installed 123abc" "$run/messages"
 exit $fail

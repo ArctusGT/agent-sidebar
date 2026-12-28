@@ -37,7 +37,7 @@ host's summary flashes on the message line, one after another.
       (validated by: test)
 - [x] With the overlay showing it, neither an install's nor an update's
       summary reaches the message line (validated by: test)
-- [ ] With no overlay possible, the summary is on the message line
+- [x] With no overlay possible, the summary is on the message line
       (validated by: test)
 - [ ] The log holds the same report as before, and the headings' marks are
       unchanged (validated by: test)
