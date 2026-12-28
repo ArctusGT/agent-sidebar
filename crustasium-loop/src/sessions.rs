@@ -294,16 +294,21 @@ fn processes() -> String {
     gather::output(Command::new("ps").args(["-A", "-o", "ppid=", "-o", "tty=", "-o", "args="]))
 }
 
+/// a line of `processes` apart: its parent's pid, its tty and its argument
+/// list, the list's own spacing kept
+fn process(line: &str) -> Option<(&str, &str, &str)> {
+    let (ppid, rest) = line.trim_start().split_once(' ')?;
+    let (tty, args) = rest.trim_start().split_once(' ')?;
+    Some((ppid, tty, args.trim_start()))
+}
+
 /// sudo's argument list among the lines of `processes` on `tty`
 fn sudo_args(processes: &str, tty: &str) -> Option<String> {
     let tty = tty.strip_prefix("/dev/").unwrap_or(tty);
     processes
         .lines()
-        .filter_map(|line| {
-            let (_ppid, rest) = line.trim_start().split_once(' ')?;
-            let (on, args) = rest.trim_start().split_once(' ')?;
-            (on == tty).then(|| args.trim_start())
-        })
+        .filter_map(process)
+        .filter_map(|(_, on, args)| (on == tty).then_some(args))
         .find(|args| {
             let command = args.split(' ').next().unwrap_or_default();
             command == "sudo" || command.ends_with("/sudo")
@@ -589,9 +594,10 @@ fn shells_by_parent(processes: &str) -> HashMap<String, usize> {
 /// Bash tool command's. The shell's name is not matched, since a Mac's Claude
 /// Code may run zsh; `bin/crustasium-sessions` matches the same shape
 fn shell_parent(line: &str) -> Option<String> {
-    let words: Vec<&str> = line.split_whitespace().collect();
+    let (ppid, _, args) = process(line)?;
+    let words: Vec<&str> = args.split_whitespace().collect();
     match words[..] {
-        [ppid, _tty, _, "-c", "source", snapshot, ..] if snapshot.contains("/shell-snapshots/") => {
+        [_, "-c", "source", snapshot, ..] if snapshot.contains("/shell-snapshots/") => {
             Some(ppid.to_string())
         }
         _ => None,

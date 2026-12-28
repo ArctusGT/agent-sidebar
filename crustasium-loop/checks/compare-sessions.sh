@@ -76,7 +76,7 @@ mkdir -p "$work/bin" "$work/started/.git" "$work/moved/.git"
 cat >"$work/bin/ps" <<'STUB'
 #!/bin/sh
 fixtures=$(dirname "$0")/../sudo-args
-case "$1 $*" in
+case "$*" in
   -t*) sed -n "s|^${2}	||p" "$fixtures" ;;
   *tty=*) /bin/ps "$@"; awk -F'\t' '{ print "1 " $1 " " $2 }' "$fixtures" ;;
   *) exec /bin/ps "$@" ;;

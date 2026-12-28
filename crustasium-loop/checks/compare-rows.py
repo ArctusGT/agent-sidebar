@@ -175,10 +175,14 @@ def run(binary, shown, width, warn, name):
              run_as, cache, run_as, cache, cache, run_as, cache))
     wait_for(os.path.join(cache, "once.done"))
     frames = open(os.path.join(cache, "frames"), "rb").read().split(b"\x1c")[:-1]
-    written = 0 if frames else 47
-    wait_for(os.path.join(cache, "rows.%d" % written))
-    time.sleep(0.3)
-    if not frames:
+    # a revision without `frames` takes the word as a cache directory and
+    # exits, printing none: its loop writes them all, rows.47 the last
+    if frames:
+        wait_for(os.path.join(cache, "rows.0"))
+        time.sleep(0.3)
+    else:
+        wait_for(os.path.join(cache, "rows.47"))
+        time.sleep(0.3)
         frames = [open(os.path.join(cache, "rows.%d" % k), "rb").read() for k in range(48)]
     out = (frames,
            open(os.path.join(cache, "rows.once"), "rb").read(),

@@ -175,20 +175,20 @@ impl Update {
     }
 
     /// the update of the hosts file's host `name`
-    fn of_host(name: &str, matching: Option<SystemTime>) -> Option<Update> {
+    fn of_host(name: &str, matched_at: Option<SystemTime>) -> Option<Update> {
         let dir = updates_dir();
         let unfinished = dir.join("unfinished").join(name);
-        Update::read(&dir.join("hosts").join(name), Some(&unfinished), matching)
+        Update::read(&dir.join("hosts").join(name), Some(&unfinished), matched_at)
     }
 
     /// the update `file` and the marker `unfinished` record, if any. A run
     /// under way comes first; one that has gone without saying how it ended
     /// counts as none. The marker holds the last failure's reason, and stands
-    /// whatever the host's commit is. Any other failure of a host `matching`
-    /// the workstation is over, and its file removed: `matching` is when the
+    /// whatever the host's commit is. Any other failure of a host matching
+    /// the workstation is over, and its file removed: `matched_at` is when the
     /// HEAD it was found to match was read, and a failure recorded since then
     /// stands, as that HEAD may have moved
-    fn read(file: &Path, unfinished: Option<&Path>, matching: Option<SystemTime>) -> Option<Update> {
+    fn read(file: &Path, unfinished: Option<&Path>, matched_at: Option<SystemTime>) -> Option<Update> {
         let text = std::fs::read_to_string(file).unwrap_or_default();
         let (state, reason) = text.split_once('\n').unwrap_or((&text, ""));
         if let Some(pid) = state.strip_prefix("updating ")
@@ -202,7 +202,7 @@ impl Update {
             return Some(Update::Unfinished(drawable(&why)));
         }
         match state {
-            "failed" if matching.is_some_and(|read_at| written_before(file, read_at)) => {
+            "failed" if matched_at.is_some_and(|read_at| written_before(file, read_at)) => {
                 let _ = std::fs::remove_file(file);
                 None
             }
@@ -613,6 +613,24 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// the workstation's HEAD, read now, and again every `HEAD_EVERY` on a thread
+/// of its own
+fn kept_head() -> Arc<Mutex<Option<Head>>> {
+    let head = Arc::new(Mutex::new(Head::read()));
+    let kept = head.clone();
+    thread::spawn(move || {
+        loop {
+            thread::sleep(HEAD_EVERY);
+            let read = Head::read();
+            if let Some(read) = &read {
+                read.retry_unresolved();
+            }
+            *lock(&kept) = read;
+        }
+    });
+    head
+}
+
 impl Polls {
     /// polls of the hosts file's hosts, each again `every` after it ended;
     /// each answer that differs from its host's last sends `wake` a
@@ -622,20 +640,8 @@ impl Polls {
         wake: Sender<Wake>,
         jumped: impl Fn() -> String + Send + Sync + 'static,
     ) -> Polls {
-        let head = Arc::new(Mutex::new(Head::read()));
-        let kept_head = head.clone();
-        thread::spawn(move || {
-            loop {
-                thread::sleep(HEAD_EVERY);
-                let head = Head::read();
-                if let Some(head) = &head {
-                    head.retry_unresolved();
-                }
-                *lock(&kept_head) = head;
-            }
-        });
         Polls {
-            head,
+            head: kept_head(),
             polled: Mutex::new(Vec::new()),
             command: Arc::new(remote_command(&workstation())),
             every,
@@ -750,6 +756,22 @@ fn look() -> (OnShow, String) {
         command.args([";", "display", "-p", "-c", &tty, "shown\t#{pane_id}\t#{@ssh_tmux}"]);
     }
     let listed = output(&mut command);
+    let (panes, near, shown) = split_listing(&listed);
+    let (pane, host) = shown.split_once('\t').unwrap_or((shown, ""));
+    let on_show = match (pane, host.trim()) {
+        ("", _) => OnShow::Nothing,
+        (pane, "") => OnShow::Local {
+            shown: pane.to_string(),
+            beside: beside(pane, &near),
+        },
+        (_, host) => OnShow::Relay(host.to_string()),
+    };
+    (on_show, panes)
+}
+
+/// what `look`'s command printed, apart: the panes' lines, and, less their
+/// tags, the `near` lines and the `shown` one, empty if there is none
+fn split_listing(listed: &str) -> (String, Vec<&str>, &str) {
     let (mut panes, mut near, mut shown) = (String::new(), Vec::new(), "");
     for line in listed.lines() {
         if let Some(line) = line.strip_prefix("near\t") {
@@ -761,16 +783,7 @@ fn look() -> (OnShow, String) {
             panes.push('\n');
         }
     }
-    let (pane, host) = shown.split_once('\t').unwrap_or((shown, ""));
-    let on_show = match (pane, host.trim()) {
-        ("", _) => OnShow::Nothing,
-        (pane, "") => OnShow::Local {
-            shown: pane.to_string(),
-            beside: beside(pane, &near),
-        },
-        (_, host) => OnShow::Relay(host.to_string()),
-    };
-    (on_show, panes)
+    (panes, near, shown)
 }
 
 /// the other panes of pane `pane`'s window, the one last active there first,
@@ -916,18 +929,19 @@ impl Remote {
             sessions: Vec::new(),
             health: Health::default(),
         };
-        let mut matching = None;
         if let Answer::Up { sessions, client_pane, facts } = answer {
             if on_show.relays(&self.ssh_host) {
                 host.on_show = client_pane.clone();
             }
             host.sessions = listed(sessions.clone(), host.on_show.as_deref());
             host.health = Health::of(facts.as_ref(), head);
-            if host.health.standing.is_none() {
-                matching = head.map(|head| head.read_at);
-            }
         }
-        host.health.update = Update::of_host(&self.name, matching);
+        // only a host that answered can be found to match
+        let answered = matches!(answer, Answer::Up { .. });
+        let matched_at = head
+            .filter(|_| answered && host.health.standing.is_none())
+            .map(|head| head.read_at);
+        host.health.update = Update::of_host(&self.name, matched_at);
         host
     }
 
@@ -1101,6 +1115,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn splits_the_panes_from_the_lines_tagged_near_and_shown() {
+        let listed = "%1\tone\nnear\t@1\t0\t%1\n%2\ttwo\nshown\t%1\thost\n";
+        let (panes, near, shown) = split_listing(listed);
+        assert_eq!(panes, "%1\tone\n%2\ttwo\n");
+        assert_eq!(near, ["@1\t0\t%1"]);
+        assert_eq!(shown, "%1\thost");
+        assert_eq!(split_listing(""), (String::new(), Vec::new(), ""));
+    }
+
+    #[test]
     fn beside_a_pane_are_its_windows_others_the_one_last_active_first() {
         let near = ["@1\t0\t%1", "@1\t0\t%2", "@1\t1\t%3", "@2\t1\t%4", "@1\t1\t%3"];
         assert_eq!(beside("%1", &near), ["%3", "%2"]);
@@ -1191,14 +1215,14 @@ mod tests {
     fn a_masters_path_is_asked_again_until_ssh_gives_it_and_never_with_no_socket() {
         let dir = crate::tempdir::Dir::new();
         let path = dir.path().join("m");
-        let _listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
         let sockets = || vec![OsString::from("crustasium-x")];
         let mut master = Master::default();
         assert!(!master.listening(Vec::new, || panic!("asked with no socket")));
         assert!(!master.listening(sockets, || None));
         assert!(master.listening(sockets, || Some(path.clone())));
         // every master gone, the one last found among them
-        drop(_listener);
+        drop(listener);
         assert!(!master.listening(Vec::new, || panic!("asked with no socket")));
     }
 
