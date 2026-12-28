@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** A sidebar with nothing new to show gathers once a second, starts at most three programs for each gather, starts no poll for a host with no master to ride, and writes only the frame file that is read
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:**
 
 **Current behavior:**
