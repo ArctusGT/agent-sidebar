@@ -210,12 +210,17 @@ chmod +x "$run/bin/tmux"
 update --tmux behind
 check "--tmux: the message line gets the summary" grep -q '^display-message behind: up to date at ' "$run/messages"
 check "--tmux: the log gets the report" grep -q '^behind: checkout ' "$run/crustasium.log"
+update behind >"$run/plain.out" 2>&1
+check "--tmux: and it is the report update prints without it" cmp -s "$run/plain.out" "$run/crustasium.log"
 # run-shell shows "returned 1" over the summary where its command fails
+# a host behind, as one that matches has its failure dropped by the gather
+advance tmux-mark
 echo x >"$(clone_of behind)/stray"
 update --tmux behind
 tmux_status=$?
 check "--tmux: a refused update is reported" grep -q '^display-message behind: not installed, uncommitted changes in ' "$run/messages"
 check "--tmux: and exits 0" test $tmux_status = 0
+check "--tmux: the heading says behind and update failed" grep -q '^behind  behind  update failed ' <(heading behind)
 rm "$(clone_of behind)/stray"
 update behind >"$run/behind.out" 2>&1
 rm "$run/bin/tmux"

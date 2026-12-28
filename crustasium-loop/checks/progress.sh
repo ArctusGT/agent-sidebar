@@ -144,6 +144,7 @@ wait_for() { # $1 what, $2 seconds, then a command
 connect() { f run-shell -b "'$SIDEBAR' install-host --tmux $*"; }
 # run `update --tmux` from the frame's tmux, as the picker's :update does
 update() { f run-shell -b "env CLAUDE_SIDEBAR_HOSTS='$run/hosts.toml' '$run/share/bin/crustasium' update --tmux"; }
+log_has() { grep -qxF -- "$1" "$run/crustasium.log"; }
 no_message() { [[ ! -s $run/messages ]]; }
 
 # the frame: its right pane and its left, which stands for the sidebar, each
@@ -255,6 +256,7 @@ kill "$(cat "$run/hangs.pid")" 2>/dev/null
 # an update of this workstation and two hosts, the first of which fails
 check "no install has put its summary on the message line" no_message
 echo "broken three" >"$run/behind"
+: >"$run/crustasium.log"
 update
 wait_for "update: this workstation's step shows" 5 shows "local: building and linking"
 wait_for "update: its outcome shows" 5 shows "local: installed $installed"
@@ -277,6 +279,9 @@ wait_for "then the overlay closes" 9 no_float
 shown=$(($(now_ms) - done_at))
 check "after showing that a few seconds (${shown}ms)" test "$shown" -ge 2500 -a "$shown" -lt 8000
 check "the update put no summary on the message line" no_message
+check "the log holds this workstation's report" log_has "local: installed $installed"
+check "and the failed host's" log_has "broken: not installed, clone failed"
+check "and the other's" log_has "three: installed 123abc"
 
 # where no host needs an update, the overlay says so
 : >"$run/behind"

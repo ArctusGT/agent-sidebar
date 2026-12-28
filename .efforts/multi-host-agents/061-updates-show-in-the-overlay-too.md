@@ -39,7 +39,7 @@ host's summary flashes on the message line, one after another.
       summary reaches the message line (validated by: test)
 - [x] With no overlay possible, the summary is on the message line
       (validated by: test)
-- [ ] The log holds the same report as before, and the headings' marks are
+- [x] The log holds the same report as before, and the headings' marks are
       unchanged (validated by: test)
 - [ ] From the Mac, `:update` can be followed host by host in the overlay
       (validated by: maintainer)
