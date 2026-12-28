@@ -7,16 +7,20 @@
 # once its poll ends. `live` stopping answering is marked unreachable, and
 # listed again once it answers. A kick shows a local change in well under a
 # second, and has `live` and `dead` poll again at once, without waiting out
-# the interval after their poll ended. `ridden` (`login = false`, with no
-# master) is polled with ssh's own connections ruled out, and the others
-# with a master made if there is none.
+# the interval after their poll ended. `ridden` (`login = false`) is marked
+# unreachable with no ssh started to poll it while it has no master; once a
+# master listens it is polled, with ssh's own connections ruled out, and
+# listed, and once that master has gone it is polled no more. The others are
+# polled with a master made if there is none.
 #   unanswered-host.sh
 # Environment: BINARY, the crustasium-loop to run (default: this crate's
 # release build, built if absent); SIDEBAR, as in lib.sh, is not used.
 # A throwaway tmux server, -L chkpoll, runs the loop; ssh is a stub on PATH
 # that logs the time each poll starts, and the options of each `ridden` poll
-# and `live` poll. Takes about 30 s. Changes nothing
-# outside its temporary directory; kills only its own server and its own sleep.
+# and `live` poll. `ssh -G` names `ridden`'s master socket
+# /tmp/crustasium-chkpoll-PID, which the check listens on and removes. Takes
+# about 35 s. Changes nothing else outside its temporary directory; kills only
+# its own server, sleep and listener.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
 (( $# == 0 )) || { usage >&2; exit 2; }
@@ -24,7 +28,8 @@ source "$(dirname "$0")/lib.sh"
 f() { tmux_on chkpoll "$@"; }
 claim_server chkpoll
 scratch chkpoll
-cleanup() { f ls >/dev/null 2>&1 && f kill-server; kill $live 2>/dev/null; rm -rf "$run"; }
+master=/tmp/crustasium-chkpoll-$$
+cleanup() { f ls >/dev/null 2>&1 && f kill-server; kill $live $listener 2>/dev/null; rm -rf "$run" "$master"; }
 trap cleanup EXIT
 cache=$run/cache
 mkdir "$cache"; mkfifo "$cache/kick"
@@ -33,13 +38,15 @@ mkdir "$cache"; mkfifo "$cache/kick"
 cat >"$run/bin/ssh" <<STUB
 #!/bin/sh
 for a; do host=\$prev; prev=\$a; done
+# -G, which connects to nothing: the path of the master's socket
+case " \$* " in *" -G "*) echo "controlpath $master"; exit 0 ;; esac
 case "\$host" in live|ridden) echo "\$*" >"$run/\$host.args" ;; esac
 perl -MTime::HiRes=time -e 'printf "%.3f %s\n", time, shift' "\$host" >>"$run/ssh.log"
 case "\$host" in
   live) [ -e "$run/live.down" ] && exit 255; cat "$run/live.out" ;;
   late) sleep 2; cat "$run/live.out" ;;
   dead) sleep 3; exit 255 ;;
-  ridden) exit 255 ;; # as ssh with no master, ProxyCommand=false
+  ridden) [ -S "$master" ] || exit 255; cat "$run/live.out" ;;
 esac
 STUB
 chmod +x "$run/bin/ssh"
@@ -97,7 +104,20 @@ check "a host that does not answer is marked down within its timeout" down dead
 printf '[[host]]\nname = "ridden"\nssh = "ridden"\nlogin = false\n' >>"$run/hosts.toml"
 wait_for "ridden marked down" 4 down ridden
 check "a host with no login and no master is marked down" down ridden
+sleep 2.5 # two intervals of its poll
+check "and no ssh is started to poll it" test "$(polls_of ridden)" = 0
+perl -MIO::Socket::UNIX -e 'my $s = IO::Socket::UNIX->new(Listen => 64, Local => shift) or die; 1 while $s->accept' "$master" &
+listener=$!
+wait_for "ridden's session listed" 4 listed_up ridden
+check "once its master is open it is polled and listed" listed_up ridden
 check "its poll rules out a connection of ssh's own" grep -q 'ControlMaster=no -o ProxyCommand=false' "$run/ridden.args"
+# the listener gone, its socket stays, as a master killed leaves it
+kill $listener
+wait $listener 2>/dev/null
+wait_for "ridden marked down again" 4 down ridden
+n=$(polls_of ridden)
+sleep 2.5
+check "with its master gone it is marked down, and not polled" test "$(polls_of ridden)" = "$n"
 check "a host that may be logged in to has a master made" grep -q 'ControlMaster=auto' "$run/live.args"
 
 # live stops answering: marked down within one interval (1 s) and one poll

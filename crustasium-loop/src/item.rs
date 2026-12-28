@@ -1,7 +1,7 @@
 //! The sidebar's rows, parsed once where a gather is rendered, for `serve` to
 //! read what is on show and `screen` to draw. The rows' tab fields, in the
 //! order they come, are set out in `frames`; the bytes are what
-//! `crustasium` reads from `rows.N`.
+//! `crustasium` reads from `rows.0`.
 
 /// the fields `jump` takes of an item: ssh host, pane, relay session,
 /// session id

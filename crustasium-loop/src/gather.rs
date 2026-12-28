@@ -8,13 +8,18 @@ use crate::json::{self, Value};
 use crate::session::Session;
 use crate::sessions::{self, Sources};
 use std::collections::HashMap;
+use std::ffi::OsString;
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
+
+/// how long `Polls` keeps the workstation's HEAD before reading it again
+const HEAD_EVERY: Duration = Duration::from_secs(10);
 
 /// ServerAlive drops a master connection to a host gone quiet within 4s,
 /// where ConnectTimeout does not reach a call made over an existing master;
@@ -31,6 +36,11 @@ const SSH_OPTS: [&str; 10] = [
     "-o",
     "ControlPath=/tmp/crustasium-%C",
 ];
+
+/// where every master connection's socket is, and how its name begins, as
+/// the `ControlPath`s of `SSH_OPTS`, `crustasium` and `ssh-tmux` put it
+const MASTER_DIR: &str = "/tmp";
+const MASTER_PREFIX: &str = "crustasium-";
 
 /// run on each remote host, one ssh call, in three parts split by \036: its
 /// sessions; the pane of the client this workstation's `ssh-tmux` relay holds
@@ -161,22 +171,24 @@ impl Update {
     /// host's name can reach it, and its failure stands until an update or
     /// `install.sh` clears it
     fn local() -> Option<Update> {
-        Update::read(&updates_dir().join("local"), None, false)
+        Update::read(&updates_dir().join("local"), None, None)
     }
 
     /// the update of the hosts file's host `name`
-    fn of_host(name: &str, matching: bool) -> Option<Update> {
+    fn of_host(name: &str, matched_at: Option<SystemTime>) -> Option<Update> {
         let dir = updates_dir();
         let unfinished = dir.join("unfinished").join(name);
-        Update::read(&dir.join("hosts").join(name), Some(&unfinished), matching)
+        Update::read(&dir.join("hosts").join(name), Some(&unfinished), matched_at)
     }
 
     /// the update `file` and the marker `unfinished` record, if any. A run
     /// under way comes first; one that has gone without saying how it ended
     /// counts as none. The marker holds the last failure's reason, and stands
-    /// whatever the host's commit is. Any other failure of a host `matching`
-    /// the workstation is over, and its file removed
-    fn read(file: &Path, unfinished: Option<&Path>, matching: bool) -> Option<Update> {
+    /// whatever the host's commit is. Any other failure of a host matching
+    /// the workstation is over, and its file removed: `matched_at` is when the
+    /// HEAD it was found to match was read, and a failure recorded since then
+    /// stands, as that HEAD may have moved
+    fn read(file: &Path, unfinished: Option<&Path>, matched_at: Option<SystemTime>) -> Option<Update> {
         let text = std::fs::read_to_string(file).unwrap_or_default();
         let (state, reason) = text.split_once('\n').unwrap_or((&text, ""));
         if let Some(pid) = state.strip_prefix("updating ")
@@ -190,7 +202,7 @@ impl Update {
             return Some(Update::Unfinished(drawable(&why)));
         }
         match state {
-            "failed" if matching => {
+            "failed" if matched_at.is_some_and(|read_at| written_before(file, read_at)) => {
                 let _ = std::fs::remove_file(file);
                 None
             }
@@ -198,6 +210,13 @@ impl Update {
             _ => None,
         }
     }
+}
+
+/// whether `file` was last written before `time`; not, where that is not known
+fn written_before(file: &Path, time: SystemTime) -> bool {
+    std::fs::metadata(file)
+        .and_then(|meta| meta.modified())
+        .is_ok_and(|written| written < time)
 }
 
 /// where `crustasium update` keeps its files
@@ -320,17 +339,17 @@ pub fn standings_table() -> String {
 
 /// `gather`, of `remotes`
 fn gather_from(remotes: &[Remote]) -> Vec<Host> {
-    let on_show = on_show();
+    let (on_show, panes) = on_show_and_panes();
     let command = remote_command(&workstation());
     let head = Head::read();
     thread::scope(|scope| {
         let polls: Vec<_> = remotes
             .iter()
-            .map(|remote| (remote, scope.spawn(|| remote.poll(&command))))
+            .map(|remote| (remote, scope.spawn(|| remote.poll(&command, &mut Master::default()))))
             .collect();
         let mut hosts = vec![Host::local(
             &on_show,
-            sessions::read(&Sources::from_env()),
+            sessions::read(&Sources::from_env(), &panes),
         )];
         for (remote, poll) in polls {
             let answer = poll.join().unwrap_or(Answer::Down);
@@ -344,7 +363,7 @@ fn gather_from(remotes: &[Remote]) -> Vec<Host> {
 pub enum Wake {
     /// a line through the kick fifo that asks for a gather
     Kick,
-    /// a remote's poll ended
+    /// a remote's poll ended with another answer than the one kept
     Answer,
 }
 
@@ -357,7 +376,10 @@ pub struct Polls {
     every: Duration,
     /// rung by a kick; each poll waits on it between polls
     kicks: Arc<Kicks>,
-    /// where each poll's end is reported to the loop
+    /// the workstation's HEAD, read on a thread of its own, so no gather
+    /// starts git to read it
+    head: Arc<Mutex<Option<Head>>>,
+    /// where each changed answer is reported to the loop
     wake: Sender<Wake>,
     /// the value of the cache's `jumped`, read as `crustasium-loop` reads it
     jumped: Arc<dyn Fn() -> String + Send + Sync>,
@@ -378,7 +400,7 @@ struct Kept {
 }
 
 /// What one poll of a remote found.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 enum Answer {
     /// no poll has ended yet
     Unanswered,
@@ -428,6 +450,8 @@ const SHA_HEX_LEN: usize = 40;
 struct Head {
     checkout: PathBuf,
     commit: String,
+    /// taken before the commit was read
+    read_at: SystemTime,
 }
 
 impl Head {
@@ -437,33 +461,57 @@ impl Head {
         let home = std::env::var_os("HOME")?;
         let script = PathBuf::from(home).join(".local/bin/crustasium-sessions");
         let checkout = std::fs::canonicalize(script).ok()?.parent()?.parent()?.to_path_buf();
+        let read_at = SystemTime::now();
         let commit = output(Command::new("git").arg("-C").arg(&checkout).args(["rev-parse", "HEAD"]));
         let commit = commit.trim().to_string();
-        (!commit.is_empty()).then_some(Head { checkout, commit })
+        (!commit.is_empty()).then_some(Head { checkout, commit, read_at })
     }
 
     /// how a host at `commit` stands against this HEAD; none where they match.
-    /// A commit this checkout does not hold counts as diverged, and is asked
-    /// again at the next gather, since a fetch can bring it. What git did
-    /// resolve is kept per pair of commits, which never changes, as a gather
-    /// asks every second
+    /// A commit this checkout does not hold counts as diverged, until
+    /// `retry_unresolved` finds it. What git said is kept per pair of commits,
+    /// as a gather asks every second
     fn standing(&self, commit: &str) -> Option<Standing> {
         let key = (self.commit.clone(), commit.to_string());
-        if let Some(&kept) = Head::kept().get(&key) {
-            return kept;
-        }
-        let standing = match self.compare(commit) {
+        let kept = Head::kept().get_mut(&key).map(|kept| {
+            kept.asked = true;
+            kept.compared
+        });
+        match kept.unwrap_or_else(|| self.compare_and_keep(commit)) {
             Compared::Same => None,
             Compared::Differs(standing) => Some(standing),
-            Compared::Unresolved => return Some(Standing::Diverged),
-        };
-        Head::kept().insert(key, standing);
-        standing
+            Compared::Unresolved => Some(Standing::Diverged),
+        }
     }
 
-    /// the standings kept, by (HEAD, a host's commit)
-    fn kept() -> MutexGuard<'static, HashMap<(String, String), Option<Standing>>> {
-        static KEPT: OnceLock<Mutex<HashMap<(String, String), Option<Standing>>>> = OnceLock::new();
+    /// asks git how `commit` stands against this HEAD, and keeps what it says
+    fn compare_and_keep(&self, commit: &str) -> Compared {
+        let compared = self.compare(commit);
+        let key = (self.commit.clone(), commit.to_string());
+        Head::kept().insert(key, Comparison { compared, asked: false });
+        compared
+    }
+
+    /// asks git again about each commit it could not resolve, since a fetch
+    /// can bring it, and forgets those no gather has asked about since the
+    /// last time
+    fn retry_unresolved(&self) {
+        let unresolved: Vec<String> = {
+            let mut kept = Head::kept();
+            kept.retain(|_, k| k.compared != Compared::Unresolved || k.asked);
+            kept.iter()
+                .filter(|((head, _), k)| *head == self.commit && k.compared == Compared::Unresolved)
+                .map(|((_, commit), _)| commit.clone())
+                .collect()
+        };
+        for commit in unresolved {
+            self.compare_and_keep(&commit);
+        }
+    }
+
+    /// what git has said, by (HEAD, a host's commit)
+    fn kept() -> MutexGuard<'static, HashMap<(String, String), Comparison>> {
+        static KEPT: OnceLock<Mutex<HashMap<(String, String), Comparison>>> = OnceLock::new();
         lock(KEPT.get_or_init(Default::default))
     }
 
@@ -496,7 +544,15 @@ impl Head {
     }
 }
 
+/// What git has said of a pair of commits.
+struct Comparison {
+    compared: Compared,
+    /// a gather has asked for it since it was compared
+    asked: bool,
+}
+
 /// What git made of a host's commit against HEAD.
+#[derive(Clone, Copy, PartialEq)]
 enum Compared {
     Same,
     Differs(Standing),
@@ -558,16 +614,35 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// the workstation's HEAD, read now, and again every `HEAD_EVERY` on a thread
+/// of its own
+fn kept_head() -> Arc<Mutex<Option<Head>>> {
+    let head = Arc::new(Mutex::new(Head::read()));
+    let kept = head.clone();
+    thread::spawn(move || {
+        loop {
+            thread::sleep(HEAD_EVERY);
+            let read = Head::read();
+            if let Some(read) = &read {
+                read.retry_unresolved();
+            }
+            *lock(&kept) = read;
+        }
+    });
+    head
+}
+
 impl Polls {
     /// polls of the hosts file's hosts, each again `every` after it ended;
-    /// each answer that arrives sends `wake` a `Wake::Answer`. `jumped` reads
-    /// the cache's `jumped`
+    /// each answer that differs from its host's last sends `wake` a
+    /// `Wake::Answer`. `jumped` reads the cache's `jumped`
     pub fn new(
         every: Duration,
         wake: Sender<Wake>,
         jumped: impl Fn() -> String + Send + Sync + 'static,
     ) -> Polls {
         Polls {
+            head: kept_head(),
             polled: Mutex::new(Vec::new()),
             command: Arc::new(remote_command(&workstation())),
             every,
@@ -592,12 +667,12 @@ impl Polls {
     pub fn gather(&self) -> Gathered {
         let began = Instant::now();
         let mut since = Since { began, jumped: (self.jumped)() };
-        let on_show = on_show();
+        let (on_show, panes) = on_show_and_panes();
         let mut hosts = vec![Host::local(
             &on_show,
-            sessions::read(&Sources::from_env()),
+            sessions::read(&Sources::from_env(), &panes),
         )];
-        let head = Head::read();
+        let head = lock(&self.head);
         let mut started = lock(&self.polled);
         self.sync(&mut started);
         for polled in started.iter() {
@@ -631,8 +706,9 @@ impl Polls {
     }
 
     /// `remote`'s poll, running: after each poll ends it waits `every` before
-    /// the next, or less if a kick comes, and sends `Wake::Answer` each time.
-    /// Ends once the host is no longer listed, or the loop has gone
+    /// the next, or less if a kick comes, and sends `Wake::Answer` when the
+    /// answer differs from the one kept. Ends once the host is no longer
+    /// listed, or the loop has gone
     fn start(&self, remote: Remote) -> Polled {
         let polled = Polled {
             remote: remote.clone(),
@@ -647,13 +723,20 @@ impl Polls {
         let (command, every) = (self.command.clone(), self.every);
         let (kicks, wake, jumped) = (self.kicks.clone(), self.wake.clone(), self.jumped.clone());
         thread::spawn(move || {
+            let mut master = Master::default();
             while !stopped.load(Ordering::Relaxed) {
                 // a kick during a poll is one the answer may not have seen
                 let seen = kicks.count();
                 let (began, jumped) = (Instant::now(), jumped());
-                let answer = remote.poll(&command);
-                *lock(&kept) = Kept { answer, since: Since { began, jumped } };
-                if wake.send(Wake::Answer).is_err() {
+                let answer = remote.poll(&command, &mut master);
+                let new = Kept { answer, since: Since { began, jumped } };
+                let changed = {
+                    let mut kept = lock(&kept);
+                    let changed = kept.answer != new.answer;
+                    *kept = new;
+                    changed
+                };
+                if changed && wake.send(Wake::Answer).is_err() {
                     return;
                 }
                 kicks.wait_past(seen, every);
@@ -664,43 +747,67 @@ impl Polls {
 }
 
 /// what the frame's right pane shows, from its pane on the usual tmux and
-/// the ssh host its window relays, if it does
-fn on_show() -> OnShow {
-    let Some(tty) = frame_main_tty() else {
-        return OnShow::Nothing;
-    };
-    let shown = output(
-        Command::new("tmux")
-            .args(["display", "-p", "-c", &tty, "#{pane_id} #{@ssh_tmux}"])
-            .env_remove("TMUX")
-            .env_remove("TMUX_PANE"),
-    );
-    let line = shown.lines().next().unwrap_or_default().trim();
-    let (pane, host) = line.split_once([' ', '\t']).unwrap_or((line, ""));
-    match (pane, host.trim()) {
+/// the ssh host its window relays, if it does, and that tmux's panes as
+/// `sessions::read` takes them: asked of it in one command
+fn on_show_and_panes() -> (OnShow, String) {
+    let mut command = sessions::list_panes();
+    if let Some(tty) = frame_main_tty() {
+        // the display last: a command that fails ends the ones after it
+        command.args([";", "list-panes", "-a", "-F", "near\t#{window_id}\t#{pane_last}\t#{pane_id}"]);
+        command.args([";", "display", "-p", "-c", &tty, "shown\t#{pane_id}\t#{@ssh_tmux}"]);
+    }
+    let listed = output(&mut command);
+    let (panes, near, shown) = split_listing(&listed);
+    let (pane, host) = shown.split_once('\t').unwrap_or((shown, ""));
+    let on_show = match (pane, host.trim()) {
         ("", _) => OnShow::Nothing,
         (pane, "") => OnShow::Local {
             shown: pane.to_string(),
-            beside: beside(pane),
+            beside: beside(pane, &near),
         },
         (_, host) => OnShow::Relay(host.to_string()),
-    }
+    };
+    (on_show, panes)
 }
 
-/// the other panes of pane `pane`'s window in the usual tmux, the one last
-/// active there first
-fn beside(pane: &str) -> Vec<String> {
-    let panes = output(
-        Command::new("tmux")
-            .args(["list-panes", "-t", pane, "-F", "#{pane_last} #{pane_id}"])
-            .env_remove("TMUX")
-            .env_remove("TMUX_PANE"),
-    );
-    let mut others: Vec<(&str, &str)> = panes
-        .lines()
-        .filter_map(|line| line.split_once(' '))
-        .filter(|&(_, p)| p != pane)
+/// what `on_show_and_panes`'s command printed, apart: the panes' lines, and,
+/// less their tags, the `near` lines and the `shown` one, empty if there is none
+fn split_listing(listed: &str) -> (String, Vec<&str>, &str) {
+    let (mut panes, mut near, mut shown) = (String::new(), Vec::new(), "");
+    for line in listed.lines() {
+        if let Some(line) = line.strip_prefix("near\t") {
+            near.push(line);
+        } else if let Some(line) = line.strip_prefix("shown\t") {
+            shown = line;
+        } else {
+            panes.push_str(line);
+            panes.push('\n');
+        }
+    }
+    (panes, near, shown)
+}
+
+/// the other panes of pane `pane`'s window, the one last active there first,
+/// from `near`, a line a pane of its window, its `pane_last` and its id, split
+/// by tabs
+fn beside(pane: &str, near: &[&str]) -> Vec<String> {
+    let near: Vec<(&str, &str, &str)> = near
+        .iter()
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            Some((fields.next()?, fields.next()?, fields.next()?))
+        })
         .collect();
+    let Some(&(window, ..)) = near.iter().find(|&&(.., id)| id == pane) else {
+        return Vec::new();
+    };
+    let mut others: Vec<(&str, &str)> = Vec::new();
+    for &(_, last, id) in near.iter().filter(|&&(w, _, id)| w == window && id != pane) {
+        // a window linked into two sessions is listed in each
+        if !others.iter().any(|&(_, other)| other == id) {
+            others.push((last, id));
+        }
+    }
     // pane_last is 1 for the pane last active in the window; the sort is
     // stable, so the rest keep tmux's order
     others.sort_by_key(|&(last, _)| last != "1");
@@ -823,27 +930,55 @@ impl Remote {
             sessions: Vec::new(),
             health: Health::default(),
         };
-        let mut matching = false;
         if let Answer::Up { sessions, client_pane, facts } = answer {
             if on_show.relays(&self.ssh_host) {
                 host.on_show = client_pane.clone();
             }
             host.sessions = listed(sessions.clone(), host.on_show.as_deref());
             host.health = Health::of(facts.as_ref(), head);
-            matching = head.is_some() && host.health.standing.is_none();
         }
-        host.health.update = Update::of_host(&self.name, matching);
+        // only a host that answered can be found to match
+        let answered = matches!(answer, Answer::Up { .. });
+        let matched_at = head
+            .filter(|_| answered && host.health.standing.is_none())
+            .map(|head| head.read_at);
+        host.health.update = Update::of_host(&self.name, matched_at);
         host
     }
 
     /// what the host answers: its sessions, and the pane of its client held
     /// by this workstation's relay; down if ssh failed. One master
-    /// connection per host, so a poll is not a login
-    fn poll(&self, command: &str) -> Answer {
+    /// connection per host, so a poll is not a login. A host that may not be
+    /// logged in to is down, with no ssh to poll it, while `master` finds
+    /// none
+    fn poll(&self, command: &str, master: &mut Master) -> Answer {
+        if !self.login && !master.listening(master_sockets, || self.control_path()) {
+            return Answer::Down;
+        }
         match self.ssh_stdout(command) {
             Some(out) => Answer::from_output(&out),
             None => Answer::Down,
         }
+    }
+
+    /// ssh with a poll's options, to name the host and what to run on it
+    fn ssh(&self) -> Command {
+        let master: [&str; 4] = if self.login {
+            ["-o", "ControlMaster=auto", "-o", "ControlPersist=60"]
+        } else {
+            ["-o", "ControlMaster=no", "-o", "ProxyCommand=false"]
+        };
+        let mut ssh = Command::new("ssh");
+        ssh.args(SSH_OPTS).args(master);
+        ssh
+    }
+
+    /// the socket of the host's master connection, as ssh names it from its
+    /// configuration; `-G` prints that and connects to nothing
+    fn control_path(&self) -> Option<PathBuf> {
+        let config = output(self.ssh().args(["-G", &self.ssh_host]));
+        let path = config.lines().find_map(|line| line.strip_prefix("controlpath "))?;
+        Some(PathBuf::from(path))
     }
 
     /// what `command` prints on the host, if ssh succeeded. A host that may
@@ -851,14 +986,8 @@ impl Remote {
     /// reached only through its master, as `ProxyCommand=false` fails any
     /// connection of ssh's own before it is made
     fn ssh_stdout(&self, command: &str) -> Option<String> {
-        let master: [&str; 4] = if self.login {
-            ["-o", "ControlMaster=auto", "-o", "ControlPersist=60"]
-        } else {
-            ["-o", "ControlMaster=no", "-o", "ProxyCommand=false"]
-        };
-        let output = Command::new("ssh")
-            .args(SSH_OPTS)
-            .args(master)
+        let output = self
+            .ssh()
             .args([&self.ssh_host, command])
             .stdin(Stdio::null())
             .stderr(Stdio::null())
@@ -869,6 +998,60 @@ impl Remote {
             .success()
             .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
     }
+}
+
+/// The master connection of a host that may not be logged in to, as its poll
+/// last found it.
+#[derive(Default)]
+struct Master {
+    /// the master sockets there were when ssh last said where `socket` is
+    seen: Vec<OsString>,
+    socket: Option<PathBuf>,
+}
+
+impl Master {
+    /// whether a master listens for the host. Its socket's name is asked of
+    /// ssh, through `control_path`, only once a socket has come or gone since
+    /// ssh last gave it, and while there is any among `sockets`, so with no
+    /// master anywhere ssh is not started at all, and a name that has
+    /// changed, as with this host's own name, is found when the master under
+    /// it appears. Where ssh gives none, it is asked again the next time
+    fn listening(
+        &mut self,
+        sockets: impl FnOnce() -> Vec<OsString>,
+        control_path: impl FnOnce() -> Option<PathBuf>,
+    ) -> bool {
+        let up = |socket: &Option<PathBuf>| {
+            socket.as_ref().is_some_and(|path| UnixStream::connect(path).is_ok())
+        };
+        if up(&self.socket) {
+            return true;
+        }
+        let sockets = sockets();
+        if sockets.is_empty() || sockets == self.seen {
+            return false;
+        }
+        let Some(path) = control_path() else {
+            return false;
+        };
+        self.seen = sockets;
+        self.socket = Some(path);
+        up(&self.socket)
+    }
+}
+
+/// the names of the master sockets there are, in order
+fn master_sockets() -> Vec<OsString> {
+    let Ok(entries) = std::fs::read_dir(MASTER_DIR) else {
+        return Vec::new();
+    };
+    let mut names: Vec<OsString> = entries
+        .flatten()
+        .map(|entry| entry.file_name())
+        .filter(|name| name.as_encoded_bytes().starts_with(MASTER_PREFIX.as_bytes()))
+        .collect();
+    names.sort();
+    names
 }
 
 impl Answer {
@@ -931,6 +1114,24 @@ fn listed(sessions: Vec<Value>, on_show: Option<&str>) -> Vec<Session> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn splits_the_panes_from_the_lines_tagged_near_and_shown() {
+        let listed = "%1\tone\nnear\t@1\t0\t%1\n%2\ttwo\nshown\t%1\thost\n";
+        let (panes, near, shown) = split_listing(listed);
+        assert_eq!(panes, "%1\tone\n%2\ttwo\n");
+        assert_eq!(near, ["@1\t0\t%1"]);
+        assert_eq!(shown, "%1\thost");
+        assert_eq!(split_listing(""), (String::new(), Vec::new(), ""));
+    }
+
+    #[test]
+    fn beside_a_pane_are_its_windows_others_the_one_last_active_first() {
+        let near = ["@1\t0\t%1", "@1\t0\t%2", "@1\t1\t%3", "@2\t1\t%4", "@1\t1\t%3"];
+        assert_eq!(beside("%1", &near), ["%3", "%2"]);
+        assert!(beside("%4", &near).is_empty());
+        assert!(beside("%9", &near).is_empty());
+    }
 
     #[test]
     fn a_gather_is_no_newer_than_the_oldest_part_the_frame_shows() {
@@ -1009,6 +1210,46 @@ mod tests {
         assert_eq!(sanitized("glen's mac-1"), "glen_s_mac_1");
         assert_eq!(sanitized(""), "");
         assert_eq!(sanitized("café"), "caf__");
+    }
+
+    #[test]
+    fn a_masters_path_is_asked_again_until_ssh_gives_it_and_never_with_no_socket() {
+        let dir = crate::tempdir::Dir::new();
+        let path = dir.path().join("m");
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let sockets = || vec![OsString::from("crustasium-x")];
+        let mut master = Master::default();
+        assert!(!master.listening(Vec::new, || panic!("asked with no socket")));
+        assert!(!master.listening(sockets, || None));
+        assert!(master.listening(sockets, || Some(path.clone())));
+        // every master gone, the one last found among them
+        drop(listener);
+        assert!(!master.listening(Vec::new, || panic!("asked with no socket")));
+    }
+
+    #[test]
+    fn a_masters_path_once_given_is_asked_again_only_when_the_sockets_change() {
+        let dir = crate::tempdir::Dir::new();
+        let (dead, open) = (dir.path().join("dead"), dir.path().join("open"));
+        let _listener = std::os::unix::net::UnixListener::bind(&open).unwrap();
+        let sockets = |name: &'static str| move || vec![OsString::from(name)];
+        let mut master = Master::default();
+        assert!(!master.listening(sockets("crustasium-a"), || Some(dead)));
+        assert!(!master.listening(sockets("crustasium-a"), || panic!("asked with the same sockets")));
+        assert!(master.listening(sockets("crustasium-b"), || Some(open.clone())));
+    }
+
+    #[test]
+    fn a_failure_newer_than_the_head_a_host_matches_is_kept() {
+        let file = std::env::temp_dir().join(format!("failed-mark-{}", std::process::id()));
+        std::fs::write(&file, "failed\nwhy\n").unwrap();
+        let written = std::fs::metadata(&file).unwrap().modified().unwrap();
+        let second = Duration::from_secs(1);
+        let kept = Update::read(&file, None, Some(written - second));
+        assert_eq!(kept, Some(Update::Failed("why".into())));
+        assert!(file.exists());
+        assert_eq!(Update::read(&file, None, Some(written + second)), None);
+        assert!(!file.exists());
     }
 
     #[test]

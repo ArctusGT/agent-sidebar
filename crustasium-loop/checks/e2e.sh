@@ -53,6 +53,12 @@ case "\$host" in
 esac
 EOF
 chmod +x "$run/bin/ssh"
+# counts the gathers by the one listing of every process each makes, as rows.0,
+# written only when it changes, does not show them
+printf '#!/bin/sh\n[ "$*" = "-A -o ppid= -o tty= -o args=" ] && echo >>"%s"\nexec %s "$@"\n' \
+  "$run/gathers" "$(command -v ps)" >"$run/bin/ps"
+chmod +x "$run/bin/ps"
+: >"$run/gathers"
 now=$(date +%s)
 printf '{"session_id":"00000000-0000-4000-8000-0000000000f1","pid":1,"cwd":"/r/remote1","repo":"/r/remote1","tmux_pane":"%%71","entrypoint":"cli","state":"idle","since":%d,"name":"remote one","subagents":0,"context":null}\n{"session_id":"00000000-0000-4000-8000-0000000000f2","pid":1,"cwd":"/r/remote2","repo":"/r/remote2","tmux_pane":"%%72","entrypoint":"cli","state":"idle","since":%d,"name":"remote two","subagents":0,"context":null}\n\036%%71\n' "$now" "$now" >"$run/fake.out"
 CLAUDE_SIDEBAR_HOSTS=$run/hosts.toml
@@ -112,8 +118,8 @@ line_of() { perl -0ne 'BEGIN { $n = shift } chomp; @f = split /\t/, $_, 8; if ($
 key() { f send-keys -t "$side" "$@"; }
 bytes() { f send-keys -l -t "$side" "$1"; }
 cursor_is() { [[ $(cursor) == "$1" ]]; }
-# the cache file's modification time to the fraction; GNU stat first, BSD after
-mtime() { stat -c %.9Y "$cache/rows.0" 2>/dev/null || stat -f %Fm "$cache/rows.0" 2>/dev/null; }
+# the gathers begun so far
+gathers() { wc -l <"$run/gathers" | tr -d ' '; }
 wait_rows() { # $1 perl regex rows.0 must match, $2 seconds; prints the time it took
   local t0=$EPOCHREALTIME
   while ! perl -0777 -ne "exit !(/$1/)" "$cache/rows.0" 2>/dev/null; do
@@ -133,8 +139,8 @@ wait_for() {
     sleep 0.02
   done
 }
-# rows.0 written since $m was read
-rewritten() { local now; now=$(mtime); [[ -n $now && $now != "$m" ]]; }
+# a gather begun since $m was read, and given 200 ms to end
+gathered() { (( $(gathers) > m )) && sleep 0.2; }
 
 wait_rows 'remote two' 10 >/dev/null || { echo "FAIL  timed out waiting for the first rows"; fail=1; }
 sleep 1.5
@@ -153,9 +159,9 @@ check "no tagged file in the cache" test ! -e "$cache/tagged"
 # a shell beside pane a, in its window and with the focus, keeps a's entry on
 # show, as pin-shown takes the entry on show
 shell=$(w split-window -P -F '#{pane_id}' -t "$pane_a" 'sleep 3600')
-m=$(mtime)
+m=$(gathers)
 cmd kick
-wait_for "a gather with the shell focused" 3 rewritten
+wait_for "a gather with the shell focused" 3 gathered
 check "a shell beside pane a keeps a's entry on show" \
   perl -0ne 'BEGIN { $p = shift } chomp; @f = split /\t/, $_, -1; $on = $f[1] if $f[5] eq "1";
     END { exit !($on eq $p) }' \
@@ -183,7 +189,7 @@ check "unsetting it clears the mark within two gathers" test "${took% ms}" -lt 2
 check "b's entry is byte-identical to before" test "$(item_of bbbbbbbb-0000-4000-8000-000000000002)" = "$b_before"
 
 # a kick, just after a gather: the change shows at once, not at the next second
-m=$(mtime); wait_for "a gather" 8 rewritten
+m=$(gathers); wait_for "a gather" 8 gathered
 state aaaaaaaa-0000-4000-8000-000000000001 "$pane_a" working "$run/ra"
 cmd kick
 took=$(wait_rows 'working' 2)
@@ -297,14 +303,14 @@ check "pick 1 with no sidebar moves the client to pane a" test "$(client | cut -
 # ends after the jump to pane b; `pick` puts the cursor on b's item at once,
 # and the gather that saw a on show does not take it back
 hosts fake slow
-m=$(mtime); wait_for "a gather" 8 rewritten  # a gather done
+m=$(gathers); wait_for "a gather" 8 gathered  # a gather done
 sleep 1.5                                                     # the next one under way, held by slow
 w switch-client -t "$pane_a"; w select-pane -t "$pane_a"
 cmd kick
 sleep 3                                                       # rows show pane a, cursor on 1
 before=$(cursor)
 check "the cursor was on a's item, 1, before the jump" test "$before" = 1
-m=$(mtime); wait_for "a gather" 8 rewritten
+m=$(gathers); wait_for "a gather" 8 gathered
 sleep 2                                                       # mid-gather again
 cmd pick 2
 sleep 0.3
@@ -317,7 +323,7 @@ check "a jump during a gather puts the cursor on its entry at once, and it stays
 # an unreachable host: shown within one ConnectTimeout (3 s) of its first
 # gather, while the other hosts and this one keep updating
 hosts fake down
-m=$(mtime); wait_for "a gather" 8 rewritten
+m=$(gathers); wait_for "a gather" 8 gathered
 cmd kick
 took=$(wait_rows 'unreachable' 6)
 echo "      kick to unreachable shown: $took"
