@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 /// how long `Polls` keeps the workstation's HEAD before reading it again
 const HEAD_EVERY: Duration = Duration::from_secs(10);
@@ -171,11 +171,11 @@ impl Update {
     /// host's name can reach it, and its failure stands until an update or
     /// `install.sh` clears it
     fn local() -> Option<Update> {
-        Update::read(&updates_dir().join("local"), None, false)
+        Update::read(&updates_dir().join("local"), None, None)
     }
 
     /// the update of the hosts file's host `name`
-    fn of_host(name: &str, matching: bool) -> Option<Update> {
+    fn of_host(name: &str, matching: Option<SystemTime>) -> Option<Update> {
         let dir = updates_dir();
         let unfinished = dir.join("unfinished").join(name);
         Update::read(&dir.join("hosts").join(name), Some(&unfinished), matching)
@@ -185,8 +185,10 @@ impl Update {
     /// under way comes first; one that has gone without saying how it ended
     /// counts as none. The marker holds the last failure's reason, and stands
     /// whatever the host's commit is. Any other failure of a host `matching`
-    /// the workstation is over, and its file removed
-    fn read(file: &Path, unfinished: Option<&Path>, matching: bool) -> Option<Update> {
+    /// the workstation is over, and its file removed: `matching` is when the
+    /// HEAD it was found to match was read, and a failure recorded since then
+    /// stands, as that HEAD may have moved
+    fn read(file: &Path, unfinished: Option<&Path>, matching: Option<SystemTime>) -> Option<Update> {
         let text = std::fs::read_to_string(file).unwrap_or_default();
         let (state, reason) = text.split_once('\n').unwrap_or((&text, ""));
         if let Some(pid) = state.strip_prefix("updating ")
@@ -200,7 +202,7 @@ impl Update {
             return Some(Update::Unfinished(drawable(&why)));
         }
         match state {
-            "failed" if matching => {
+            "failed" if matching.is_some_and(|read_at| written_before(file, read_at)) => {
                 let _ = std::fs::remove_file(file);
                 None
             }
@@ -208,6 +210,13 @@ impl Update {
             _ => None,
         }
     }
+}
+
+/// whether `file` was last written before `time`; not, where that is not known
+fn written_before(file: &Path, time: SystemTime) -> bool {
+    std::fs::metadata(file)
+        .and_then(|meta| meta.modified())
+        .is_ok_and(|written| written < time)
 }
 
 /// where `crustasium update` keeps its files
@@ -441,6 +450,8 @@ const SHA_HEX_LEN: usize = 40;
 struct Head {
     checkout: PathBuf,
     commit: String,
+    /// taken before the commit was read
+    read_at: SystemTime,
 }
 
 impl Head {
@@ -450,9 +461,10 @@ impl Head {
         let home = std::env::var_os("HOME")?;
         let script = PathBuf::from(home).join(".local/bin/crustasium-sessions");
         let checkout = std::fs::canonicalize(script).ok()?.parent()?.parent()?.to_path_buf();
+        let read_at = SystemTime::now();
         let commit = output(Command::new("git").arg("-C").arg(&checkout).args(["rev-parse", "HEAD"]));
         let commit = commit.trim().to_string();
-        (!commit.is_empty()).then_some(Head { checkout, commit })
+        (!commit.is_empty()).then_some(Head { checkout, commit, read_at })
     }
 
     /// how a host at `commit` stands against this HEAD; none where they match.
@@ -904,14 +916,16 @@ impl Remote {
             sessions: Vec::new(),
             health: Health::default(),
         };
-        let mut matching = false;
+        let mut matching = None;
         if let Answer::Up { sessions, client_pane, facts } = answer {
             if on_show.relays(&self.ssh_host) {
                 host.on_show = client_pane.clone();
             }
             host.sessions = listed(sessions.clone(), host.on_show.as_deref());
             host.health = Health::of(facts.as_ref(), head);
-            matching = head.is_some() && host.health.standing.is_none();
+            if host.health.standing.is_none() {
+                matching = head.map(|head| head.read_at);
+            }
         }
         host.health.update = Update::of_host(&self.name, matching);
         host
@@ -1163,6 +1177,19 @@ mod tests {
         assert_eq!(sanitized("glen's mac-1"), "glen_s_mac_1");
         assert_eq!(sanitized(""), "");
         assert_eq!(sanitized("café"), "caf__");
+    }
+
+    #[test]
+    fn a_failure_newer_than_the_head_a_host_matches_is_kept() {
+        let file = std::env::temp_dir().join(format!("failed-mark-{}", std::process::id()));
+        std::fs::write(&file, "failed\nwhy\n").unwrap();
+        let written = std::fs::metadata(&file).unwrap().modified().unwrap();
+        let second = Duration::from_secs(1);
+        let kept = Update::read(&file, None, Some(written - second));
+        assert_eq!(kept, Some(Update::Failed("why".into())));
+        assert!(file.exists());
+        assert_eq!(Update::read(&file, None, Some(written + second)), None);
+        assert!(!file.exists());
     }
 
     #[test]
