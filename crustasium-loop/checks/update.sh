@@ -204,7 +204,8 @@ check "and it is still shown as not a checkout" grep -q '^pushed  not a checkout
 check "and none of its files changed" test "$(files)" = "$before"
 
 # --tmux: the summary to tmux's message line, the report to the log
-printf '#!/bin/sh\necho "$@" >>"%s/messages"\n' "$run" >"$run/bin/tmux"
+# no frame runs, so what asks for the frame's server fails
+printf '#!/bin/sh\n[ "$1" != -L ] || exit 1\necho "$@" >>"%s/messages"\n' "$run" >"$run/bin/tmux"
 chmod +x "$run/bin/tmux"
 update --tmux behind
 check "--tmux: the message line gets the summary" grep -q '^display-message behind: up to date at ' "$run/messages"

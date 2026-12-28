@@ -2,7 +2,8 @@
 # Check the frame's progress overlay, which `install-host --tmux` and `update
 # --tmux` (what the picker's :connect and :update run) report to: each step in
 # turn, then the outcome, then the overlay closes; an update's hosts each have
-# theirs, and an outcome stays while the next host's steps show; a failure's reason stays on show before it does; typing
+# theirs, and an outcome stays while the next host's steps show; with an overlay
+# nothing goes to the message line; a failure's reason stays on show before it does; typing
 # in the frame's right pane or its sidebar reaches the focused one while the
 # overlay shows, after a click on the overlay too; two jobs have a line each in
 # one overlay; a relay waiting on its login says so; and a job that dies says
@@ -69,6 +70,15 @@ echo \$\$ >$run/hangs.pid
 echo "@step linking"; exec sleep 60
 HOST
 
+# the stub tmux records what is put on the message line
+mv "$run/bin/tmux" "$run/bin/tmux.real"
+cat >"$run/bin/tmux" <<STUB
+#!/bin/sh
+[ "\$1" != display-message ] || echo "\$*" >>"$run/messages"
+exec "$run/bin/tmux.real" "\$@"
+STUB
+chmod +x "$run/bin/tmux"
+: >"$run/messages"
 # the gather an update makes: the hosts in $run/behind are marked behind
 rm "$run/bin/crustasium-loop"
 cat >"$run/bin/crustasium-loop" <<STUB
@@ -121,6 +131,7 @@ wait_for() { # $1 what, $2 seconds, then a command
 connect() { f run-shell -b "'$SIDEBAR' install-host --tmux $*"; }
 # run `update --tmux` from the frame's tmux, as the picker's :update does
 update() { f run-shell -b "env CLAUDE_SIDEBAR_HOSTS='$run/hosts.toml' '$run/share/bin/crustasium' update --tmux"; }
+no_message() { [[ ! -s $run/messages ]]; }
 
 # the frame: its right pane and its left, which stands for the sidebar, each
 # write what is typed to a file, and a client of it runs in a terminal of the
@@ -229,6 +240,7 @@ check "and the job is no longer recorded" test -z "$(ls "$run/state/crustasium/j
 kill "$(cat "$run/hangs.pid")" 2>/dev/null
 
 # an update of this workstation and two hosts, the first of which fails
+check "no install has put its summary on the message line" no_message
 echo "broken three" >"$run/behind"
 update
 wait_for "update: this workstation's step shows" 5 shows "local: building and linking"
@@ -251,6 +263,7 @@ done_at=$(now_ms)
 wait_for "then the overlay closes" 9 no_float
 shown=$(($(now_ms) - done_at))
 check "after showing that a few seconds (${shown}ms)" test "$shown" -ge 2500 -a "$shown" -lt 8000
+check "the update put no summary on the message line" no_message
 
 # where no host needs an update, the overlay says so
 : >"$run/behind"
@@ -258,5 +271,6 @@ update
 wait_for "no host to update: the overlay says so" 8 shows "no host to update"
 check "and no host has a line" not shows "three:"
 wait_for "the overlay closes" 14 no_float
+check "nothing on the message line" no_message
 
 exit $fail
