@@ -48,7 +48,7 @@ that rate, so this slice lowers the exposure and does not claim to end it.
   take the frames another way
 
 **Acceptance criteria:**
-- [ ] With hosts whose answers do not change, some answering and some
+- [x] With hosts whose answers do not change, some answering and some
       failing, the loop gathers no more than 12 times in 10 s
       (validated by: test)
 - [ ] A changed answer shows in the rows without waiting for the next

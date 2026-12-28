@@ -344,7 +344,7 @@ fn gather_from(remotes: &[Remote]) -> Vec<Host> {
 pub enum Wake {
     /// a line through the kick fifo that asks for a gather
     Kick,
-    /// a remote's poll ended
+    /// a remote's poll ended with another answer than the one kept
     Answer,
 }
 
@@ -357,7 +357,7 @@ pub struct Polls {
     every: Duration,
     /// rung by a kick; each poll waits on it between polls
     kicks: Arc<Kicks>,
-    /// where each poll's end is reported to the loop
+    /// where each changed answer is reported to the loop
     wake: Sender<Wake>,
     /// the value of the cache's `jumped`, read as `crustasium-loop` reads it
     jumped: Arc<dyn Fn() -> String + Send + Sync>,
@@ -378,7 +378,7 @@ struct Kept {
 }
 
 /// What one poll of a remote found.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 enum Answer {
     /// no poll has ended yet
     Unanswered,
@@ -560,8 +560,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Polls {
     /// polls of the hosts file's hosts, each again `every` after it ended;
-    /// each answer that arrives sends `wake` a `Wake::Answer`. `jumped` reads
-    /// the cache's `jumped`
+    /// each answer that differs from its host's last sends `wake` a
+    /// `Wake::Answer`. `jumped` reads the cache's `jumped`
     pub fn new(
         every: Duration,
         wake: Sender<Wake>,
@@ -631,8 +631,9 @@ impl Polls {
     }
 
     /// `remote`'s poll, running: after each poll ends it waits `every` before
-    /// the next, or less if a kick comes, and sends `Wake::Answer` each time.
-    /// Ends once the host is no longer listed, or the loop has gone
+    /// the next, or less if a kick comes, and sends `Wake::Answer` when the
+    /// answer differs from the one kept. Ends once the host is no longer
+    /// listed, or the loop has gone
     fn start(&self, remote: Remote) -> Polled {
         let polled = Polled {
             remote: remote.clone(),
@@ -652,8 +653,14 @@ impl Polls {
                 let seen = kicks.count();
                 let (began, jumped) = (Instant::now(), jumped());
                 let answer = remote.poll(&command);
-                *lock(&kept) = Kept { answer, since: Since { began, jumped } };
-                if wake.send(Wake::Answer).is_err() {
+                let new = Kept { answer, since: Since { began, jumped } };
+                let changed = {
+                    let mut kept = lock(&kept);
+                    let changed = kept.answer != new.answer;
+                    *kept = new;
+                    changed
+                };
+                if changed && wake.send(Wake::Answer).is_err() {
                     return;
                 }
                 kicks.wait_past(seen, every);

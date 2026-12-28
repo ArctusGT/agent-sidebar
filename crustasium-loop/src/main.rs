@@ -310,8 +310,8 @@ fn kicks(dir: &Path, events: Sender<Event>, wake: Sender<Wake>) -> io::Result<()
     Ok(())
 }
 
-/// gathers every second, or as soon as a kick comes or a remote's poll
-/// ends, and hands each gather to `send`, rendered, with the value `jumped`
+/// gathers every second, or as soon as a kick comes or a remote's answer
+/// changes, and hands each gather to `send`, rendered, with the value `jumped`
 /// had before the oldest part of what it shows began, and whether a kick
 /// came during it, so what it saw on show may already be gone. The change
 /// since the last gather is heard by a `Chime` kept across gathers, and played
