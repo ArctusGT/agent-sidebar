@@ -8,6 +8,8 @@ use crate::json::{self, Value};
 use crate::session::Session;
 use crate::sessions::{self, Sources};
 use std::collections::HashMap;
+use std::ffi::OsString;
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -34,6 +36,11 @@ const SSH_OPTS: [&str; 10] = [
     "-o",
     "ControlPath=/tmp/crustasium-%C",
 ];
+
+/// where every master connection's socket is, and how its name begins, as
+/// the `ControlPath`s of `SSH_OPTS`, `crustasium` and `ssh-tmux` put it
+const MASTER_DIR: &str = "/tmp";
+const MASTER_PREFIX: &str = "crustasium-";
 
 /// run on each remote host, one ssh call, in three parts split by \036: its
 /// sessions; the pane of the client this workstation's `ssh-tmux` relay holds
@@ -329,7 +336,7 @@ fn gather_from(remotes: &[Remote]) -> Vec<Host> {
     thread::scope(|scope| {
         let polls: Vec<_> = remotes
             .iter()
-            .map(|remote| (remote, scope.spawn(|| remote.poll(&command))))
+            .map(|remote| (remote, scope.spawn(|| remote.poll(&command, &mut Master::default()))))
             .collect();
         let mut hosts = vec![Host::local(
             &on_show,
@@ -697,11 +704,12 @@ impl Polls {
         let (command, every) = (self.command.clone(), self.every);
         let (kicks, wake, jumped) = (self.kicks.clone(), self.wake.clone(), self.jumped.clone());
         thread::spawn(move || {
+            let mut master = Master::default();
             while !stopped.load(Ordering::Relaxed) {
                 // a kick during a poll is one the answer may not have seen
                 let seen = kicks.count();
                 let (began, jumped) = (Instant::now(), jumped());
-                let answer = remote.poll(&command);
+                let answer = remote.poll(&command, &mut master);
                 let new = Kept { answer, since: Since { began, jumped } };
                 let changed = {
                     let mut kept = lock(&kept);
@@ -911,12 +919,37 @@ impl Remote {
 
     /// what the host answers: its sessions, and the pane of its client held
     /// by this workstation's relay; down if ssh failed. One master
-    /// connection per host, so a poll is not a login
-    fn poll(&self, command: &str) -> Answer {
+    /// connection per host, so a poll is not a login. A host that may not be
+    /// logged in to is down, with no ssh to poll it, while `master` finds
+    /// none
+    fn poll(&self, command: &str, master: &mut Master) -> Answer {
+        if !self.login && !master.listening(|| self.control_path()) {
+            return Answer::Down;
+        }
         match self.ssh_stdout(command) {
             Some(out) => Answer::from_output(&out),
             None => Answer::Down,
         }
+    }
+
+    /// ssh with a poll's options, to name the host and what to run on it
+    fn ssh(&self) -> Command {
+        let master: [&str; 4] = if self.login {
+            ["-o", "ControlMaster=auto", "-o", "ControlPersist=60"]
+        } else {
+            ["-o", "ControlMaster=no", "-o", "ProxyCommand=false"]
+        };
+        let mut ssh = Command::new("ssh");
+        ssh.args(SSH_OPTS).args(master);
+        ssh
+    }
+
+    /// the socket of the host's master connection, as ssh names it from its
+    /// configuration; `-G` prints that and connects to nothing
+    fn control_path(&self) -> Option<PathBuf> {
+        let config = output(self.ssh().args(["-G", &self.ssh_host]));
+        let path = config.lines().find_map(|line| line.strip_prefix("controlpath "))?;
+        Some(PathBuf::from(path))
     }
 
     /// what `command` prints on the host, if ssh succeeded. A host that may
@@ -924,14 +957,8 @@ impl Remote {
     /// reached only through its master, as `ProxyCommand=false` fails any
     /// connection of ssh's own before it is made
     fn ssh_stdout(&self, command: &str) -> Option<String> {
-        let master: [&str; 4] = if self.login {
-            ["-o", "ControlMaster=auto", "-o", "ControlPersist=60"]
-        } else {
-            ["-o", "ControlMaster=no", "-o", "ProxyCommand=false"]
-        };
-        let output = Command::new("ssh")
-            .args(SSH_OPTS)
-            .args(master)
+        let output = self
+            .ssh()
             .args([&self.ssh_host, command])
             .stdin(Stdio::null())
             .stderr(Stdio::null())
@@ -942,6 +969,52 @@ impl Remote {
             .success()
             .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
     }
+}
+
+/// The master connection of a host that may not be logged in to, as its poll
+/// last found it.
+#[derive(Default)]
+struct Master {
+    /// the master sockets there were when `socket` was asked of ssh
+    seen: Vec<OsString>,
+    socket: Option<PathBuf>,
+}
+
+impl Master {
+    /// whether a master listens for the host. Its socket's name is asked of
+    /// ssh, through `control_path`, only once a socket has come or gone since
+    /// it was last asked, so with no master anywhere ssh is not started at
+    /// all, and a name that has changed, as with this host's own name, is
+    /// found when the master under it appears
+    fn listening(&mut self, control_path: impl Fn() -> Option<PathBuf>) -> bool {
+        let up = |socket: &Option<PathBuf>| {
+            socket.as_ref().is_some_and(|path| UnixStream::connect(path).is_ok())
+        };
+        if up(&self.socket) {
+            return true;
+        }
+        let sockets = master_sockets();
+        if sockets == self.seen {
+            return false;
+        }
+        self.seen = sockets;
+        self.socket = control_path();
+        up(&self.socket)
+    }
+}
+
+/// the names of the master sockets there are, in order
+fn master_sockets() -> Vec<OsString> {
+    let Ok(entries) = std::fs::read_dir(MASTER_DIR) else {
+        return Vec::new();
+    };
+    let mut names: Vec<OsString> = entries
+        .flatten()
+        .map(|entry| entry.file_name())
+        .filter(|name| name.as_encoded_bytes().starts_with(MASTER_PREFIX.as_bytes()))
+        .collect();
+    names.sort();
+    names
 }
 
 impl Answer {
