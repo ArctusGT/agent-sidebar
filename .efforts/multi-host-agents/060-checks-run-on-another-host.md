@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** One command copies a checkout as it stands to another host, runs the check suite there, brings back what failed, and shows as a subagent of the session that ran it
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:**
 
 **Current behavior:**
@@ -69,7 +69,7 @@ test. Nothing in the sidebar shows such a run.
 - [x] The project's instructions tell agents on the Mac to run the full suite
       this way, and `decoy.sh` and `e2e.sh` never locally
       (validated by: test)
-- [ ] A full run from the Mac on linux-ws shows as a subagent in the sidebar,
+- [x] A full run from the Mac on linux-ws shows as a subagent in the sidebar,
       and no session already on linux-ws is disturbed
       (validated by: maintainer)
 
