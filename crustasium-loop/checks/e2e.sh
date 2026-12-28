@@ -53,8 +53,8 @@ case "\$host" in
 esac
 EOF
 chmod +x "$run/bin/ssh"
-# a gather lists every process once, which tells one from another: rows.0 is
-# written only when it changes
+# counts the gathers by the one listing of every process each makes, as rows.0,
+# written only when it changes, does not show them
 printf '#!/bin/sh\n[ "$*" = "-A -o ppid= -o tty= -o args=" ] && echo >>"%s"\nexec %s "$@"\n' \
   "$run/gathers" "$(command -v ps)" >"$run/bin/ps"
 chmod +x "$run/bin/ps"

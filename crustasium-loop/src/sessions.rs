@@ -91,7 +91,7 @@ struct Pane {
     /// its tty, on which the `sudo` in its foreground is looked for
     tty: String,
     /// sudo's argument list, where the pane's foreground process is `sudo`;
-    /// filled by `panes`, as it asks `ps`
+    /// filled by `panes`, from `processes`
     sudo_args: Option<String>,
 }
 
@@ -256,9 +256,9 @@ fn or(a: Value, b: Value) -> Value {
 }
 
 /// the command listing every pane on the default server, even from inside
-/// the sidebar's frame, for `read`. The fields of the format are read by position in `Pane::parse` and in
-/// `crustasium-sessions`, and stubbed by `checks/compare-sessions.sh`: change
-/// all of them together
+/// the sidebar's frame, for `read`. The fields of the format are read by
+/// position in `Pane::parse` and in `crustasium-sessions`, and stubbed by
+/// `checks/compare-sessions.sh`: change all of them together
 pub fn list_panes() -> Command {
     let mut command = Command::new("tmux");
     command

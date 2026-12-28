@@ -201,8 +201,8 @@ fn line_width() -> i64 {
 }
 
 /// hands `serve` each gather, its first frame and stale list written to the
-/// cache `dir` in the same step, each input, and while a Clawd moves each tick between; returns
-/// when the terminal closes
+/// cache `dir` in the same step, each input, and while a Clawd moves each tick
+/// between; returns when the terminal closes
 fn serve(mut serve: Serve<Pane>, events: &Receiver<Event>, dir: &Path) {
     let mut next_tick = Instant::now();
     let mut ready = false;

@@ -339,7 +339,7 @@ pub fn standings_table() -> String {
 
 /// `gather`, of `remotes`
 fn gather_from(remotes: &[Remote]) -> Vec<Host> {
-    let (on_show, panes) = look();
+    let (on_show, panes) = on_show_and_panes();
     let command = remote_command(&workstation());
     let head = Head::read();
     thread::scope(|scope| {
@@ -484,6 +484,7 @@ impl Head {
         }
     }
 
+    /// asks git how `commit` stands against this HEAD, and keeps what it says
     fn compare_and_keep(&self, commit: &str) -> Compared {
         let compared = self.compare(commit);
         let key = (self.commit.clone(), commit.to_string());
@@ -666,7 +667,7 @@ impl Polls {
     pub fn gather(&self) -> Gathered {
         let began = Instant::now();
         let mut since = Since { began, jumped: (self.jumped)() };
-        let (on_show, panes) = look();
+        let (on_show, panes) = on_show_and_panes();
         let mut hosts = vec![Host::local(
             &on_show,
             sessions::read(&Sources::from_env(), &panes),
@@ -748,7 +749,7 @@ impl Polls {
 /// what the frame's right pane shows, from its pane on the usual tmux and
 /// the ssh host its window relays, if it does, and that tmux's panes as
 /// `sessions::read` takes them: asked of it in one command
-fn look() -> (OnShow, String) {
+fn on_show_and_panes() -> (OnShow, String) {
     let mut command = sessions::list_panes();
     if let Some(tty) = frame_main_tty() {
         // the display last: a command that fails ends the ones after it
@@ -769,8 +770,8 @@ fn look() -> (OnShow, String) {
     (on_show, panes)
 }
 
-/// what `look`'s command printed, apart: the panes' lines, and, less their
-/// tags, the `near` lines and the `shown` one, empty if there is none
+/// what `on_show_and_panes`'s command printed, apart: the panes' lines, and,
+/// less their tags, the `near` lines and the `shown` one, empty if there is none
 fn split_listing(listed: &str) -> (String, Vec<&str>, &str) {
     let (mut panes, mut near, mut shown) = (String::new(), Vec::new(), "");
     for line in listed.lines() {
