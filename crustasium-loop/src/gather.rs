@@ -937,7 +937,7 @@ impl Remote {
     /// logged in to is down, with no ssh to poll it, while `master` finds
     /// none
     fn poll(&self, command: &str, master: &mut Master) -> Answer {
-        if !self.login && !master.listening(|| self.control_path()) {
+        if !self.login && !master.listening(master_sockets, || self.control_path()) {
             return Answer::Down;
         }
         match self.ssh_stdout(command) {
@@ -989,7 +989,7 @@ impl Remote {
 /// last found it.
 #[derive(Default)]
 struct Master {
-    /// the master sockets there were when `socket` was asked of ssh
+    /// the master sockets there were when ssh last said where `socket` is
     seen: Vec<OsString>,
     socket: Option<PathBuf>,
 }
@@ -997,22 +997,30 @@ struct Master {
 impl Master {
     /// whether a master listens for the host. Its socket's name is asked of
     /// ssh, through `control_path`, only once a socket has come or gone since
-    /// it was last asked, so with no master anywhere ssh is not started at
-    /// all, and a name that has changed, as with this host's own name, is
-    /// found when the master under it appears
-    fn listening(&mut self, control_path: impl Fn() -> Option<PathBuf>) -> bool {
+    /// ssh last gave it, and while there is any among `sockets`, so with no
+    /// master anywhere ssh is not started at all, and a name that has
+    /// changed, as with this host's own name, is found when the master under
+    /// it appears. Where ssh gives none, it is asked again the next time
+    fn listening(
+        &mut self,
+        sockets: impl FnOnce() -> Vec<OsString>,
+        control_path: impl FnOnce() -> Option<PathBuf>,
+    ) -> bool {
         let up = |socket: &Option<PathBuf>| {
             socket.as_ref().is_some_and(|path| UnixStream::connect(path).is_ok())
         };
         if up(&self.socket) {
             return true;
         }
-        let sockets = master_sockets();
-        if sockets == self.seen {
+        let sockets = sockets();
+        if sockets.is_empty() || sockets == self.seen {
             return false;
         }
+        let Some(path) = control_path() else {
+            return false;
+        };
         self.seen = sockets;
-        self.socket = control_path();
+        self.socket = Some(path);
         up(&self.socket)
     }
 }
@@ -1177,6 +1185,21 @@ mod tests {
         assert_eq!(sanitized("glen's mac-1"), "glen_s_mac_1");
         assert_eq!(sanitized(""), "");
         assert_eq!(sanitized("café"), "caf__");
+    }
+
+    #[test]
+    fn a_masters_path_is_asked_again_until_ssh_gives_it_and_never_with_no_socket() {
+        let dir = crate::tempdir::Dir::new();
+        let path = dir.path().join("m");
+        let _listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let sockets = || vec![OsString::from("crustasium-x")];
+        let mut master = Master::default();
+        assert!(!master.listening(Vec::new, || panic!("asked with no socket")));
+        assert!(!master.listening(sockets, || None));
+        assert!(master.listening(sockets, || Some(path.clone())));
+        // every master gone, the one last found among them
+        drop(_listener);
+        assert!(!master.listening(Vec::new, || panic!("asked with no socket")));
     }
 
     #[test]
