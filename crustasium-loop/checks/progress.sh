@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Check the frame's progress overlay, which `install-host --tmux` and `update
 # --tmux` (what the picker's :connect and :update run) report to: each step in
-# turn, then the outcome, then the overlay closes; an update's hosts each have
-# theirs, and an outcome stays while the next host's steps show; with an overlay
-# nothing goes to the message line, and with none, no frame or a tmux without
-# floating panes, the summary does; a failure's reason stays on show before it does; typing
-# in the frame's right pane or its sidebar reaches the focused one while the
-# overlay shows, after a click on the overlay too; two jobs have a line each in
-# one overlay; a relay waiting on its login says so; and a job that dies says
-# it stopped before it goes.
+# turn, then the outcome, then the overlay closes; a failure's reason stays on
+# show before it does; typing in the frame's right pane or its sidebar reaches
+# the focused one while the overlay shows, after a click on the overlay too; two
+# jobs have a line each in one overlay; a relay waiting on its login says so; a
+# job that dies says it stopped before it goes; an update's hosts each have
+# their steps and outcome, and an outcome stays while the next host's steps
+# show; and the summary goes to the message line only where no overlay can show
+# it, with no frame or a tmux without floating panes.
 #   progress.sh (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # The install is a stub: a stub ssh prints a host's steps and summary, and the
 # update's gather and working checkout are stubs. Changes

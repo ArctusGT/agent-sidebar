@@ -292,8 +292,8 @@
 #   progress-view DIR
 #                     what the progress overlay runs: a floating pane at the
 #                     top right of the frame, one line per background job
-#                     (`:update` has one for each host) recorded in DIR, which
-#                     is
+#                     recorded in DIR, an `:update` being one job for each
+#                     host. DIR is
 #                     ${XDG_STATE_HOME:-~/.local/state}/crustasium/jobs. A job
 #                     opens it as it reports, and never gives it focus; a click
 #                     on it gives the focus straight back. A finished job's
@@ -691,7 +691,7 @@ push() { # [--help] [--tmux] [--settings] HOST
 # runs and then the time, in seconds, its outcome is shown until
 jobs_dir() { echo "${XDG_STATE_HOME:-$HOME/.local/state}/crustasium/jobs"; }
 job_linger=5 # seconds a finished job's outcome stays on show
-job_file=    # the running job's, set by job_start; empty, it reports nowhere
+job_file=    # the running job's, from job_start to job_end; empty, no job runs
 job_count=0  # the jobs this process has started
 # what the overlay's pane, and no other, has in its start command: the verb it
 # runs. tmux-mirror matches the same, to leave the overlay alone
@@ -712,6 +712,7 @@ job_write() { # $1 expiry, $2 host, $3 text
   job_record "$job_file" "$@"
   progress_open "${job_file%/*}"
 }
+# always succeeds, as a step no overlay shows has nowhere else to go
 job_step() { job_write 0 "$1" "$2" || :; } # $1 host, $2 step
 
 # end the job with its outcome, failing as job_write does
@@ -1129,7 +1130,7 @@ failure_reason() { # $1 ssh host, or local, $2 report
 # a report ending in its summary, with the heading saying so meanwhile and,
 # where it fails, why. Refused while another run of it is going
 update_marked() { # $1 local or hosts/NAME, $2 ssh host or local, $3 1 for --tmux, then the command
-  local file=$1 ssh_host=$2 to_tmux=$3 name=${1#hosts/} unfinished= report why line= status=0
+  local file=$1 ssh_host=$2 to_tmux=$3 name=${1#hosts/} unfinished= report why outcome= status=0
   shift 3
   [[ $file != hosts/* ]] || unfinished=unfinished/$name
   if update_running "$file"; then
@@ -1143,7 +1144,7 @@ update_marked() { # $1 local or hosts/NAME, $2 ssh host or local, $3 1 for --tmu
   report=$("$@" 2>&1) || status=$?
   if ((status)); then
     why=$(failure_reason "$ssh_host" "$report")
-    line="$ssh_host: failed: $why"
+    outcome="$ssh_host: failed: $why"
     # the marker first, so a gather never takes the failure for one that a
     # matching commit ends
     if [[ -n $unfinished ]] && { ((status == install_sh_failed)) || [[ -e $(update_dir)/$unfinished ]]; }; then
@@ -1155,7 +1156,7 @@ update_marked() { # $1 local or hosts/NAME, $2 ssh host or local, $3 1 for --tmu
     mark_update "$file"
   fi
   kick
-  show_report "$to_tmux" "$report" "$line"
+  show_report "$to_tmux" "$report" "$outcome"
   return $status
 }
 
@@ -1178,10 +1179,10 @@ update_host() { # $1 name, $2 1 for --tmux
 }
 
 # print report $2 of an install or an update, or with $1 = 1, log it and end
-# the job, one started here where none is running, with line $3 in the progress
-# overlay (default: the report's last line, the summary). Where no overlay can
-# show it, the summary goes on tmux's message line
-show_report() { # $1 1 for --tmux, $2 report, $3 the overlay's line
+# the job, one started here where none is running, with outcome $3 in the
+# progress overlay (default: the report's last line, the summary). Where no
+# overlay can show it, the summary goes on tmux's message line
+show_report() { # $1 1 for --tmux, $2 report, $3 the overlay's outcome
   local summary=${2##*$'\n'}
   if (($1)); then
     printf '%s\n' "$2" >>"${TMPDIR:-/tmp}/crustasium.log"
@@ -1197,6 +1198,7 @@ show_report() { # $1 1 for --tmux, $2 report, $3 the overlay's line
 # the sidebar where that rebuilt the loop. The report ends in a summary
 install_from() { # $1 working checkout
   local out status=0 why summary
+  # one step for the whole run, as install.sh prints no step lines here
   job_step local "building and linking"
   out=$(PATH=$PATH:$HOME/.cargo/bin "$1/install.sh" workstation 2>&1) || status=$?
   printf '%s\n' "$out"
