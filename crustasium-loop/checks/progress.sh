@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Check the frame's progress overlay, which `install-host --tmux` (what the
-# picker's :connect runs) reports to: each step in turn, then the outcome, then
-# the overlay closes; a failure's reason stays on show before it does; typing
+# Check the frame's progress overlay, which `install-host --tmux` and `update
+# --tmux` (what the picker's :connect and :update run) report to: each step in
+# turn, then the outcome, then the overlay closes; an update's hosts each have
+# theirs, and an outcome stays while the next host's steps show; a failure's reason stays on show before it does; typing
 # in the frame's right pane or its sidebar reaches the focused one while the
 # overlay shows, after a click on the overlay too; two jobs have a line each in
 # one overlay; a relay waiting on its login says so; and a job that dies says
 # it stopped before it goes.
 #   progress.sh (SIDEBAR and BINARY choose what runs, as in lib.sh)
-# The install is a stub: a stub ssh prints a host's steps and summary. Changes
+# The install is a stub: a stub ssh prints a host's steps and summary, and the
+# update's gather and working checkout are stubs. Changes
 # nothing outside its temporary directory; its three tmux servers are its own.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
@@ -67,6 +69,29 @@ echo \$\$ >$run/hangs.pid
 echo "@step linking"; exec sleep 60
 HOST
 
+# the gather an update makes: the hosts in $run/behind are marked behind
+rm "$run/bin/crustasium-loop"
+cat >"$run/bin/crustasium-loop" <<STUB
+#!/bin/sh
+[ "\$1" = standings ] || exec "$BINARY" "\$@"
+for h in \$(cat "$run/behind"); do printf '%s\\037%s\\0371\\037behind\\0370\\n' "\$h" "\$h"; done
+STUB
+chmod +x "$run/bin/crustasium-loop"
+printf '[[host]]\nname = "%s"\nssh = "%s"\n\n' broken broken three three >"$run/hosts.toml"
+# a copy of the script in an installed checkout of its own, whose working
+# checkout has a stub install.sh, so that an update has a workstation to update
+mkdir -p "$run/share/bin" "$run/work"
+cp "$SIDEBAR" "$run/share/bin/crustasium"
+printf '#!/bin/sh\nsleep 2\necho "install.sh: nothing to change"\n' >"$run/work/install.sh"
+chmod +x "$run/work/install.sh"
+for d in share work; do
+  git -C "$run/$d" init -q
+  git -C "$run/$d" add -A
+  git -C "$run/$d" -c user.name=x -c user.email=x@x commit -q -m x
+done
+echo "$run/work" >"$run/share/.git/crustasium-working-checkout"
+installed=$(git -C "$run/work" rev-parse --short=9 HEAD)
+
 f() { tmux_on frame "$@"; }
 o() { tmux_on chkprogo "$@"; }
 # the rows the overlay is on; the message line, below, repeats a summary
@@ -94,6 +119,8 @@ wait_for() { # $1 what, $2 seconds, then a command
 }
 # run `install-host --tmux $@` from the frame's tmux, as the picker's :connect does
 connect() { f run-shell -b "'$SIDEBAR' install-host --tmux $*"; }
+# run `update --tmux` from the frame's tmux, as the picker's :update does
+update() { f run-shell -b "env CLAUDE_SIDEBAR_HOSTS='$run/hosts.toml' '$run/share/bin/crustasium' update --tmux"; }
 
 # the frame: its right pane and its left, which stands for the sidebar, each
 # write what is typed to a file, and a client of it runs in a terminal of the
@@ -191,7 +218,7 @@ wait_for "the overlay closes" 14 no_float
 connect hangs
 wait_for "a job killed: its step shows first" 5 shows "hangs: linking"
 job=$(ls "$run/state/crustasium/jobs")
-kill -9 "$job"
+kill -9 "${job%.*}"
 wait_for "it says it stopped before it finished" 4 shows "hangs: stopped before it finished"
 stopped_at=$(now_ms)
 check "in place of its step" not shows "hangs: linking"
@@ -200,4 +227,36 @@ shown=$(($(now_ms) - stopped_at))
 check "after showing that a few seconds (${shown}ms)" test "$shown" -ge 2500 -a "$shown" -lt 8000
 check "and the job is no longer recorded" test -z "$(ls "$run/state/crustasium/jobs")"
 kill "$(cat "$run/hangs.pid")" 2>/dev/null
+
+# an update of this workstation and two hosts, the first of which fails
+echo "broken three" >"$run/behind"
+update
+wait_for "update: this workstation's step shows" 5 shows "local: building and linking"
+wait_for "update: its outcome shows" 5 shows "local: installed $installed"
+wait_for "update: the first host's step shows" 5 shows "broken: cloning"
+check "and this workstation's outcome is still on show" shows "local: installed $installed"
+wait_for "update: its failure shows, with the reason" 5 shows "broken: failed: clone failed"
+failed_at=$(now_ms)
+wait_for "update: the next host's first step shows" 3 shows "three: cloning"
+check "and the failure is still on show" shows "broken: failed: clone failed"
+wait_for "update: the second step shows" 5 shows "three: checking out 123abc"
+check "and the failure is still on show" shows "broken: failed: clone failed"
+broken_gone() { ! shows "broken: "; }
+wait_for "the failure leaves" 8 broken_gone
+shown=$(($(now_ms) - failed_at))
+check "after its few seconds (${shown}ms)" test "$shown" -ge 2500 -a "$shown" -lt 8000
+check "with the second host still under way" shows "three: "
+wait_for "update: the second host's outcome shows" 5 shows "three: installed 123abc"
+done_at=$(now_ms)
+wait_for "then the overlay closes" 9 no_float
+shown=$(($(now_ms) - done_at))
+check "after showing that a few seconds (${shown}ms)" test "$shown" -ge 2500 -a "$shown" -lt 8000
+
+# where no host needs an update, the overlay says so
+: >"$run/behind"
+update
+wait_for "no host to update: the overlay says so" 8 shows "no host to update"
+check "and no host has a line" not shows "three:"
+wait_for "the overlay closes" 14 no_float
+
 exit $fail

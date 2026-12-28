@@ -32,7 +32,7 @@ host's summary flashes on the message line, one after another.
 - `progress_open`, which hides whether an overlay opened
 
 **Acceptance criteria:**
-- [ ] An update of two stub hosts, one of which fails, shows each one's steps
+- [x] An update of two stub hosts, one of which fails, shows each one's steps
       and outcome in the overlay, and each outcome stays its few seconds
       (validated by: test)
 - [ ] With the overlay showing it, neither an install's nor an update's

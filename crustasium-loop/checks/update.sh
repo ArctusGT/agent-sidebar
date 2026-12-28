@@ -438,7 +438,8 @@ start_frame() { # $1 TMUX_TMPDIR, $2 HOME, $3 hosts file
   on_frame "$1" new-window -d -t frame: 'sleep 3600'
   on_frame "$1" new-session -d -s other 'sleep 3600'
 }
-panes() { on_frame "$1" list-panes -a -F '#{pane_id} #{pane_pid} #{@claude_sidebar}' | sort; } # $1 TMUX_TMPDIR
+# less the progress overlay, which an update opens and closes of itself
+panes() { on_frame "$1" list-panes -a -f '#{!=:#{pane_floating_flag},1}' -F '#{pane_id} #{pane_pid} #{@claude_sidebar}' | sort; } # $1 TMUX_TMPDIR
 neighbours() { panes "$1" | awk '$3 != 1'; }
 sidebar_pid() { panes "$1" | awk '$3 == 1 {print $2}'; }
 # the sources of the loop running in the sidebar's pane, from the last loop
