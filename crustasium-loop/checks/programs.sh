@@ -2,7 +2,9 @@
 # Check what a sidebar with nothing new to show costs. A running loop polls
 # `same`, which answers the same each time, and three hosts that fail, with
 # stubs on its PATH that log each program it starts. Over 10 s it gathers no
-# more than 12 times, though a poll ends some four times a second. A changed
+# more than 12 times, though a poll ends some four times a second.
+# A gather starts at most three programs, and git, which reads the
+# workstation's HEAD on its own, starts at most twice. A changed
 # answer shows without waiting for the next gather a second brings: `same`
 # holds its changed answer until just after a gather.
 #   programs.sh
@@ -89,6 +91,17 @@ awk -v a="$t0" -v b="$t1" '$1 >= a && $1 < b' "$log" >"$run/window"
 gathers=$(grep -c ' tmux list-panes -s' "$run/window")
 echo "      $gathers gathers in 10 s, $(grep -c ' ssh ' "$run/window") polls"
 check "the loop gathers, and no more than 12 times in 10 s" test "$gathers" -ge 7 -a "$gathers" -le 12
+
+# what a gather starts, in the same 10 s: the programs logged from one gather's
+# first to the next's, but the polls' ssh and the reads of HEAD, which run on
+# their own
+most=$(awk '/ tmux list-panes -s/ { if (seen) print n; seen = 1; n = 0 }
+  !/ ssh / && !/ git .*rev-parse/ { n++ }' "$run/window" | sort -n | tail -1)
+echo "      most programs a gather started: $most"
+check "a gather starts at most three programs" test "${most:-99}" -le 3
+reads=$(grep -c ' git ' "$run/window")
+echo "      git started $reads times in 10 s"
+check "git starts at most twice in 10 s" test "$reads" -le 2
 
 # a changed answer, given just after a gather, the next a second off
 for name in second-name third-name; do

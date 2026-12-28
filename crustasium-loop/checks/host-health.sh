@@ -12,7 +12,7 @@
 # release build, built if absent); SIDEBAR is not used.
 # A throwaway tmux server, -L chkhealth, runs the loop; the stub ssh runs each
 # command in sh with a HOME of its own under the scratch directory, where the
-# workstation's checkout and the hosts' are git repos. Takes about 10 s.
+# workstation's checkout and the hosts' are git repos. Takes about 20 s.
 # Changes nothing outside its temporary directory; kills only its own server
 # and its own sleep.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
@@ -118,7 +118,7 @@ check "a host lacking jq shows jq as missing" test "$(heading nojq)" = "nojq  mi
 # the workstation fetches the commit it lacked: the host now stands ahead
 lost_is_ahead() { [[ $(heading lost) == "lost  ahead" ]]; }
 git -C "$ws" fetch -q "$run/hosts/lost/co" HEAD
-wait_for "lost to stand ahead once fetched" 6 lost_is_ahead
+wait_for "lost to stand ahead once fetched" 15 lost_is_ahead
 check "a host's commit, once the workstation fetches it, shows where it stands" lost_is_ahead
 check "the facts ride the sessions call: every ssh call asks for both" test -z "$(grep -v ' with-facts$' "$run/ssh.log")"
 exit $fail

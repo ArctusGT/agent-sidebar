@@ -53,7 +53,7 @@ that rate, so this slice lowers the exposure and does not claim to end it.
       (validated by: test)
 - [x] A changed answer shows in the rows without waiting for the next
       `GATHER_EVERY` (validated by: test)
-- [ ] With stubs counting what the loop starts, a gather starts at most three
+- [x] With stubs counting what the loop starts, a gather starts at most three
       programs, and `git` starts at most twice in 10 s (validated by: test)
 - [ ] A `login = false` host with no master is marked down and no `ssh` is
       started for it; once its master is open it is polled and listed

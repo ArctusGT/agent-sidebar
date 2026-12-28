@@ -99,12 +99,14 @@ struct Pane {
 /// file plus `name`, `subagents`, `context`, `repo`, `shells`, `tmux_pane`,
 /// `unseen` and `active`, as `crustasium-sessions` prints them; removes a dead
 /// session's files. Then each session another account runs, read from its
-/// pane (see `other_account_sessions`)
-pub fn read(sources: &Sources) -> Vec<Value> {
+/// pane (see `other_account_sessions`). `listed_panes` is what `list_panes`
+/// printed
+pub fn read(sources: &Sources, listed_panes: &str) -> Vec<Value> {
     let records = records(&sources.records);
-    let shells_by_parent = shells_by_parent();
+    let processes = processes();
+    let shells_by_parent = shells_by_parent(&processes);
     let sessions = live_sessions(&sources.state, &records, &shells_by_parent, &sources.home);
-    let panes = panes();
+    let panes = panes(listed_panes, &processes);
     let shows = shows(&panes, &sessions, &records);
     let other_accounts = other_account_sessions(&panes, &sources.home);
     sessions
@@ -253,42 +255,57 @@ fn or(a: Value, b: Value) -> Value {
     if a.truthy() { a } else { b }
 }
 
-/// every pane on the default server, even from inside the sidebar's frame.
-/// The fields of the format are read by position in `Pane::parse` and in
+/// the command listing every pane on the default server, even from inside
+/// the sidebar's frame, for `read`. The fields of the format are read by position in `Pane::parse` and in
 /// `crustasium-sessions`, and stubbed by `checks/compare-sessions.sh`: change
 /// all of them together
-fn panes() -> Vec<Pane> {
-    let listed = gather::output(
-        Command::new("tmux")
-            .args([
-                "-u",
-                "list-panes",
-                "-a",
-                "-F",
-                "#{pane_id}\t#{@claude_attach}\t#{pane_current_command}\t#{@claude_wait}\t#{window_active}\t#{pane_tty}\t#{pane_title}",
-            ])
-            .env_remove("TMUX")
-            .env_remove("TMUX_PANE"),
-    );
-    input_lines(&listed)
+pub fn list_panes() -> Command {
+    let mut command = Command::new("tmux");
+    command
+        .args([
+            "-u",
+            "list-panes",
+            "-a",
+            "-F",
+            "#{pane_id}\t#{@claude_attach}\t#{pane_current_command}\t#{@claude_wait}\t#{window_active}\t#{pane_tty}\t#{pane_title}",
+        ])
+        .env_remove("TMUX")
+        .env_remove("TMUX_PANE");
+    command
+}
+
+/// the panes `list_panes` printed, those running sudo with its argument list
+/// from `processes`
+fn panes(listed: &str, processes: &str) -> Vec<Pane> {
+    input_lines(listed)
         .map(|line| {
             let mut pane = Pane::parse(line);
             if pane.runs_sudo {
-                pane.sudo_args = sudo_args(&pane.tty);
+                pane.sudo_args = sudo_args(processes, &pane.tty);
             }
             pane
         })
         .collect()
 }
 
-/// sudo's argument list among the processes on `tty`, as `ps` prints it
-fn sudo_args(tty: &str) -> Option<String> {
+/// every process, a line of its parent's pid, its tty and its argument list:
+/// what the shells and the sudo panes are both read from
+fn processes() -> String {
+    gather::output(Command::new("ps").args(["-A", "-o", "ppid=", "-o", "tty=", "-o", "args="]))
+}
+
+/// sudo's argument list among the lines of `processes` on `tty`
+fn sudo_args(processes: &str, tty: &str) -> Option<String> {
     let tty = tty.strip_prefix("/dev/").unwrap_or(tty);
-    let listed = gather::output(Command::new("ps").args(["-t", tty, "-o", "args="]));
-    listed
+    processes
         .lines()
-        .find(|line| {
-            let command = line.split(' ').next().unwrap_or_default();
+        .filter_map(|line| {
+            let (_ppid, rest) = line.trim_start().split_once(' ')?;
+            let (on, args) = rest.trim_start().split_once(' ')?;
+            (on == tty).then(|| args.trim_start())
+        })
+        .find(|args| {
+            let command = args.split(' ').next().unwrap_or_default();
             command == "sudo" || command.ends_with("/sudo")
         })
         .map(String::from)
@@ -560,22 +577,21 @@ fn context(dir: &Path, id: &str) -> Value {
 /// direct child of its session's Claude Code process, as `<shell> -c source
 /// <claude config dir>/shell-snapshots/…`, which nothing else it starts does.
 /// Keyed by the pid's text, as `crustasium-sessions` compares them
-fn shells_by_parent() -> HashMap<String, usize> {
-    let listed = gather::output(Command::new("ps").args(["-A", "-o", "ppid=", "-o", "args="]));
+fn shells_by_parent(processes: &str) -> HashMap<String, usize> {
     let mut counts = HashMap::new();
-    for parent in listed.lines().filter_map(shell_parent) {
+    for parent in processes.lines().filter_map(shell_parent) {
         *counts.entry(parent).or_insert(0) += 1;
     }
     counts
 }
 
-/// the parent pid on a line of `ps -o ppid= -o args=`, where the line is a
+/// the parent pid on a line of `processes`, where the line is a
 /// Bash tool command's. The shell's name is not matched, since a Mac's Claude
 /// Code may run zsh; `bin/crustasium-sessions` matches the same shape
 fn shell_parent(line: &str) -> Option<String> {
     let words: Vec<&str> = line.split_whitespace().collect();
     match words[..] {
-        [ppid, _, "-c", "source", snapshot, ..] if snapshot.contains("/shell-snapshots/") => {
+        [ppid, _tty, _, "-c", "source", snapshot, ..] if snapshot.contains("/shell-snapshots/") => {
             Some(ppid.to_string())
         }
         _ => None,

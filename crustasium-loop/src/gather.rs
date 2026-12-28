@@ -16,6 +16,9 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+/// how long `Polls` keeps the workstation's HEAD before reading it again
+const HEAD_EVERY: Duration = Duration::from_secs(10);
+
 /// ServerAlive drops a master connection to a host gone quiet within 4s,
 /// where ConnectTimeout does not reach a call made over an existing master;
 /// as `crustasium`'s `ssh_opts`, so both share one master per host
@@ -320,7 +323,7 @@ pub fn standings_table() -> String {
 
 /// `gather`, of `remotes`
 fn gather_from(remotes: &[Remote]) -> Vec<Host> {
-    let on_show = on_show();
+    let (on_show, panes) = look();
     let command = remote_command(&workstation());
     let head = Head::read();
     thread::scope(|scope| {
@@ -330,7 +333,7 @@ fn gather_from(remotes: &[Remote]) -> Vec<Host> {
             .collect();
         let mut hosts = vec![Host::local(
             &on_show,
-            sessions::read(&Sources::from_env()),
+            sessions::read(&Sources::from_env(), &panes),
         )];
         for (remote, poll) in polls {
             let answer = poll.join().unwrap_or(Answer::Down);
@@ -357,6 +360,9 @@ pub struct Polls {
     every: Duration,
     /// rung by a kick; each poll waits on it between polls
     kicks: Arc<Kicks>,
+    /// the workstation's HEAD, read on a thread of its own, so no gather
+    /// starts git to read it
+    head: Arc<Mutex<Option<Head>>>,
     /// where each changed answer is reported to the loop
     wake: Sender<Wake>,
     /// the value of the cache's `jumped`, read as `crustasium-loop` reads it
@@ -443,27 +449,49 @@ impl Head {
     }
 
     /// how a host at `commit` stands against this HEAD; none where they match.
-    /// A commit this checkout does not hold counts as diverged, and is asked
-    /// again at the next gather, since a fetch can bring it. What git did
-    /// resolve is kept per pair of commits, which never changes, as a gather
-    /// asks every second
+    /// A commit this checkout does not hold counts as diverged, until
+    /// `retry_unresolved` finds it. What git said is kept per pair of commits,
+    /// as a gather asks every second
     fn standing(&self, commit: &str) -> Option<Standing> {
         let key = (self.commit.clone(), commit.to_string());
-        if let Some(&kept) = Head::kept().get(&key) {
-            return kept;
-        }
-        let standing = match self.compare(commit) {
+        let kept = Head::kept().get_mut(&key).map(|kept| {
+            kept.asked = true;
+            kept.compared
+        });
+        match kept.unwrap_or_else(|| self.compare_and_keep(commit)) {
             Compared::Same => None,
             Compared::Differs(standing) => Some(standing),
-            Compared::Unresolved => return Some(Standing::Diverged),
-        };
-        Head::kept().insert(key, standing);
-        standing
+            Compared::Unresolved => Some(Standing::Diverged),
+        }
     }
 
-    /// the standings kept, by (HEAD, a host's commit)
-    fn kept() -> MutexGuard<'static, HashMap<(String, String), Option<Standing>>> {
-        static KEPT: OnceLock<Mutex<HashMap<(String, String), Option<Standing>>>> = OnceLock::new();
+    fn compare_and_keep(&self, commit: &str) -> Compared {
+        let compared = self.compare(commit);
+        let key = (self.commit.clone(), commit.to_string());
+        Head::kept().insert(key, Comparison { compared, asked: false });
+        compared
+    }
+
+    /// asks git again about each commit it could not resolve, since a fetch
+    /// can bring it, and forgets those no gather has asked about since the
+    /// last time
+    fn retry_unresolved(&self) {
+        let unresolved: Vec<String> = {
+            let mut kept = Head::kept();
+            kept.retain(|_, k| k.compared != Compared::Unresolved || k.asked);
+            kept.iter()
+                .filter(|((head, _), k)| *head == self.commit && k.compared == Compared::Unresolved)
+                .map(|((_, commit), _)| commit.clone())
+                .collect()
+        };
+        for commit in unresolved {
+            self.compare_and_keep(&commit);
+        }
+    }
+
+    /// what git has said, by (HEAD, a host's commit)
+    fn kept() -> MutexGuard<'static, HashMap<(String, String), Comparison>> {
+        static KEPT: OnceLock<Mutex<HashMap<(String, String), Comparison>>> = OnceLock::new();
         lock(KEPT.get_or_init(Default::default))
     }
 
@@ -496,7 +524,15 @@ impl Head {
     }
 }
 
+/// What git has said of a pair of commits.
+struct Comparison {
+    compared: Compared,
+    /// a gather has asked for it since it was compared
+    asked: bool,
+}
+
 /// What git made of a host's commit against HEAD.
+#[derive(Clone, Copy, PartialEq)]
 enum Compared {
     Same,
     Differs(Standing),
@@ -567,7 +603,20 @@ impl Polls {
         wake: Sender<Wake>,
         jumped: impl Fn() -> String + Send + Sync + 'static,
     ) -> Polls {
+        let head = Arc::new(Mutex::new(Head::read()));
+        let kept_head = head.clone();
+        thread::spawn(move || {
+            loop {
+                thread::sleep(HEAD_EVERY);
+                let head = Head::read();
+                if let Some(head) = &head {
+                    head.retry_unresolved();
+                }
+                *lock(&kept_head) = head;
+            }
+        });
         Polls {
+            head,
             polled: Mutex::new(Vec::new()),
             command: Arc::new(remote_command(&workstation())),
             every,
@@ -592,12 +641,12 @@ impl Polls {
     pub fn gather(&self) -> Gathered {
         let began = Instant::now();
         let mut since = Since { began, jumped: (self.jumped)() };
-        let on_show = on_show();
+        let (on_show, panes) = look();
         let mut hosts = vec![Host::local(
             &on_show,
-            sessions::read(&Sources::from_env()),
+            sessions::read(&Sources::from_env(), &panes),
         )];
-        let head = Head::read();
+        let head = lock(&self.head);
         let mut started = lock(&self.polled);
         self.sync(&mut started);
         for polled in started.iter() {
@@ -671,43 +720,60 @@ impl Polls {
 }
 
 /// what the frame's right pane shows, from its pane on the usual tmux and
-/// the ssh host its window relays, if it does
-fn on_show() -> OnShow {
-    let Some(tty) = frame_main_tty() else {
-        return OnShow::Nothing;
-    };
-    let shown = output(
-        Command::new("tmux")
-            .args(["display", "-p", "-c", &tty, "#{pane_id} #{@ssh_tmux}"])
-            .env_remove("TMUX")
-            .env_remove("TMUX_PANE"),
-    );
-    let line = shown.lines().next().unwrap_or_default().trim();
-    let (pane, host) = line.split_once([' ', '\t']).unwrap_or((line, ""));
-    match (pane, host.trim()) {
+/// the ssh host its window relays, if it does, and that tmux's panes as
+/// `sessions::read` takes them: asked of it in one command
+fn look() -> (OnShow, String) {
+    let mut command = sessions::list_panes();
+    if let Some(tty) = frame_main_tty() {
+        // the display last: a command that fails ends the ones after it
+        command.args([";", "list-panes", "-a", "-F", "near\t#{window_id}\t#{pane_last}\t#{pane_id}"]);
+        command.args([";", "display", "-p", "-c", &tty, "shown\t#{pane_id}\t#{@ssh_tmux}"]);
+    }
+    let listed = output(&mut command);
+    let (mut panes, mut near, mut shown) = (String::new(), Vec::new(), "");
+    for line in listed.lines() {
+        if let Some(line) = line.strip_prefix("near\t") {
+            near.push(line);
+        } else if let Some(line) = line.strip_prefix("shown\t") {
+            shown = line;
+        } else {
+            panes.push_str(line);
+            panes.push('\n');
+        }
+    }
+    let (pane, host) = shown.split_once('\t').unwrap_or((shown, ""));
+    let on_show = match (pane, host.trim()) {
         ("", _) => OnShow::Nothing,
         (pane, "") => OnShow::Local {
             shown: pane.to_string(),
-            beside: beside(pane),
+            beside: beside(pane, &near),
         },
         (_, host) => OnShow::Relay(host.to_string()),
-    }
+    };
+    (on_show, panes)
 }
 
-/// the other panes of pane `pane`'s window in the usual tmux, the one last
-/// active there first
-fn beside(pane: &str) -> Vec<String> {
-    let panes = output(
-        Command::new("tmux")
-            .args(["list-panes", "-t", pane, "-F", "#{pane_last} #{pane_id}"])
-            .env_remove("TMUX")
-            .env_remove("TMUX_PANE"),
-    );
-    let mut others: Vec<(&str, &str)> = panes
-        .lines()
-        .filter_map(|line| line.split_once(' '))
-        .filter(|&(_, p)| p != pane)
+/// the other panes of pane `pane`'s window, the one last active there first,
+/// from `near`, a line a pane of its window, its `pane_last` and its id, split
+/// by tabs
+fn beside(pane: &str, near: &[&str]) -> Vec<String> {
+    let near: Vec<(&str, &str, &str)> = near
+        .iter()
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            Some((fields.next()?, fields.next()?, fields.next()?))
+        })
         .collect();
+    let Some(&(window, ..)) = near.iter().find(|&&(.., id)| id == pane) else {
+        return Vec::new();
+    };
+    let mut others: Vec<(&str, &str)> = Vec::new();
+    for &(_, last, id) in near.iter().filter(|&&(w, _, id)| w == window && id != pane) {
+        // a window linked into two sessions is listed in each
+        if !others.iter().any(|&(_, other)| other == id) {
+            others.push((last, id));
+        }
+    }
     // pane_last is 1 for the pane last active in the window; the sort is
     // stable, so the rest keep tmux's order
     others.sort_by_key(|&(last, _)| last != "1");
@@ -938,6 +1004,14 @@ fn listed(sessions: Vec<Value>, on_show: Option<&str>) -> Vec<Session> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn beside_a_pane_are_its_windows_others_the_one_last_active_first() {
+        let near = ["@1\t0\t%1", "@1\t0\t%2", "@1\t1\t%3", "@2\t1\t%4", "@1\t1\t%3"];
+        assert_eq!(beside("%1", &near), ["%3", "%2"]);
+        assert!(beside("%4", &near).is_empty());
+        assert!(beside("%9", &near).is_empty());
+    }
 
     #[test]
     fn a_gather_is_no_newer_than_the_oldest_part_the_frame_shows() {

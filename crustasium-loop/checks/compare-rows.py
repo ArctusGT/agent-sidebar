@@ -122,13 +122,12 @@ def fixture(shown):
     open(os.path.join(root, "empty.out"), "w").write("\036\n")
     open(os.path.join(root, "shown"), "w").write(shown + "\n")
     stub_tmux = """#!/bin/sh
-case "$1 $2" in
-  "list-panes -a") case "$*" in
-    *claude_wait*) cat '%(r)s/panes' ;;
-    *) awk -F'\t' -v OFS='\t' '{ print $1, $2, $3, $5 }' '%(r)s/panes' ;;
-  esac ;;
-  "list-panes -s") echo '1 %%frame /dev/fake' ;;
-  "display -p") cat '%(r)s/shown' ;;
+case "$*" in
+  "-u list-panes -a"*)
+    case "$*" in *claude_wait*) cat '%(r)s/panes' ;; *) awk -F'\t' -v OFS='\t' '{ print $1, $2, $3, $5 }' '%(r)s/panes' ;; esac
+    case "$*" in *"display -p -c"*) printf 'shown\\t'; tr ' ' '\\t' <'%(r)s/shown' ;; esac ;;
+  "list-panes -s"*) echo '1 %%frame /dev/fake' ;;
+  "display -p"*) cat '%(r)s/shown' ;;
 esac
 """ % {"r": root}
     stub_ssh = """#!/bin/sh

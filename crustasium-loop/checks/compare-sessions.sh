@@ -24,7 +24,7 @@
 # state's cwd where there are none (checked against the fixture, not only
 # against each other); `cwd` stays the state's. With no records a session is
 # live by its state file's pid, and with them by its record's.
-# Panes whose foreground process is `sudo` (a stub `ps -t` gives each one's
+# Panes whose foreground process is `sudo` (a stub `ps` gives each one's
 # argument list): one running claude as another account with its directory,
 # one with `-u` and no directory, one with no glyph in its title, one running
 # `sleep`, one in a directory with a space, and two running `tail -f` and
@@ -70,12 +70,17 @@ shells_started || { echo "the fixture's two shells did not start" >&2; exit 1; }
 mkdir -p "$work/bin" "$work/started/.git" "$work/moved/.git"
 { echo '#!/bin/sh'; echo "cat '$work/panes'"; } >"$work/bin/tmux"; chmod +x "$work/bin/tmux"
 { echo '#!/bin/sh'; echo "exec '$binary' sessions"; } >"$work/new"; chmod +x "$work/new"
-# `ps -t TTY` gives the argument list of the sudo on that tty, from the file
-# $work/sudo-args; any other ps is the real one
+# the sudo on each tty, from the file $work/sudo-args: `ps -t TTY` gives that
+# one's argument list, and `ps -A` with a tty column the real processes and then
+# a line for each; any other ps is the real one
 cat >"$work/bin/ps" <<'STUB'
 #!/bin/sh
-[ "$1" = -t ] || exec /bin/ps "$@"
-sed -n "s|^${2}	||p" "$(dirname "$0")/../sudo-args"
+fixtures=$(dirname "$0")/../sudo-args
+case "$1 $*" in
+  -t*) sed -n "s|^${2}	||p" "$fixtures" ;;
+  *tty=*) /bin/ps "$@"; awk -F'\t' '{ print "1 " $1 " " $2 }' "$fixtures" ;;
+  *) exec /bin/ps "$@" ;;
+esac
 STUB
 chmod +x "$work/bin/ps"
 launch='sudo --set-home --user=agent -- bash -c cd "$1" && shift && exec /usr/local/bin/claude "$@" bash'

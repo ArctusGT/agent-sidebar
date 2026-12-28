@@ -86,7 +86,8 @@ fn main() {
     match arg.as_str() {
         "--help" => println!("{USAGE}"),
         "sessions" => {
-            for session in sessions::read(&sessions::Sources::from_env()) {
+            let panes = gather::output(&mut sessions::list_panes());
+            for session in sessions::read(&sessions::Sources::from_env(), &panes) {
                 println!("{session}");
             }
         }
