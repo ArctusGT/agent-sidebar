@@ -1228,6 +1228,18 @@ mod tests {
     }
 
     #[test]
+    fn a_masters_path_once_given_is_asked_again_only_when_the_sockets_change() {
+        let dir = crate::tempdir::Dir::new();
+        let (dead, open) = (dir.path().join("dead"), dir.path().join("open"));
+        let _listener = std::os::unix::net::UnixListener::bind(&open).unwrap();
+        let sockets = |name: &'static str| move || vec![OsString::from(name)];
+        let mut master = Master::default();
+        assert!(!master.listening(sockets("crustasium-a"), || Some(dead)));
+        assert!(!master.listening(sockets("crustasium-a"), || panic!("asked with the same sockets")));
+        assert!(master.listening(sockets("crustasium-b"), || Some(open.clone())));
+    }
+
+    #[test]
     fn a_failure_newer_than_the_head_a_host_matches_is_kept() {
         let file = std::env::temp_dir().join(format!("failed-mark-{}", std::process::id()));
         std::fs::write(&file, "failed\nwhy\n").unwrap();

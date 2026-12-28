@@ -86,7 +86,12 @@ wait_for "the first rows" 10 rows_show first-name
 sleep 3
 
 # 10 s with nothing changing
-files() { find "$cache" -type f -exec stat -c '%n %i %.9Y' {} + | sort; }
+# each file of the cache, its inode and its modification time; GNU stat first,
+# BSD after
+files() {
+  { find "$cache" -type f -exec stat -c '%n %i %.9Y' {} + 2>/dev/null ||
+    find "$cache" -type f -exec stat -f '%N %i %Fm' {} +; } | sort
+}
 before=$(files)
 t0=$EPOCHREALTIME
 sleep 10
@@ -108,7 +113,7 @@ reads=$(grep -c ' git ' "$run/window")
 echo "      git started $reads times in 10 s"
 check "git starts at most twice in 10 s" test "$reads" -le 2
 
-check "no file in the cache is written between gathers" test "$before" = "$after"
+check "no file in the cache is written between gathers" test "${before:-no file listed}" = "$after"
 check "no rows file but rows.0 exists" test "$(cd "$cache" && echo rows.*)" = rows.0
 rm "$cache/rows.0"
 wait_for "rows.0 written again" 3 rows_show first-name

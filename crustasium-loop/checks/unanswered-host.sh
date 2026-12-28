@@ -39,7 +39,7 @@ cat >"$run/bin/ssh" <<STUB
 #!/bin/sh
 for a; do host=\$prev; prev=\$a; done
 # -G, which connects to nothing: the path of the master's socket
-case " \$* " in *" -G "*) echo "\$prev" >>"$run/ssh-g.log"; echo "controlpath $master"; exit 0 ;; esac
+case " \$* " in *" -G "*) echo "controlpath $master"; exit 0 ;; esac
 case "\$host" in live|ridden) echo "\$*" >"$run/\$host.args" ;; esac
 perl -MTime::HiRes=time -e 'printf "%.3f %s\n", time, shift' "\$host" >>"$run/ssh.log"
 case "\$host" in
@@ -52,7 +52,6 @@ STUB
 chmod +x "$run/bin/ssh"
 printf '{"session_id":"00000000-0000-4000-8000-0000000000f1","pid":1,"cwd":"/r/remote1","repo":"/r/remote1","tmux_pane":"%%71","entrypoint":"cli","state":"idle","since":%d,"subagents":0}\n\036\n' "$(date +%s)" >"$run/live.out"
 : >"$run/ssh.log"
-: >"$run/ssh-g.log"
 for h in live late dead; do printf '[[host]]\nname = "%s"\nssh = "%s"\n\n' "$h" "$h" >>"$run/hosts.toml"; done
 export CLAUDE_SIDEBAR_HOSTS=$run/hosts.toml
 

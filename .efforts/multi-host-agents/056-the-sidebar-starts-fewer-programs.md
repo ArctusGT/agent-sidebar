@@ -1,7 +1,7 @@
 ## The sidebar starts fewer programs
 
 **Category:** bug
-**Summary:** A sidebar with nothing new to show gathers once a second, starts at most three programs for each gather, starts no ssh for a host with no master to ride, and writes only the frame file that is read
+**Summary:** A sidebar with nothing new to show gathers once a second, starts at most three programs for each gather, starts no poll for a host with no master to ride, and writes only the frame file that is read
 **Status:** ready-for-agent
 **blocked-by:**
 
@@ -71,6 +71,10 @@ that rate, so this slice lowers the exposure and does not claim to end it.
 - `git` can start more than twice in 10 s when two or more hosts are at
   commits this checkout lacks: one `git` for each such commit every 10 s.
 - A host's standing can lag a moved workstation HEAD by up to 10 s.
+- The set of open masters is compared by socket name, so a `login = false`
+  host can stay shown down although its master is open, where stale sockets
+  are left under two host names of the Mac and the name changes back. Any
+  other `crustasium` socket coming or going clears it.
 
 **Out of scope:**
 - Backing off from a `login = true` host that stays down
