@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** `:update` reports each host's steps and outcome in the progress overlay, as `:connect` does, and a job whose outcome the overlay shows no longer flashes it on tmux's message line as well
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [multi-host-agents/054-background-work-shows-its-progress]
 
 **Current behavior:**
@@ -48,3 +48,11 @@ host's summary flashes on the message line, one after another.
 - Messages from anything but these jobs, such as a refused `:wrap`
 - How long tmux shows a message
 - Updating hosts at the same time rather than in turn
+
+**Open for the Maintainer:**
+- A bare `:update` shows a `local` line even where this workstation was
+  already current, since `update` runs `install.sh workstation` each time, so
+  "no host to update" can stand beside it. Leaving the line out needs the
+  installed commit compared with the working checkout's before the job starts.
+- This workstation shows one step, building and linking, where a remote host
+  shows several: `install.sh workstation` prints no step lines.
