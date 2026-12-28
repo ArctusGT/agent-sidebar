@@ -259,7 +259,8 @@ check "and the host side is installed" links_into nosettings "$(cd "$(clone_of n
 chmod 755 "$run/hosts/nosettings/home/.claude"
 
 # --tmux: the report to the log, the summary to tmux's message line
-printf '#!/bin/sh\necho "$@" >>"%s/messages"\n' "$run" >"$run/bin/tmux"
+# no frame runs, so what asks for the frame's server fails
+printf '#!/bin/sh\n[ "$1" != -L ] || exit 1\necho "$@" >>"%s/messages"\n' "$run" >"$run/bin/tmux"
 chmod +x "$run/bin/tmux"
 "$sidebar" install-host --tmux tmuxhost
 check "--tmux: the message line gets the summary" grep -qxF "display-message tmuxhost: installed ${second:0:9}" "$run/messages"

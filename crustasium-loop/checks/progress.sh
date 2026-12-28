@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Check the frame's progress overlay, which `install-host --tmux` (what the
-# picker's :connect runs) reports to: each step in turn, then the outcome, then
-# the overlay closes; a failure's reason stays on show before it does; typing
-# in the frame's right pane or its sidebar reaches the focused one while the
-# overlay shows, after a click on the overlay too; two jobs have a line each in
-# one overlay; a relay waiting on its login says so; and a job that dies says
-# it stopped before it goes.
+# Check the frame's progress overlay, which `install-host --tmux` and `update
+# --tmux` (what the picker's :connect and :update run) report to: each step in
+# turn, then the outcome, then the overlay closes; a failure's reason stays on
+# show before it does; typing in the frame's right pane or its sidebar reaches
+# the focused one while the overlay shows, after a click on the overlay too; two
+# jobs have a line each in one overlay; a relay waiting on its login says so; a
+# job that dies says it stopped before it goes; an update's hosts each have
+# their steps and outcome, and an outcome stays while the next host's steps
+# show; and the summary goes to the message line only where no overlay can show
+# it, with no frame or a tmux without floating panes.
 #   progress.sh (SIDEBAR and BINARY choose what runs, as in lib.sh)
-# The install is a stub: a stub ssh prints a host's steps and summary. Changes
+# The install is a stub: a stub ssh prints a host's steps and summary, and the
+# update's gather and working checkout are stubs. Changes
 # nothing outside its temporary directory; its three tmux servers are its own.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
@@ -67,6 +71,47 @@ echo \$\$ >$run/hangs.pid
 echo "@step linking"; exec sleep 60
 HOST
 
+# the stub tmux records what is put on the message line, and while $run/nofloat
+# exists asks the server for a command it has not, in place of `new-pane`, as a
+# tmux without floating panes would
+mv "$run/bin/tmux" "$run/bin/tmux.real"
+cat >"$run/bin/tmux" <<STUB
+#!/bin/sh
+[ "\$1" != display-message ] || echo "\$*" >>"$run/messages"
+if [ -e "$run/nofloat" ]; then
+  for a do
+    case \$a in "new-pane "*) a="no-floating-panes \${a#new-pane }" ;; esac
+    set -- "\$@" "\$a"
+    shift
+  done
+fi
+exec "$run/bin/tmux.real" "\$@"
+STUB
+chmod +x "$run/bin/tmux"
+: >"$run/messages"
+# the gather an update makes: the hosts in $run/behind are marked behind
+rm "$run/bin/crustasium-loop"
+cat >"$run/bin/crustasium-loop" <<STUB
+#!/bin/sh
+[ "\$1" = standings ] || exec "$BINARY" "\$@"
+for h in \$(cat "$run/behind"); do printf '%s\\037%s\\0371\\037behind\\0370\\n' "\$h" "\$h"; done
+STUB
+chmod +x "$run/bin/crustasium-loop"
+printf '[[host]]\nname = "%s"\nssh = "%s"\n\n' broken broken three three >"$run/hosts.toml"
+# a copy of the script in an installed checkout of its own, whose working
+# checkout has a stub install.sh, so that an update has a workstation to update
+mkdir -p "$run/share/bin" "$run/work"
+cp "$SIDEBAR" "$run/share/bin/crustasium"
+printf '#!/bin/sh\nsleep 2\necho "install.sh: nothing to change"\n' >"$run/work/install.sh"
+chmod +x "$run/work/install.sh"
+for d in share work; do
+  git -C "$run/$d" init -q
+  git -C "$run/$d" add -A
+  git -C "$run/$d" -c user.name=x -c user.email=x@x commit -q -m x
+done
+echo "$run/work" >"$run/share/.git/crustasium-working-checkout"
+installed=$(git -C "$run/work" rev-parse --short=9 HEAD)
+
 f() { tmux_on frame "$@"; }
 o() { tmux_on chkprogo "$@"; }
 # the rows the overlay is on; the message line, below, repeats a summary
@@ -78,6 +123,10 @@ floats() { f list-panes -t frame: -F '#{pane_floating_flag}' | grep -c 1; }
 no_float() { [[ $(floats) == 0 ]]; }
 active() { f display -p -t frame: '#{@frame_main}'; }
 now_ms() { local t=${EPOCHREALTIME/./}; echo $((t / 1000)); }
+lingered() { # $1 what, $2 since, in ms
+  local shown=$(($(now_ms) - $2))
+  check "$1 (${shown}ms)" test "$shown" -ge 2500 -a "$shown" -lt 8000
+}
 wait_for() { # $1 what, $2 seconds, then a command
   local what=$1 secs=$2 t0
   shift 2
@@ -94,6 +143,10 @@ wait_for() { # $1 what, $2 seconds, then a command
 }
 # run `install-host --tmux $@` from the frame's tmux, as the picker's :connect does
 connect() { f run-shell -b "'$SIDEBAR' install-host --tmux $*"; }
+# run `update --tmux` from the frame's tmux, as the picker's :update does
+update() { f run-shell -b "env CLAUDE_SIDEBAR_HOSTS='$run/hosts.toml' '$run/share/bin/crustasium' update --tmux"; }
+log_has() { grep -qxF -- "$1" "$run/crustasium.log"; }
+no_message() { [[ ! -s $run/messages ]]; }
 
 # the frame: its right pane and its left, which stands for the sidebar, each
 # write what is typed to a file, and a client of it runs in a terminal of the
@@ -121,8 +174,7 @@ wait_for "the outcome shows" 5 shows "three: installed 123abc"
 done_at=$(now_ms)
 check "and replaces the last step" not shows "three: linking"
 wait_for "the overlay closes" 9 no_float
-shown=$(($(now_ms) - done_at))
-check "after showing the outcome a few seconds (${shown}ms)" test "$shown" -ge 2500 -a "$shown" -lt 8000
+lingered "after showing the outcome a few seconds" "$done_at"
 check "nothing of it is left on screen" not shows "three:"
 check "and no job is left recorded" test -z "$(ls "$run/state/crustasium/jobs")"
 
@@ -191,13 +243,68 @@ wait_for "the overlay closes" 14 no_float
 connect hangs
 wait_for "a job killed: its step shows first" 5 shows "hangs: linking"
 job=$(ls "$run/state/crustasium/jobs")
-kill -9 "$job"
+kill -9 "${job%.*}"
 wait_for "it says it stopped before it finished" 4 shows "hangs: stopped before it finished"
 stopped_at=$(now_ms)
 check "in place of its step" not shows "hangs: linking"
 wait_for "then the overlay closes" 9 no_float
-shown=$(($(now_ms) - stopped_at))
-check "after showing that a few seconds (${shown}ms)" test "$shown" -ge 2500 -a "$shown" -lt 8000
+lingered "after showing that a few seconds" "$stopped_at"
 check "and the job is no longer recorded" test -z "$(ls "$run/state/crustasium/jobs")"
 kill "$(cat "$run/hangs.pid")" 2>/dev/null
+
+# an update of this workstation and two hosts, the first of which fails
+check "no install has put its summary on the message line" no_message
+echo "broken three" >"$run/behind"
+: >"$run/crustasium.log"
+update
+wait_for "update: this workstation's step shows" 5 shows "local: building and linking"
+wait_for "update: its outcome shows" 5 shows "local: installed $installed"
+wait_for "update: the first host's step shows" 5 shows "broken: cloning"
+check "and this workstation's outcome is still on show" shows "local: installed $installed"
+wait_for "update: its failure shows, with the reason" 5 shows "broken: failed: clone failed"
+failed_at=$(now_ms)
+wait_for "update: the next host's first step shows" 3 shows "three: cloning"
+check "and the failure is still on show" shows "broken: failed: clone failed"
+wait_for "update: the second step shows" 5 shows "three: checking out 123abc"
+check "and the failure is still on show" shows "broken: failed: clone failed"
+wait_for "the failure leaves" 8 not shows "broken: "
+lingered "after its few seconds" "$failed_at"
+check "with the second host still under way" shows "three: "
+wait_for "update: the second host's outcome shows" 5 shows "three: installed 123abc"
+done_at=$(now_ms)
+wait_for "then the overlay closes" 9 no_float
+lingered "after showing that a few seconds" "$done_at"
+check "the update put no summary on the message line" no_message
+check "the log holds this workstation's report" log_has "local: installed $installed"
+check "and the failed host's" log_has "broken: not installed, clone failed"
+check "and the other's" log_has "three: installed 123abc"
+
+# where no host needs an update, the overlay says so
+: >"$run/behind"
+update
+wait_for "no host to update: the overlay says so" 8 shows "no host to update"
+check "and no host has a line" not shows "three:"
+wait_for "the overlay closes" 14 no_float
+check "nothing on the message line" no_message
+
+# a tmux without floating panes: the summary is on the message line
+: >"$run/nofloat"
+connect three
+wait_for "no floating panes: an install's summary is on the message line" 12 grep -qxF "display-message three: installed 123abc" "$run/messages"
+: >"$run/messages"
+echo three >"$run/behind"
+update
+wait_for "no floating panes: an update's summary is on the message line" 12 grep -qxF "display-message three: installed 123abc" "$run/messages"
+check "and this workstation's" grep -qxF "display-message local: installed $installed" "$run/messages"
+check "and no overlay opened" no_float
+rm "$run/nofloat"
+
+# no frame running: the same
+f kill-server
+: >"$run/messages"
+in_scratch "$SIDEBAR" install-host --tmux three >/dev/null 2>&1
+check "no frame: an install's summary is on the message line" grep -qxF "display-message three: installed 123abc" "$run/messages"
+: >"$run/messages"
+CLAUDE_SIDEBAR_HOSTS=$run/hosts.toml in_scratch "$run/share/bin/crustasium" update --tmux >/dev/null 2>&1
+check "no frame: an update's summary is on the message line" grep -qxF "display-message three: installed 123abc" "$run/messages"
 exit $fail

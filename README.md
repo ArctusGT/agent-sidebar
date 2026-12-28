@@ -151,19 +151,20 @@ wildcards left out) that the file lacks, filtered by what follows it, Tab
 completes it, and Enter appends the one picked, or the one named, as a table,
 its `name` the alias with `.` and `:` made `-` (and a number after it where
 another host, or `local`, has the name). The loop rereads the file at each
-gather. The new host runs the hook side once `:connect` has installed it there
-(its summary, such as `HOST: installed 1a2b3c4d5`, shows in tmux's message
-line, and the whole report is in `${TMPDIR:-/tmp}/crustasium.log`). While it
-installs, a small pane at the top right of the frame shows each step and then
-the outcome, without taking the focus. It needs a tmux with floating panes;
-without them the install runs the same, with no such pane.
+gather. The new host runs the hook side once `:connect` has installed it there.
+While it installs, a small pane at the top right of the frame shows each step
+and then the outcome, such as `HOST: installed 1a2b3c4d5`, without taking the
+focus. The whole report is in `${TMPDIR:-/tmp}/crustasium.log`. The pane needs
+a tmux with floating panes. Without them the install runs the same, and its
+summary goes to tmux's message line instead.
 
 `:update HOST` in the picker brings a host already listed to the workstation's
 commit, through the same install as `:connect` and with the same refusals. HOST
 is the host's `name`, which Tab completes. As soon as `:update` is typed the
 picker lists the hosts, below an item for all that need an update. Text narrows
 the hosts and Enter updates the one chosen. `:update` and Enter alone updates
-this workstation and then every host that needs it. `crustasium update --help`
+this workstation and then every host that needs it, and each one's steps and
+outcome show in that pane, as `:connect`'s do. `crustasium update --help`
 says which those are and what is refused.
 
 A host with the loop installed is a workstation itself. `:connect` and

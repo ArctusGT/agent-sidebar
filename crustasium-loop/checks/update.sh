@@ -204,17 +204,23 @@ check "and it is still shown as not a checkout" grep -q '^pushed  not a checkout
 check "and none of its files changed" test "$(files)" = "$before"
 
 # --tmux: the summary to tmux's message line, the report to the log
-printf '#!/bin/sh\necho "$@" >>"%s/messages"\n' "$run" >"$run/bin/tmux"
+# no frame runs, so what asks for the frame's server fails
+printf '#!/bin/sh\n[ "$1" != -L ] || exit 1\necho "$@" >>"%s/messages"\n' "$run" >"$run/bin/tmux"
 chmod +x "$run/bin/tmux"
 update --tmux behind
 check "--tmux: the message line gets the summary" grep -q '^display-message behind: up to date at ' "$run/messages"
 check "--tmux: the log gets the report" grep -q '^behind: checkout ' "$run/crustasium.log"
-# run-shell shows "returned 1" over the summary where its command fails
+update behind >"$run/plain.out" 2>&1
+check "--tmux: and it is the report update prints without it" cmp -s "$run/plain.out" "$run/crustasium.log"
+# a host behind, as one that matches has its failure dropped by the gather
+advance tmux-mark
 echo x >"$(clone_of behind)/stray"
 update --tmux behind
 tmux_status=$?
 check "--tmux: a refused update is reported" grep -q '^display-message behind: not installed, uncommitted changes in ' "$run/messages"
+# run-shell shows "returned 1" over the summary where its command fails
 check "--tmux: and exits 0" test $tmux_status = 0
+check "--tmux: the heading says behind and update failed" grep -q '^behind  behind  update failed ' <(heading behind)
 rm "$(clone_of behind)/stray"
 update behind >"$run/behind.out" 2>&1
 rm "$run/bin/tmux"
@@ -438,7 +444,8 @@ start_frame() { # $1 TMUX_TMPDIR, $2 HOME, $3 hosts file
   on_frame "$1" new-window -d -t frame: 'sleep 3600'
   on_frame "$1" new-session -d -s other 'sleep 3600'
 }
-panes() { on_frame "$1" list-panes -a -F '#{pane_id} #{pane_pid} #{@claude_sidebar}' | sort; } # $1 TMUX_TMPDIR
+# less the progress overlay, which an update opens and closes of itself
+panes() { on_frame "$1" list-panes -a -f '#{!=:#{pane_floating_flag},1}' -F '#{pane_id} #{pane_pid} #{@claude_sidebar}' | sort; } # $1 TMUX_TMPDIR
 neighbours() { panes "$1" | awk '$3 != 1'; }
 sidebar_pid() { panes "$1" | awk '$3 == 1 {print $2}'; }
 # the sources of the loop running in the sidebar's pane, from the last loop
