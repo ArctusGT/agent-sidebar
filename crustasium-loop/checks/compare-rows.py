@@ -15,7 +15,8 @@ and a frame whose right pane shows one of two things) and a stub ssh
 answering for three hosts in its hosts file: mgmt
 (sessions in every state, numbers written 1e2, 42.50 and 2.0, a desktop app
 session with and without a pane), lab (ssh fails: unreachable) and empty (no
-sessions). Compares all 48 rows.N the loop writes and the `rows` it prints,
+sessions). Compares all 48 frames, the `rows` it prints and the rows.0 its
+loop writes (a revision without `frames` gives the 48 as rows.N),
 for widths 48 and 78, warn levels 50 and 30, and the frame's right pane on a
 local pane and on mgmt's relay.
 
@@ -164,17 +165,24 @@ def wait_for(path, secs=15):
 
 
 def run(binary, shown, width, warn, name):
-    """the 48 frames the loop writes, and the rows it prints, for this binary"""
+    """the 48 frames, the rows.0 the loop writes and the rows it prints, for
+    this binary"""
     cache, env = fixture(shown)
     warn_env = "-u CLAUDE_CTX_WARN" if warn is None else "CLAUDE_CTX_WARN=%s" % warn
+    run_as = "env %s %s %s" % (warn_env, env, binary)
     tmux("new-session", "-d", "-s", name, "-x", str(width + 2), "-y", "50",
-         "env %s %s %s rows >%s/rows.once; touch %s/once.done; exec env %s %s %s %s" % (
-             warn_env, env, binary, cache, cache, warn_env, env, binary, cache))
+         "%s rows >%s/rows.once; %s frames >%s/frames 2>/dev/null; touch %s/once.done; exec %s %s" % (
+             run_as, cache, run_as, cache, cache, run_as, cache))
     wait_for(os.path.join(cache, "once.done"))
-    wait_for(os.path.join(cache, "rows.47"))
+    frames = open(os.path.join(cache, "frames"), "rb").read().split(b"\x1c")[:-1]
+    written = 0 if frames else 47
+    wait_for(os.path.join(cache, "rows.%d" % written))
     time.sleep(0.3)
-    out = ([open(os.path.join(cache, "rows.%d" % k), "rb").read() for k in range(48)],
-           open(os.path.join(cache, "rows.once"), "rb").read())
+    if not frames:
+        frames = [open(os.path.join(cache, "rows.%d" % k), "rb").read() for k in range(48)]
+    out = (frames,
+           open(os.path.join(cache, "rows.once"), "rb").read(),
+           open(os.path.join(cache, "rows.0"), "rb").read())
     tmux("kill-session", "-t", name)
     return out
 
@@ -187,10 +195,10 @@ try:
             for warn in (None, 30):
                 for attempt in range(2):
                     n += 1
-                    old_frames, old_once = run(old_binary, shown, width, warn, "o%d" % n)
-                    new_frames, new_once = run(new_binary, shown, width, warn, "n%d" % n)
+                    old_frames, old_once, old_kept = run(old_binary, shown, width, warn, "o%d" % n)
+                    new_frames, new_once, new_kept = run(new_binary, shown, width, warn, "n%d" % n)
                     same = sum(a == b for a, b in zip(old_frames, new_frames))
-                    ok = same == 48 and old_once == new_once
+                    ok = same == 48 and old_once == new_once and old_kept == new_kept
                     if ok:
                         break
                 failures += not ok

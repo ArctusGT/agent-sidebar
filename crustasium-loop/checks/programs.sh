@@ -4,7 +4,9 @@
 # stubs on its PATH that log each program it starts. Over 10 s it gathers no
 # more than 12 times, though a poll ends some four times a second.
 # A gather starts at most three programs, and git, which reads the
-# workstation's HEAD on its own, starts at most twice. A changed
+# workstation's HEAD on its own, starts at most twice. No file in the cache is
+# written between gathers, no rows.N but rows.0 is there, and one removed is
+# written again. A changed
 # answer shows without waiting for the next gather a second brings: `same`
 # holds its changed answer until just after a gather.
 #   programs.sh
@@ -84,9 +86,12 @@ wait_for "the first rows" 10 rows_show first-name
 sleep 3
 
 # 10 s with nothing changing
+files() { find "$cache" -type f -exec stat -c '%n %i %.9Y' {} + | sort; }
+before=$(files)
 t0=$EPOCHREALTIME
 sleep 10
 t1=$EPOCHREALTIME
+after=$(files)
 awk -v a="$t0" -v b="$t1" '$1 >= a && $1 < b' "$log" >"$run/window"
 gathers=$(grep -c ' tmux list-panes -s' "$run/window")
 echo "      $gathers gathers in 10 s, $(grep -c ' ssh ' "$run/window") polls"
@@ -102,6 +107,12 @@ check "a gather starts at most three programs" test "${most:-99}" -le 3
 reads=$(grep -c ' git ' "$run/window")
 echo "      git started $reads times in 10 s"
 check "git starts at most twice in 10 s" test "$reads" -le 2
+
+check "no file in the cache is written between gathers" test "$before" = "$after"
+check "no rows file but rows.0 exists" test "$(cd "$cache" && echo rows.*)" = rows.0
+rm "$cache/rows.0"
+wait_for "rows.0 written again" 3 rows_show first-name
+check "a rows.0 gone from the cache is written again" rows_show first-name
 
 # a changed answer, given just after a gather, the next a second off
 for name in second-name third-name; do

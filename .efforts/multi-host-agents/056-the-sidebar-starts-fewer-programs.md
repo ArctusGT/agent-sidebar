@@ -58,7 +58,7 @@ that rate, so this slice lowers the exposure and does not claim to end it.
 - [ ] A `login = false` host with no master is marked down and no `ssh` is
       started for it; once its master is open it is polled and listed
       (validated by: test)
-- [ ] With nothing changing, no file in the cache is written between two
+- [x] With nothing changing, no file in the cache is written between two
       gathers, and no `rows.N` but `rows.0` exists (validated by: test)
 - [ ] On the Mac, with the hosts connected, the sidebar shows changes as
       promptly as before (validated by: maintainer)

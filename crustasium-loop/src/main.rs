@@ -29,10 +29,10 @@ use std::time::{Duration, Instant, SystemTime};
 
 const USAGE: &str = "\
 crustasium-loop CACHE: gather the sidebar's sessions every second, or
-at once on a line through the fifo CACHE/kick, render each gather's frames
-into CACHE/rows.0 on, a file a frame, and the sessions the rows leave out as
-stale into CACHE/stale, and draw them on the terminal it runs
-in, the sidebar's pane, 8 frames a second while a Clawd moves, 2 while
+at once on a line through the fifo CACHE/kick, render each gather's first
+frame into CACHE/rows.0 and the sessions the rows leave out as stale into
+CACHE/stale, each written only when it changes, and draw them on the terminal
+it runs in, the sidebar's pane, 8 frames a second while a Clawd moves, 2 while
 only sleeping ones do. A line `pos N` through the fifo puts the cursor on
 item N, from 1, and a line `close` runs `crustasium close-entry` for the
 entry under it. The loop owns the terminal: Up, Down, k, j and the wheel move
@@ -46,6 +46,8 @@ changed, through afplay, pw-play or paplay, whichever the host has first;
 CLAUDE_SIDEBAR_CHIME=off turns them off.
 crustasium starts it; it runs until killed or its terminal closes.
 crustasium-loop rows: gather once and print the list, as it is drawn.
+crustasium-loop frames: gather once and print every frame of its animation,
+each followed by \\x1c.
 crustasium-loop hosts: print the hosts file's hosts, one line each, fields
 split by \\x1f: name, ssh host, and 0 where it says login = false, else 1.
 crustasium-loop standings: gather once, as rows does, and print the same lines,
@@ -74,6 +76,9 @@ const TICK: Duration = Duration::from_millis(125);
 /// the next, and how long a remote's poll waits for a kick after it ended
 const GATHER_EVERY: Duration = Duration::from_secs(1);
 
+/// what ends each frame `frames` prints
+const FRAME_END: u8 = 0x1c;
+
 /// the rows and columns taken for a terminal that cannot be sized
 const NO_TERMINAL_SIZE: (usize, usize) = (24, 80);
 
@@ -91,14 +96,19 @@ fn main() {
                 println!("{session}");
             }
         }
-        "hosts" => print_table(gather::hosts_table()),
-        "standings" => print_table(gather::standings_table()),
+        "hosts" => print_bytes(gather::hosts_table().as_bytes()),
+        "standings" => print_bytes(gather::standings_table().as_bytes()),
         "rows" => {
             let rows = render(&gather::gather(), &view_for(warn_level()), 1);
-            if let Err(err) = io::stdout().write_all(&rows[0].bytes) {
-                eprintln!("crustasium-loop: {err}");
-                std::process::exit(1);
-            }
+            print_bytes(&rows[0].bytes);
+        }
+        "frames" => {
+            let frames = render(&gather::gather(), &view_for(warn_level()), FRAME_COUNT);
+            let ended: Vec<u8> = frames
+                .iter()
+                .flat_map(|frame| frame.bytes.iter().copied().chain([FRAME_END]))
+                .collect();
+            print_bytes(&ended);
         }
         cache => run(
             Cache {
@@ -109,9 +119,9 @@ fn main() {
     }
 }
 
-/// prints `table`, exiting 1 where it cannot be written
-fn print_table(table: String) {
-    if let Err(err) = io::stdout().write_all(table.as_bytes()) {
+/// prints `bytes`, exiting 1 where they cannot be written
+fn print_bytes(bytes: &[u8]) {
+    if let Err(err) = io::stdout().write_all(bytes) {
         eprintln!("crustasium-loop: {err}");
         std::process::exit(1);
     }
@@ -190,20 +200,24 @@ fn line_width() -> i64 {
     term::size().map_or(NO_TERMINAL_SIZE.1, |(_, cols)| cols) as i64 - GUTTER as i64
 }
 
-/// hands `serve` each gather, its rows written to the cache `dir` in the
-/// same step, each input, and while a Clawd moves each tick between; returns
+/// hands `serve` each gather, its first frame and stale list written to the
+/// cache `dir` in the same step, each input, and while a Clawd moves each tick between; returns
 /// when the terminal closes
 fn serve(mut serve: Serve<Pane>, events: &Receiver<Event>, dir: &Path) {
     let mut next_tick = Instant::now();
     let mut ready = false;
+    // what `crustasium`'s `pick`, `jump` and `pin-shown`, and the picker, read
+    let mut rows = CacheFile::new(dir.join("rows.0"));
+    let mut stale = CacheFile::new(dir.join("stale"));
     loop {
         let interval = tick_every(&serve);
         match next_event(serve.animating(), interval, &mut next_tick, events) {
             Some(Event::Gather(gather)) => {
                 // the stale list first, so a session leaving the rows is never in
                 // neither file; each write fails on its own
-                let stale_file = write_replaced(&dir.join("stale"), gather.stale.as_bytes());
-                for err in [stale_file, write_rows(dir, &gather.frames)]
+                let stale_written = stale.write(gather.stale.as_bytes());
+                let rows_written = rows.write(&gather.frames[0].bytes);
+                for err in [stale_written, rows_written]
                     .into_iter()
                     .filter_map(Result::err)
                 {
@@ -376,14 +390,31 @@ fn drained(wakes: &Receiver<Wake>, polls: &Polls) -> Woken {
     woken
 }
 
-/// each of `frames` to its `rows.N` in `dir`, replaced whole, as
-/// `crustasium`'s `step`, `shown` and `pick` read them. The cache's `stale`
-/// is each gather's `frames::stale_list`, which the picker reads
-fn write_rows(dir: &Path, frames: &[Frame]) -> Result<(), String> {
-    for (k, frame) in frames.iter().enumerate() {
-        write_replaced(&rows_path(dir, k), &frame.bytes)?;
+/// a file of the cache, written only when what it holds changes
+struct CacheFile {
+    path: PathBuf,
+    /// what this loop last wrote to it
+    written: Option<Vec<u8>>,
+}
+
+impl CacheFile {
+    fn new(path: PathBuf) -> CacheFile {
+        CacheFile {
+            path,
+            written: None,
+        }
     }
-    Ok(())
+
+    /// `bytes` as the file, replaced whole, unless it is there and they are
+    /// what this loop last wrote
+    fn write(&mut self, bytes: &[u8]) -> Result<(), String> {
+        if self.written.as_deref() == Some(bytes) && self.path.exists() {
+            return Ok(());
+        }
+        write_replaced(&self.path, bytes)?;
+        self.written = Some(bytes.to_vec());
+        Ok(())
+    }
 }
 
 /// `bytes` as the file `path`, replaced whole
@@ -393,10 +424,6 @@ fn write_replaced(path: &Path, bytes: &[u8]) -> Result<(), String> {
     fs::write(&new, bytes)
         .and_then(|_| fs::rename(&new, path))
         .map_err(|err| format!("{}: {err}", path.display()))
-}
-
-fn rows_path(dir: &Path, frame: usize) -> PathBuf {
-    dir.join(format!("rows.{frame}"))
 }
 
 /// the file at `path`, or nothing, with the error logged
@@ -596,24 +623,26 @@ mod tests {
     }
 
     #[test]
-    fn writes_a_rows_file_a_frame() {
+    fn writes_a_cache_file_only_when_it_changes_or_has_gone() {
+        use std::os::unix::fs::MetadataExt;
         let dir = tempdir::Dir::new();
-        let hosts = [Host {
-            label: "local".into(),
-            ssh_host: String::new(),
-            relay: String::new(),
-            down: false,
-            on_show: None,
-            sessions: Vec::new(),
-            health: Default::default(),
-        }];
-        let frames = render(&hosts, &view_for(50.0), FRAME_COUNT);
-        write_rows(dir.path(), &frames).unwrap();
-        assert_eq!(frames.len(), FRAME_COUNT);
-        for (k, rows) in frames.iter().enumerate() {
-            assert_eq!(&fs::read(rows_path(dir.path(), k)).unwrap(), &rows.bytes);
-        }
-        assert!(String::from_utf8_lossy(&frames[0].bytes).contains("local"));
+        let path = dir.path().join("rows.0");
+        fs::write(&path, "an earlier loop's").unwrap();
+        let mut file = CacheFile::new(path.clone());
+        // a file replaced is a new one, under a new inode
+        let inode = || fs::metadata(&path).unwrap().ino();
+        let found = inode();
+        file.write(b"a").unwrap();
+        assert_ne!(inode(), found);
+        // held open, so its inode is not given to the next file
+        let first = fs::File::open(&path).unwrap();
+        file.write(b"a").unwrap();
+        assert_eq!(inode(), first.metadata().unwrap().ino());
+        file.write(b"b").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"b");
+        fs::remove_file(&path).unwrap();
+        file.write(b"b").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"b");
     }
 
     #[test]
