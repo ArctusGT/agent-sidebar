@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** A sidebar with nothing new to show gathers once a second, starts at most three programs for each gather, starts no poll for a host with no master to ride, and writes only the frame file that is read
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:**
 
 **Current behavior:**
@@ -64,7 +64,7 @@ that rate, so this slice lowers the exposure and does not claim to end it.
       (validated by: test)
 - [x] With nothing changing, no file in the cache is written between two
       gathers, and no `rows.N` but `rows.0` exists (validated by: test)
-- [ ] On the Mac, with the hosts connected, the sidebar shows changes as
+- [x] On the Mac, with the hosts connected, the sidebar shows changes as
       promptly as before (validated by: maintainer)
 
 **For the Maintainer:**

@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** `:update` reports each host's steps and outcome in the progress overlay, as `:connect` does, and a job whose outcome the overlay shows no longer flashes it on tmux's message line as well
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** [multi-host-agents/054-background-work-shows-its-progress]
 
 **Current behavior:**
@@ -41,7 +41,7 @@ host's summary flashes on the message line, one after another.
       (validated by: test)
 - [x] The log holds the same report as before, and the headings' marks are
       unchanged (validated by: test)
-- [ ] From the Mac, `:update` can be followed host by host in the overlay
+- [x] From the Mac, `:update` can be followed host by host in the overlay
       (validated by: maintainer)
 
 **Out of scope:**
