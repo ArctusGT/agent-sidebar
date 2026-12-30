@@ -28,9 +28,9 @@ Omarchy's `Print` screenshot puts the image on the clipboard with `wl-copy
   them
 
 **Acceptance criteria:**
-- [ ] On the Omarchy workstation, a screenshot with `Print`, then Ctrl+V in
+- [x] On the Omarchy workstation, a screenshot with `Print`, then Ctrl+V in
       Claude Code on remote-1 inside `ssh-tmux`, attaches the image
-- [ ] The same from an `ssh-tmux` window inside the frame
+- [x] The same from an `ssh-tmux` window inside the frame
 - [ ] With text on the clipboard, Ctrl+V there still reports no image, and
       the terminal's paste still pastes the text
 - [ ] With no Wayland display to be found (none in the listener's
