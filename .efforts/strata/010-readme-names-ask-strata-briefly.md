@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** The README's install section explains ask-strata mid-paragraph and leaves Strata unexplained
-**Status:** ready-for-human
+**Status:** ready-for-closure
 
 **Current behavior:**
 The install section's paragraph on what a host gets explains `ask-strata` and
@@ -19,9 +19,9 @@ Strata is.
 - The README's install section and its paragraph on what a host gets
 
 **Acceptance criteria:**
-- [ ] The install section mentions `ask-strata` in one line that points at its
+- [x] The install section mentions `ask-strata` in one line that points at its
       `--help` (validated by: maintainer)
-- [ ] "Strata" is explained at its first use in the README (validated by: maintainer)
+- [x] "Strata" is explained at its first use in the README (validated by: maintainer)
 
 **Out of scope:**
 - Rewriting other sections of the README
