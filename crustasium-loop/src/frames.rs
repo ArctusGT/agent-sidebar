@@ -69,8 +69,10 @@ const TERMINAL_BLACK: &str = "90";
 const ORANGE: &str = "38;2;255;158;100";
 /// #737aa2, a grey still seen dimmed, where palette 8 is lost
 const DARK5: &str = "38;2;115;122;162";
+/// purple, #9d7cd8
+const PURPLE: &str = "38;2;157;124;216";
 /// shades a bandana takes, clear of the state colours: red, green, blue,
-/// magenta, cyan, teal, fg, blue1, purple
+/// magenta, cyan, teal, fg, blue1, blue6
 const BANDANA_COLOURS: [&str; 9] = [
     RED,
     GREEN,
@@ -80,15 +82,15 @@ const BANDANA_COLOURS: [&str; 9] = [
     "38;2;115;218;202",
     "38;2;192;202;245",
     "38;2;42;195;222",
-    "38;2;157;124;216",
+    "38;2;180;249;248",
 ];
 /// the background, #1a1b26, that `faded` takes a colour halfway to
 const BACKGROUND: [u32; 3] = [26, 27, 38];
 
 /// the shades hosts' headings and labels take in turn, in the order the hosts
-/// are listed: the workstation's blue, then colours clear of the state
-/// colours: cyan, purple, teal
-const HOST_COLOURS: [&str; 4] = [BLUE, "36", "38;2;157;124;216", "38;2;115;218;202"];
+/// are listed: the workstation's blue, then cyan, purple, teal. Only purple is
+/// a state colour too, of an idle Clawd with shells running
+const HOST_COLOURS: [&str; 4] = [BLUE, "36", PURPLE, "38;2;115;218;202"];
 
 /// the shade of the host listed `at`th
 fn host_colour(at: usize) -> &'static str {
@@ -618,7 +620,8 @@ fn djb2(s: &str) -> u64 {
 
 /// the colours Clawd is drawn in for a session, by the letters of a pose:
 /// B his body, in the colour for its state (working orange, waiting yellow,
-/// idle grey), m its bandana, 1 2 3 the bandana's stripes
+/// idle grey, or purple with only shells running), m its bandana, 1 2 3 the
+/// bandana's stripes
 struct Palette {
     body: &'static str,
     /// main then stripes: four different colours from a stable hash of the
@@ -633,6 +636,7 @@ impl Palette {
         let body = match session.state {
             State::Working => ORANGE,
             State::Waiting => YELLOW,
+            State::Idle if session.shells_running() && !session.subagents_running() => PURPLE,
             State::Idle => DARK5,
         };
         let mut hash = djb2(&session.id);
@@ -1416,6 +1420,24 @@ mod tests {
             status_line(",\"unseen\":true")
                 .starts_with(&format!("   idle 1m \x1b[35m●\x1b[39m{id}"))
         );
+    }
+
+    #[test]
+    fn clawd_is_purple_only_while_idle_with_only_shells_running() {
+        let body = |state: &str, subagents: u64, shells: u64| {
+            let text = format!(
+                "{{\"session_id\":\"s1\",\"tmux_pane\":\"%1\",\"state\":\"{state}\",\
+                 \"since\":1,\"subagents\":{subagents},\"shells\":{shells}}}"
+            );
+            let session = Session::parse(&crate::json::parse_stream(&text).unwrap()[0]).unwrap();
+            Palette::new(&session).body
+        };
+        assert_eq!(body("idle", 0, 1), PURPLE);
+        assert_eq!(body("idle", 0, 0), DARK5);
+        assert_eq!(body("idle", 1, 1), DARK5);
+        assert_eq!(body("working", 0, 1), ORANGE);
+        assert_eq!(body("waiting", 0, 1), YELLOW);
+        assert!(!BANDANA_COLOURS.contains(&PURPLE));
     }
 
     #[test]
