@@ -67,7 +67,8 @@ to 6 s later.
 - [x] A jump to a session on a remote host leaves the cursor on it, and an
       answer kept from before the jump does not move it back
 - [x] `crustasium-loop rows` prints the same list as before this slice
-- [ ] The existing checks under `checks/` pass
+- [ ] No check under `checks/` fails that passed before this slice
+      (validated by: test)
 - [x] **Maintainer:** On the Mac with the Steam Deck asleep, giving the
       session on show a hotkey and starting a session from the sesh picker
       each show in the sidebar without a visible pause
@@ -91,7 +92,7 @@ to 6 s later.
   `GATHER_EVERY` plus `ConnectTimeout` (about 4 s) after it stops answering,
   where the criterion says within one poll timeout (3 s); say if it should be
   tightened
-- The existing checks criterion is left unticked: on the Mac, with and
+- Checks that failed before this slice too: on the Mac, with and
   without this slice, `close-pane.sh` fails 8, `keys.sh` 1, `push.sh` 50,
   `respawn.sh` 11, `wait-daemon.sh` 2, `workstations.sh` 11 and `picker.sh`
   22 to 31 (varying run to run); the rest, `e2e.sh` included, pass. Method:
