@@ -68,7 +68,7 @@ to 6 s later.
       answer kept from before the jump does not move it back
 - [x] `crustasium-loop rows` prints the same list as before this slice
 - [ ] The existing checks under `checks/` pass
-- [ ] **Maintainer:** On the Mac with the Steam Deck asleep, giving the
+- [x] **Maintainer:** On the Mac with the Steam Deck asleep, giving the
       session on show a hotkey and starting a session from the sesh picker
       each show in the sidebar without a visible pause
 
