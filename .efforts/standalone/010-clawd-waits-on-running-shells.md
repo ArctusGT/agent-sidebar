@@ -20,6 +20,8 @@ stands still like a session with nothing running.
   again. The glance is the wait's own pose (`Wait { eyes: Right }`); the
   watch, `Wait { eyes: Left, arm: 2 }`, is a new combination of the wait's
   fields that the wait never takes
+- Clawd is purple, the theme's `#9d7cd8`, while that animation plays, and grey
+  in every other idle state. No bandana takes that purple
 - Subagents running take precedence: a session with both squats, as today
 - Each session's animation runs at its own phase from its session id, as the
   squat and the wait do
@@ -34,6 +36,8 @@ stands still like a session with nothing running.
 **Acceptance criteria:**
 - [x] An idle session with `shells` > 0 and no subagents running cycles the
       new poses, at a phase from its id
+- [x] An idle session with `shells` > 0 and no subagents running is purple,
+      and any other idle session grey (validated by: test)
 - [x] An idle session with both shells and subagents running squats
 - [x] Working, waiting and idle with nothing running animate as before
 - [ ] **Maintainer:** On the Mac, an idle session running a dev server reads
