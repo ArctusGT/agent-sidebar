@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** Each remote host is polled on its own and its last answer kept, so a gather reads this host's sessions and each remote's latest answer without waiting on ssh, and a hotkey given or a session started shows at once rather than after the slowest host's timeout
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:**
 
 **Current behavior:**
@@ -67,7 +67,7 @@ to 6 s later.
 - [x] A jump to a session on a remote host leaves the cursor on it, and an
       answer kept from before the jump does not move it back
 - [x] `crustasium-loop rows` prints the same list as before this slice
-- [ ] No check under `checks/` fails that passed before this slice
+- [x] No check under `checks/` fails that passed before this slice
       (validated by: test)
 - [x] **Maintainer:** On the Mac with the Steam Deck asleep, giving the
       session on show a hotkey and starting a session from the sesh picker
