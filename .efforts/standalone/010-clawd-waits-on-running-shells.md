@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** An idle session with background shells still running animates its clawd, as an idle one with subagents running squats, so a turn that is over but still has work running reads apart from one that is done
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:**
 
 **Current behavior:**
@@ -40,7 +40,7 @@ stands still like a session with nothing running.
       and any other idle session grey (validated by: test)
 - [x] An idle session with both shells and subagents running squats
 - [x] Working, waiting and idle with nothing running animate as before
-- [ ] **Maintainer:** On the Mac, an idle session running a dev server reads
+- [x] **Maintainer:** On the Mac, an idle session running a dev server reads
       apart from a finished one at a glance
 
 **Out of scope:**
