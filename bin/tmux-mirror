@@ -47,10 +47,8 @@ take_drag_src() { # $1 window, $2 ssh host
   if [[ -z $2 ]]; then
     work display -p -t "$1" '#{@drag_src}' \; set -wu -t "$1" @drag_src
   else
-    # ~/.local/bin first: a host's system tmux may be another version
-    ssh "${ssh_opts[@]}" "$2" 'PATH=$HOME/.local/bin:$PATH
-      w=$('"$relay_client"' -F "#{window_id}" | head -1)
-      [ -n "$w" ] && tmux display -p -t "$w" "#{@drag_src}" \; set -wu -t "$w" @drag_src' </dev/null 2>/dev/null
+    on_host 'w=$('"$relay_client"' -F "#{window_id}" | head -1)
+      [ -n "$w" ] && tmux display -p -t "$w" "#{@drag_src}" \; set -wu -t "$w" @drag_src' "$2" </dev/null 2>/dev/null
   fi
 }
 
@@ -59,20 +57,19 @@ mirror_target() { echo "$1${2:+ $2}"; } # $1 pane, $2 ssh host
 
 # run in the frame's tmux, whichever of its panes has focus
 open() {
-  local right_tty pane host target
+  local right_tty pane host target float
   right_tty=$(tmux list-panes -f '#{@frame_main}' -F '#{pane_tty}')
   [[ -n $right_tty ]] || return 0
   # by the client's own listing, as `display -c` takes the pane from the most
   # recently used session, whichever client that is
   read -r pane host < <(work list-clients -f "#{==:#{client_name},$right_tty}" -F '#{pane_id} #{@ssh_tmux}')
-  if [[ -n $host ]]; then
-    pane=$(on_host "$relay_client -F '#{pane_id}'" "$host" </dev/null 2>/dev/null)
-    [[ -n $pane ]] || tmux display-message "no relay client on $host: nothing to mirror"
-  fi
   [[ -n $pane ]] || return 0
+  [[ -z $host ]] || pane=$(on_host "$relay_client -F '#{pane_id}'" "$host" </dev/null 2>/dev/null)
+  [[ -n $pane ]] || { tmux display-message "no relay client on $host: nothing to mirror"; return 0; }
   target=$(mirror_target "$pane" "$host")
   # @mirror tells the frame's wheel bindings which pane the float shows
-  tmux new-pane "$self show $target" \; set -p @mirror "$target"
+  float=$(tmux new-pane -P -F '#{pane_id}' "$self show $target") || return
+  tmux set -p -t "$float" @mirror "$target"
 }
 
 drop() { # $1 the frame pane the drag ended over, $2 1 if it is floating

@@ -26,7 +26,7 @@ log=$run/crustasium.log
 mkdir -p "$run/home/.local/bin" "${keys_file%/*}"
 ln -s "$SIDEBAR" "$run/home/.local/bin/crustasium"
 
-# the default bindings of the actions the file covers, but the hotkeys'
+# what a frame with no keybindings file binds, leaving out the hotkeys' keys
 read -r -d '' today <<'TODAY'
 bind-key  -T root M-Space                   display-popup -E -h "85%" -w "90%" "\~/.local/bin/crustasium picker"
 bind-key  -T root M-0                       run-shell -b "\~/.local/bin/crustasium pick 0"

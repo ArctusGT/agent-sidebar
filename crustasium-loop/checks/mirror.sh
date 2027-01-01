@@ -77,6 +77,8 @@ press() { f send-keys -K -c "$frame_client" "$1"; }
 # the frame's floats, each as `pane @mirror`
 floats() { f list-panes -F '#{?pane_floating_flag,#{pane_id} #{@mirror},}' | grep .; }
 mirrors() { floats | cut -d' ' -f2-; }
+# the @mirror of any pane that is not a float, whose wheel it would take
+strays() { f list-panes -F '#{?pane_floating_flag,,#{@mirror}}' | grep .; }
 until_is() { # $1 command, $2 its wanted output
   for _ in $(seq 60); do [[ $($1) == "$2" ]] && return 0; sleep 0.1; done
   return 1
@@ -91,6 +93,7 @@ check "M-S-f in the right pane opens one float mirroring its active pane" until_
 float=$(floats | cut -d' ' -f1)
 shows() { [[ -n $float ]] && f capture-pane -p -t "$float" | grep -o 'in the mirrored pane'; }
 check "the float shows that pane" until_is shows 'in the mirrored pane'
+check "and marks no other pane" test -z "$(strays)"
 check "the float has focus" test "$(f display -p '#{pane_id}')" = "$float"
 both="$active"$'\n'"$active"
 press M-S-f
@@ -104,6 +107,7 @@ check "the mirrored pane carries on" test "$(u display -p -t "$active" '#{pane_i
 f select-pane -t "$sidebar"
 press M-S-F
 check "pressed in the sidebar, it mirrors the right pane's active pane" until_is mirrors "$active"
+check "and marks no other pane" test -z "$(strays)"
 close_floats
 
 # the host: a relay client of this workstation's on session `one`, and another
