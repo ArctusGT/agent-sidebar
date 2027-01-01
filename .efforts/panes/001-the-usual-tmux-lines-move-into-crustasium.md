@@ -64,3 +64,8 @@ crustasium/003 is waiting to remove.
   terminal sends
 - The `#{@ssh_tmux}` guard is written eight times
 - The `crustasium edge` arguments are repeated three times
+- `install.sh` takes a link into any crustasium checkout as its own only on a
+  workstation; on a host only one into this checkout, where this slice says "a
+  crustasium checkout"
+- `push` overwrites a plain file at `~/.tmux-sidebar.conf`, as it does its
+  other files under HOME, where `install.sh` refuses one
