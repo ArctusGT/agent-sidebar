@@ -105,13 +105,15 @@ bound() { # $1 key, $2 text
 check "host: a tmux server sources it" load_usual_config
 check "it binds Option+drag's start to @drag_src" bound M-MouseDrag1Pane @drag_src
 check "it binds Option+drag's end to swap-pane" bound M-MouseDragEnd1Pane swap-pane
-for side in Left:left Up:up Down:down; do
-  check "it binds Cmd+${side%:*} to the sidebar's edge" bound "C-M-${side%:*}" "crustasium edge ${side#*:}"
+for pair in "Left left" "Up up" "Down down"; do
+  read -r arrow side <<<"$pair"
+  check "it binds Cmd+$arrow to the sidebar's edge" bound "C-M-$arrow" "crustasium edge $side"
 done
 check "it binds Cmd+Right to the next pane" bound C-M-Right 'select-pane -R'
 pins=(! @ '#' '$' % ^ '&' '*' '(')
 for n in {1..9}; do
-  check "it binds Alt+Shift+$n to pin $n, as M-${pins[n-1]}" bound "M-${pins[n-1]}" "crustasium pin-shown $n"
+  key=${pins[n-1]}
+  check "it binds Alt+Shift+$n to pin $n, as M-$key" bound "M-$key" "crustasium pin-shown $n"
   check "it binds Alt+Shift+$n to pin $n, as M-S-$n" bound "M-S-$n" "crustasium pin-shown $n"
 done
 for hook in client-session-changed session-window-changed; do
@@ -301,6 +303,12 @@ refuses_link_into_unrelated_checkout() { # $1 case
 }
 check "an old-name link into an unrelated checkout holding an install.sh is named and left" refuses_link_into_unrelated_checkout unrelated
 
+# whether HOME=$run/$1 holds exactly the entries $2, sorted and space-ended,
+# leaving out the installed checkout and the directories above it
+home_entries_are() { # $1 case, $2 entries
+  [[ $(cd "$run/$1" && find . -path ./.local/share -prune -o -print | grep -vxE './.local(/share)?' | sort | tr '\n' ' ') == "$2" ]]
+}
+
 # a ~/.tmux-sidebar.conf linking into a directory that is no checkout, as a
 # dotfiles package makes it, is the host's own: named with its target, nothing
 # linked
@@ -312,8 +320,8 @@ refuses_own_usual_config() { # $1 case, $2 role
   ! install_in "$1" "$2" &&
     grep -qF "~/.tmux-sidebar.conf links to $run/dotfiles/.tmux-sidebar.conf" "$home.out" &&
     grep -q 'no link changed' "$home.out" &&
-    [[ $(cd "$home" && find . -path ./.local/share -prune -o -print | grep -vxE './.local(/share)?' | sort | tr '\n' ' ') == ". ./.tmux-sidebar.conf " &&
-       $(readlink "$home/.tmux-sidebar.conf") == "$run/dotfiles/.tmux-sidebar.conf" ]]
+    home_entries_are "$1" ". ./.tmux-sidebar.conf " &&
+    [[ $(readlink "$home/.tmux-sidebar.conf") == "$run/dotfiles/.tmux-sidebar.conf" ]]
 }
 check "host: a usual tmux config linking elsewhere is named with its target, nothing changed" refuses_own_usual_config own-usual-host host
 check "workstation: a usual tmux config linking elsewhere is named with its target, nothing changed" refuses_own_usual_config own-usual-ws workstation
