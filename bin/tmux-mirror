@@ -33,9 +33,10 @@ ssh_opts=(-o BatchMode=yes -o ConnectTimeout=3 -o ServerAliveInterval=2
   -o ServerAliveCountMax=2 -o ControlPath=/tmp/crustasium-%C
   -o ControlMaster=auto -o ControlPersist=60)
 
-# run on an ssh-tmux host: the client there that this workstation's ssh-tmux
-# recorded, as a tmux command listing it, for its -F to read
-relay_client='tmux list-clients -f "#{==:#{client_pid},$(tmux show -gqv @relay_client_'$workstation')}"'
+# on an ssh-tmux host: the relay client this workstation's ssh-tmux recorded
+# there, as a `tmux list-clients` command with its filter, for the caller to
+# append its -F to
+relay_client_cmd='tmux list-clients -f "#{==:#{client_pid},$(tmux show -gqv @relay_client_'$workstation')}"'
 
 # the usual tmux server, from inside the frame's server too
 work() { env -u TMUX -u TMUX_PANE tmux "$@"; }
@@ -47,7 +48,7 @@ take_drag_src() { # $1 window, $2 ssh host
   if [[ -z $2 ]]; then
     work display -p -t "$1" '#{@drag_src}' \; set -wu -t "$1" @drag_src
   else
-    on_host 'w=$('"$relay_client"' -F "#{window_id}" | head -1)
+    on_host 'w=$('"$relay_client_cmd"' -F "#{window_id}" | head -1)
       [ -n "$w" ] && tmux display -p -t "$w" "#{@drag_src}" \; set -wu -t "$w" @drag_src' "$2" </dev/null 2>/dev/null
   fi
 }
@@ -64,7 +65,9 @@ open() {
   # recently used session, whichever client that is
   read -r pane host < <(work list-clients -f "#{==:#{client_name},$right_tty}" -F '#{pane_id} #{@ssh_tmux}')
   [[ -n $pane ]] || return 0
-  [[ -z $host ]] || pane=$(on_host "$relay_client -F '#{pane_id}'" "$host" </dev/null 2>/dev/null)
+  # in an ssh-tmux window the local pane is the relay, so what the float shows
+  # is the pane the relay client shows on the host
+  [[ -z $host ]] || pane=$(on_host "$relay_client_cmd -F '#{pane_id}'" "$host" </dev/null 2>/dev/null)
   [[ -n $pane ]] || { tmux display-message "no relay client on $host: nothing to mirror"; return 0; }
   target=$(mirror_target "$pane" "$host")
   # @mirror tells the frame's wheel bindings which pane the float shows

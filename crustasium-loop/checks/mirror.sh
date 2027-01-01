@@ -89,7 +89,7 @@ close_floats() {
 }
 
 press M-F
-check "M-S-f in the right pane opens one float mirroring its active pane" until_is mirrors "$active"
+check "M-F in the right pane opens one float mirroring its active pane" until_is mirrors "$active"
 float=$(floats | cut -d' ' -f1)
 shows() { [[ -n $float ]] && f capture-pane -p -t "$float" | grep -o 'in the mirrored pane'; }
 check "the float shows that pane" until_is shows 'in the mirrored pane'
