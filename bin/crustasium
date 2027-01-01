@@ -1376,6 +1376,7 @@ cursor-enter	frame	C-M-Right	if -F '#{@claude_sidebar}' 'send-keys Enter' 'send-
 cursor-left	frame	C-M-Left	if -F '#{!:#{@claude_sidebar}}' 'send-keys @KEY@'
 close-pane	frame	M-w	if -F '#{pane_floating_flag}' 'kill-pane' { if -F '#{@frame_main}' { run-shell -b '~/.local/bin/crustasium close-pane' } { if -F '#{@claude_sidebar}' { run-shell -b '~/.local/bin/crustasium close-entry' } } }
 picker	frame	M-Space	display-popup -E -w 90% -h 85% '~/.local/bin/crustasium picker'
+mirror	frame	M-F,M-S-f,M-S-F	run-shell -b '~/.local/bin/tmux-mirror open'
 TABLE
 )
 keys_file=${XDG_CONFIG_HOME:-$HOME/.config}/crustasium/keybindings

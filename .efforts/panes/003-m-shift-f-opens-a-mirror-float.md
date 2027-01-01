@@ -32,7 +32,7 @@ the gesture ends whatever it was running.
   open the float from a key rather than from a drop
 
 **Acceptance criteria:**
-- [ ] `crustasium keys frame` binds `mirror` to `M-Shift-f`'s names by
+- [x] `crustasium keys frame` binds `mirror` to `M-Shift-f`'s names by
       default, and to the key the keybindings file gives it (validated by:
       test)
 - [ ] With a frame and a usual tmux on throwaway servers, the action opens

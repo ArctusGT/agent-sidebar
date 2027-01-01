@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Check the keybindings file: with none, the frame's root bindings are the
-# table's defaults, and the table names no sidebar action and no alt-n, alt-o
-# or alt-p; a file moving the entry jumps leaves M-1..M-9 unbound and binds
+# table's defaults, `mirror` on each of M-Shift-f's names, and the table names
+# no sidebar action and no alt-n, alt-o or alt-p; a file can rebind `mirror`;
+# a file moving the entry jumps leaves M-1..M-9 unbound and binds
 # the new keys; a file naming an action the table lacks logs it, and a bad
 # line is logged by its number and the rest applies; a reload of the frame's
 # config follows the file; a running sidebar survives a bad line.
@@ -70,8 +71,8 @@ settled() {
 # every M- or C-M- key of the root table but the mouse's. list-keys quotes a
 # key tmux would read as something else (`M-#`, `M-$`), which is taken off
 bound() { tmux_on chkkeys list-keys -T root | grep -E ' "?(C-M|M)-[^ ]+ ' | grep -v Mouse | sed -E 's/^(bind-key +-T root) "([^ ]+)"/\1 \2/'; }
-# the lines of `bound` that are not a hotkey's
-bound_but_pin_shown() { bound | grep -v 'pin-shown'; }
+# the lines of `bound` that are not a hotkey's, nor `mirror`'s
+bound_but_pin_shown() { bound | grep -v -e 'pin-shown' -e 'tmux-mirror'; }
 is() { [[ $1 == "$2" ]]; }
 has() { grep -q -- "$2" <<<"$1"; }
 logged() { cat "$log" 2>/dev/null; }
@@ -92,6 +93,9 @@ for i in $(seq 0 9); do
   for k in "M-$c" "M-S-$i" "M-S-$c"; do
     check "no file: pressing $k runs pin-shown $i" is "$(awk -v k="$k" '$4 == k {print $(NF-1), $NF}' <<<"$b")" "pin-shown $i\""
   done
+done
+for k in M-F M-S-f M-S-F; do
+  check "no file: pressing $k runs mirror" has "$b" " $k .*tmux-mirror open\"\$"
 done
 check "no file: the table has no action but the frame's" is "$(table_consumers)" frame
 check "no file: no key of the table is alt-n, alt-o or alt-p" \
@@ -136,6 +140,13 @@ check "two keys: a frame action with two keys binds the first" has "$b" 'C-M-Dow
 check "two keys: and the second" has "$b" ' M-x .*send-keys Down'
 check "bad lines: the good lines are not logged" is "$(grep -cE 'keybindings:(2|8|9):' <<<"$(logged)")" 0
 check "bad lines: the invalid key leaves its action on its default" has "$b" 'M-s .*select-pane'
+
+# the file moves mirror off all of its default names
+start_frame "mirror M-m"
+b=$(bound)
+check "moved mirror: M-m runs it" has "$b" 'M-m .*tmux-mirror open"$'
+check "moved mirror: its default names are unbound" is "$(grep -cE ' M-(F|S-f|S-F) ' <<<"$b")" 0
+check "moved mirror: nothing is logged" is "$(logged)" ""
 
 # swapping two keys: a default another line takes is not bound twice
 start_frame "jump-1 M-2
