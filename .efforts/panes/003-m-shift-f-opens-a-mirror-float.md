@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** a frame key opens a float that mirrors the pane the right pane has active, replacing Option+drag onto a float as the way to make a mirror
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** []
 
 **Current behavior:**
