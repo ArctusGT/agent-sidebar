@@ -39,7 +39,7 @@ into a mirror of the drag's start pane.
       two swap, as now (validated by: test)
 - [x] With `@drag_src` naming a split and the pointer over a float, both
       panes keep their place and `@drag_src` is cleared (validated by: test)
-- [ ] A drag released over a frame float leaves that float running what it
+- [x] A drag released over a frame float leaves that float running what it
       ran, sets no `@mirror`, and clears the usual tmux's `@drag_src`
       (validated by: test)
 - [ ] On linux-ws and the Mac workstation, dragging a float onto a split

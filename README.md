@@ -129,11 +129,11 @@ A host whose `~/.tmux-sidebar.conf` is a file or a link of its own is refused by
   otherwise moving to the pane that way, `Cmd+Right` included, without wrapping
 - `C-Left` and `C-Right` to the previous and next window
 - `M-!` to `M-(` and `M-S-1` to `M-S-9` running `crustasium pin-shown 1` to `9`
-- `M-MouseDrag1Pane` keeping the drag's start pane in its window's
-  `@drag_src`, which `tmux-mirror drop` takes for the mirror float (on a
-  remote host's tmux too, to mirror its panes), and `M-MouseDragEnd1Pane`
-  tiling a float beside the split the drag ends over, swapping a split with
-  it, and doing nothing where the drag ends over a float
+- Option+drag: `M-MouseDrag1Pane` keeps the drag's start pane in its window's
+  `@drag_src`, and `M-MouseDragEnd1Pane` tiles a float beside the split the
+  drag ends over or swaps a split with it, and does nothing where it ends over
+  a float. Where it ends over the sidebar or a frame float, `tmux-mirror drop`
+  clears `@drag_src`, on a remote host's tmux too
 - `detach-on-destroy off`, so closing a session's last window does not end
   the frame or an `ssh-tmux` relay
 - `mode-keys vi`, `extended-keys always` in a server started inside tmux, and
@@ -445,15 +445,11 @@ they are about.
    pane, cut to the float's size, whether pressed there, in the sidebar or in
    a float. The float takes focus; click the right pane to go back to it. Drag
    its border to move it, and the corner to resize it.
-2. Or `Option+drag` a pane, on the workstation or in the `remote-1` window, and
-   release it over a float already open (`Ctrl+drag` over the right pane opens
-   one). Whatever the float was running ends. Drop another pane on it to
-   switch.
-3. The wheel over the float scrolls the mirrored pane as the wheel over that
+2. The wheel over the float scrolls the mirrored pane as the wheel over that
    pane would: Claude Code or nvim scroll themselves, and a shell's pane
    enters copy-mode, which the float shows scrolled, and leaves the copy-mode
    it entered when scrolled back to the bottom.
-4. Keys typed in the float go nowhere. Close it with `M-w`, its border's close
+3. Keys typed in the float go nowhere. Close it with `M-w`, its border's close
    control or `kill-pane`; the mirrored pane carries on. The float also closes
    when the mirrored pane does.
 

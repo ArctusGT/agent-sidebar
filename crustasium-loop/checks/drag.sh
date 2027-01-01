@@ -2,26 +2,33 @@
 # Check Option+drag in the usual tmux, sent as a terminal's mouse bytes: a
 # float released over a split is tiled beside it, and a split released over
 # a split swaps with it; released over a float, a split leaves both where they
-# were.
+# were. With the usual tmux in a frame's right pane, a drag released over a
+# frame float or the sidebar makes no mirror, changes nothing and leaves the
+# next click a click.
 # Takes nothing.
-#   drag.sh
+#   drag.sh       (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Runs in tmux servers of its own, -L chkdragu (the usual one, loading the
-# repo's tmux/tmux-sidebar.conf) and chkdrago (the terminal its client is on);
+# repo's tmux/tmux-sidebar.conf), chkdragf (the frame, loading the repo's
+# tmux/tmux-frame.conf) and chkdrago (the terminal their clients are on);
 # changes nothing outside its temporary directory.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
 (( $# == 0 )) || { usage >&2; exit 2; }
 source "$(dirname "$0")/lib.sh"
-for s in u o; do claim_server chkdrag$s; done
+for s in u f o; do claim_server chkdrag$s; done
 scratch chkdragu
 cleanup() {
-  for s in o u; do tmux_on chkdrag$s kill-server 2>/dev/null; done
+  for s in o f u; do tmux_on chkdrag$s kill-server 2>/dev/null; done
   kill $live 2>/dev/null
   rm -rf "$run"
 }
 trap cleanup EXIT
 u() { tmux_on chkdragu "$@"; }
+f() { tmux_on chkdragf "$@"; }
 o() { tmux_on chkdrago "$@"; }
+mkdir -p "$run/home/.local/bin"
+ln -s "$SIDEBAR" "$run/home/.local/bin/crustasium"
+ln -s "$repo/bin/tmux-mirror" "$run/home/.local/bin/tmux-mirror"
 
 u -f /dev/null new-session -d -s work -x 120 -y 40 'sleep 3600'
 u set -g status off
@@ -86,4 +93,79 @@ other=$(u new-pane -d -P -F '#{pane_id}' -t work: -x 40 -y 10 -X 60 -Y 20 'sleep
 was_other=$(place "$other")
 drag "$float" "$other"
 check "a float released over a float moves neither" test "$(place "$float"):$(place "$other")" = "$was_float:$was_other"
+
+# the frame, as tmux-frame lays it out, with the terminal's client now on it:
+# the sidebar's stand-in, the right pane with a client of the usual tmux, and a
+# float. A second client of the usual tmux, on another session, attached last
+o kill-server
+u kill-pane -t "$float" \; kill-pane -t "$other"
+env -u TMUX -u TMUX_PANE PATH="$run/bin:$PATH" TMPDIR="$run/" HOME="$run/home" XDG_STATE_HOME="$run/state" \
+  "$real_tmux" -L chkdragf -f "$repo/tmux/tmux-frame.conf" new-session -d -s frame -x 120 -y 40 \
+  "env -u TMUX -u TMUX_PANE '$real_tmux' -L chkdragu attach -t work"
+frame_right=$(f display -p '#{pane_id}')
+f set -p -t "$frame_right" @frame_main 1
+sidebar=$(f split-window -hbf -l 44 -P -F '#{pane_id}' 'sleep 3600')
+frame_float=$(f new-pane -d -P -F '#{pane_id}' -x 30 -y 8 -X 80 -Y 3 'sleep 3600')
+o -f /dev/null new-session -d -s term -x 120 -y 40 "env -u TMUX TERM=tmux-256color '$real_tmux' -L chkdragf attach -t frame"
+o set -g status off
+# until the usual tmux's window has the right pane's size, which the frame
+# config's hooks settle after its client attaches
+settled() {
+  [[ -n $(f list-clients -F x) ]] &&
+    [[ $(f display -p -t "$frame_right" '#{pane_width} #{pane_height}') == "$(u display -p -t work: '#{window_width} #{window_height}')" ]]
+}
+for _ in $(seq 100); do settled && break; sleep 0.05; done
+check "the usual tmux fills the frame's right pane" settled
+u new-session -d -s elsewhere -x 99 -y 40 'sleep 3600'
+sleep 3600 | script -qfc "env -u TMUX TERM=tmux-256color '$real_tmux' -L chkdragu attach -t elsewhere" /dev/null >/dev/null &
+for _ in $(seq 100); do [[ $(u list-clients -F x | wc -l) -eq 2 ]] && break; sleep 0.05; done
+
+# a point of the terminal inside pane $1 of the frame
+on_frame() { f display -p -t "$1" '#{e|+:#{pane_left},3} #{e|+:#{pane_top},3}'; }
+# a point of the terminal inside split $1 of the usual tmux, in the right pane
+on_work() {
+  local x y off
+  read -r x y <<<"$(at "$1")"
+  off=$(f display -p -t "$frame_right" '#{pane_left}')
+  echo "$((x + off)) $y"
+}
+# Option+drag from split $1 of the usual tmux released over frame pane $2,
+# once the usual tmux's drag is over
+drag_out() {
+  local x y tx ty
+  read -r x y <<<"$(on_work "$1")"
+  read -r tx ty <<<"$(on_frame "$2")"
+  mouse 8 "$x" "$y" M
+  mouse 40 "$((x + 1))" "$y" M
+  for _ in $(seq 40); do [[ -n $(drag_src) ]] && break; sleep 0.05; done
+  mouse 40 "$tx" "$ty" M
+  mouse 8 "$tx" "$ty" m
+  for _ in $(seq 40); do [[ -z $(drag_src) ]] && break; sleep 0.05; done
+}
+float_runs() { f display -p -t "$frame_float" '#{pane_pid} #{pane_start_command} [#{@mirror}]'; }
+layout() { u list-panes -t work: -F '#{pane_id} #{pane_left} #{pane_top} #{pane_width} #{pane_height}'; }
+work_active() { u display -p -t work: '#{pane_id}'; }
+click() { # $1 split of the usual tmux
+  local x y
+  read -r x y <<<"$(on_work "$1")"
+  mouse 0 "$x" "$y" M
+  mouse 0 "$x" "$y" m
+}
+clicks() {
+  click "$1"
+  for _ in $(seq 40); do [[ $(work_active) == "$1" ]] && return 0; sleep 0.05; done
+  return 1
+}
+
+for target in "$frame_float:a frame float" "$sidebar:the sidebar"; do
+  over=${target#*:} target=${target%%:*}
+  ran=$(float_runs) was=$(layout)
+  # from the right split, as the release `drop` sends lands on the left one
+  drag_out "$right" "$target"
+  check "a drag released over $over clears @drag_src" test -z "$(drag_src)"
+  sleep 0.3
+  check "the float runs what it ran and mirrors nothing" test "$(float_runs)" = "$ran"
+  check "the usual tmux's panes stay where they were" test "$(layout)" = "$was"
+  check "and the next click is a click" clicks "$left"
+done
 exit $fail
