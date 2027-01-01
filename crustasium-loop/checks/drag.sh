@@ -203,13 +203,13 @@ clicks() {
   return 1
 }
 
-# Option+drag from a split released over frame pane $2, which $1 names
+# Option+Ctrl+drag from a split released at terminal point $2 $3, which $1 names
 drag_out() {
   local over=$1 ran was
   ran=$(float_runs) was=$(layout)
   # from the right split: the release `end-drag` sends lands on the top-left
   # cell of the frame's right pane, which is the left split
-  drag $(on_work "$right") $(on_frame "$2")
+  drag $(on_work "$right") "$2" "$3"
   check "a drag released over $over clears @drag_src" test -z "$(drag_src)"
   sleep 0.3
   check "the float runs what it ran and mirrors nothing" test "$(float_runs)" = "$ran"
@@ -244,8 +244,39 @@ check "an Option+drag from inside a float moves it as far as the pointer goes" m
 check "and leaves every split in place" test "$(splits)" = "$was"
 u kill-pane -t "$float"
 
-drag_out "a frame float" "$frame_float"
-drag_out "the sidebar" "$sidebar"
+# the column between the sidebar and the right pane, as the terminal counts it
+# from 1
+border="$(f display -p -t "$frame_right" '#{pane_left}') 20"
+drag_out "a frame float" $(on_frame "$frame_float")
+drag_out "the sidebar" $(on_frame "$sidebar")
+drag_out "the sidebar's border" $border
+
+# Option+drag from inside a float released at terminal point $2 $3, which $1
+# names: the float has followed the pointer across the right pane, and the
+# release moves nothing more
+option_out() {
+  local over=$1 ran was was_frame px py held
+  float=$(low_float)
+  ran=$(float_runs) was=$(splits) was_frame=$(f list-panes -F '#{pane_id} #{pane_left} #{pane_top} #{pane_width} #{pane_height}')
+  read -r px py <<<"$(on_work "$float")"
+  mouse "$opt" "$px" "$py" M
+  walk "$opt" "$px" "$py" "$2" "$3"
+  sleep 0.3
+  held=$(place "$float")
+  mouse "$opt" "$2" "$3" m
+  # for `end-drag`, which the frame runs in the background
+  sleep 0.3
+  check "an Option+drag released over $over leaves the float where it was dragged" test "$(place "$float")" = "$held"
+  check "and the splits and the frame as they were" \
+    test "$(splits)$(f list-panes -F '#{pane_id} #{pane_left} #{pane_top} #{pane_width} #{pane_height}')" = "$was$was_frame"
+  check "and the frame float running what it ran" test "$(float_runs)" = "$ran"
+  check "and the next click is a click" clicks "$left"
+  check "which moves no float" test "$(place "$float")" = "$held"
+  u kill-pane -t "$float"
+}
+option_out "a frame float" $(on_frame "$frame_float")
+option_out "the sidebar" $(on_frame "$sidebar")
+option_out "the sidebar's border" $border
 
 frame_panes() { f list-panes -F '#{pane_id}'; }
 was_frame=$(frame_panes)
@@ -276,8 +307,7 @@ ctrl_out() { # $1 what is at terminal point $2 $3
 }
 ctrl_out "a frame float" $(on_frame "$frame_float")
 ctrl_out "the sidebar" $(on_frame "$sidebar")
-# the column between the two, as the terminal counts it from 1
-ctrl_out "the sidebar's border" "$(f display -p -t "$frame_right" '#{pane_left}')" 20
+ctrl_out "the sidebar's border" $border
 
 # over the sidebar the frame keeps the gesture
 was=$(layout) was_frame=$(frame_panes)

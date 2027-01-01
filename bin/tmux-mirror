@@ -7,9 +7,8 @@
 #                     in an ssh-tmux window, on its host (bound to the
 #                     frame's `mirror` action)
 #   end-drag          an Option+drag, Option+Ctrl+drag or Ctrl+drag released
-#                     over a frame pane other than the right one, or one of the
-#                     last two released on a frame border (the frame's drag-end
-#                     bindings run this):
+#                     over a frame pane other than the right one, or on a frame
+#                     border (the frame's drag-end bindings run this):
 #                     end the usual tmux's drag, or from an ssh-tmux window its
 #                     host's, moving no pane
 #   show PANE [HOST]  draw PANE, on HOST if given, until it closes: what it

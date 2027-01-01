@@ -59,7 +59,7 @@ cross its own border, so it is moved rather than tiled.
       released over a split, tiles the float there (validated by: test)
 - [x] An Option+drag from inside a float over the right pane moves the float
       and leaves every split in place (validated by: test)
-- [ ] An Option+Ctrl+drag released over a frame float or the sidebar leaves
+- [x] An Option+Ctrl+drag released over a frame float or the sidebar leaves
       that float running what it ran, sets no `@mirror`, clears the usual
       tmux's `@drag_src`, and the next click is a click (validated by: test)
 - [ ] On linux-ws and the Mac workstation, Option+drag moves a float, and
