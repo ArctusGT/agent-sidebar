@@ -6,9 +6,10 @@
 #                     the window the right pane shows, in the usual tmux or,
 #                     in an ssh-tmux window, on its host (bound to the
 #                     frame's `mirror` action)
-#   end-drag          an Option+drag or Ctrl+drag released over a frame pane
-#                     other than the right one, or a Ctrl+drag released on a
-#                     frame border (the frame's drag-end bindings run this):
+#   end-drag          an Option+drag, Option+Ctrl+drag or Ctrl+drag released
+#                     over a frame pane other than the right one, or one of the
+#                     last two released on a frame border (the frame's drag-end
+#                     bindings run this):
 #                     end the usual tmux's drag, or from an ssh-tmux window its
 #                     host's, moving no pane
 #   show PANE [HOST]  draw PANE, on HOST if given, until it closes: what it
@@ -39,7 +40,7 @@ relay_client_cmd='tmux list-clients -f "#{==:#{client_pid},$(tmux show -gqv @rel
 # the usual tmux server, from inside the frame's server too
 work() { env -u TMUX -u TMUX_PANE tmux "$@"; }
 
-# forget the drag's start, which the usual tmux's M-MouseDrag1Pane keeps in its
+# forget the drag's start, which the usual tmux's C-M-MouseDrag1Pane keeps in its
 # window's @drag_src and @drag_src_float (on HOST, in the window its relay
 # client shows), so the drag's end moves nothing
 clear_drag_src() { # $1 window, $2 ssh host

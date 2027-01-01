@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Check Option+drag and Ctrl+drag in the usual tmux, sent as a terminal's
-# mouse bytes: a float released over a split is tiled beside it, and a split
-# released over a split swaps with it; released over a float, a split leaves
-# both where they were. With the usual tmux in a frame's right pane, a drag
-# released over a frame float or the sidebar makes no mirror, changes nothing
-# and leaves the next click a click. A Ctrl+drag over the right pane floats a
-# pane in the usual tmux and one over the sidebar floats a frame pane; in an
-# ssh-tmux window the usual tmux sends it on to the pane.
+# Check Option+Ctrl+drag, Option+drag and Ctrl+drag in the usual tmux, sent as
+# a terminal's mouse bytes: with Option+Ctrl+drag, a float released over a
+# split is tiled beside it, and a split released over a split swaps with it;
+# released over a float, a split leaves both where they were. With the usual
+# tmux in a frame's right pane, a drag released over a frame float or the
+# sidebar makes no mirror, changes nothing and leaves the next click a click. A
+# Ctrl+drag over the right pane floats a pane in the usual tmux and one over
+# the sidebar floats a frame pane. In an ssh-tmux window the usual tmux sends
+# each of the three drags on to the pane.
 # Takes nothing.
 #   drag.sh       (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Runs in tmux servers of its own, -L chkdragu (the usual one, loading the
@@ -48,18 +49,29 @@ mouse() { o send-keys -t term: -H $(printf '\033[<%d;%d;%d%s' "$@" | od -An -tx1
 drag_src() { u show -wqv -t work: @drag_src; }
 # a point in pane $1, low enough that no float of these checks covers a split
 at() { u display -p -t "$1" '#{e|+:#{pane_left},3} #{e|+:#{pane_top},#{e|-:#{pane_height},2}}'; }
-# Option+drag from terminal point $1 $2 released at $3 $4, once tmux has taken it
+# the SGR button of a press or release: Option 8, Ctrl 16, both 24; a motion
+# adds 32
+opt_ctrl=24
+# button $1's motions from $2 $3 to $4 $5, along the row and then the column,
+# each cell reported as a terminal does, borders included
+walk() {
+  local button=$(($1 + 32)) x=$2 y=$3
+  while ((x != $4)); do
+    ((x += $4 > x ? 1 : -1))
+    mouse "$button" "$x" "$y" M
+  done
+  while ((y != $5)); do
+    ((y += $5 > y ? 1 : -1))
+    mouse "$button" "$x" "$y" M
+  done
+}
+# Option+Ctrl+drag from terminal point $1 $2 released at $3 $4, once tmux has
+# taken it
 drag() {
-  mouse 8 "$1" "$2" M
-  # motions as a terminal sends them, two on the start pane and two on the
-  # target: tmux fires M-MouseDrag1Pane for more than one, and @drag_src has to
-  # stay the start through them
-  mouse 40 "$(($1 + 1))" "$2" M
+  mouse "$opt_ctrl" "$1" "$2" M
+  walk "$opt_ctrl" "$1" "$2" "$3" "$4"
   for _ in $(seq 40); do [[ -n $(drag_src) ]] && break; sleep 0.05; done
-  mouse 40 "$(($1 + 2))" "$2" M
-  mouse 40 "$(($3 + 1))" "$4" M
-  mouse 40 "$3" "$4" M
-  mouse 8 "$3" "$4" m
+  mouse "$opt_ctrl" "$3" "$4" m
   for _ in $(seq 40); do [[ -z $(drag_src) ]] && break; sleep 0.05; done
 }
 # the same from pane $1 of the usual tmux to pane $2, with the terminal on it
@@ -103,16 +115,17 @@ was_other=$(place "$other")
 drag_panes "$float" "$other"
 check "a float released over a float moves neither" test "$(place "$float"):$(place "$other")" = "$was_float:$was_other"
 
-# Ctrl+drag (SGR: 16 press and release, 48 motion) from $1 $2 released at $3 $4
-ctrl_drag() {
+# button $1's drag from $2 $3 released at $4 $5, with no cells between
+hop() {
   # a terminal reports each cell crossed: the first motion, one cell on, is
-  # still in the pane pressed and starts the float there
-  local first=$(($1 + 1))
-  mouse 16 "$1" "$2" M
-  mouse 48 "$first" "$2" M
-  mouse 48 "$3" "$4" M
-  mouse 16 "$3" "$4" m
+  # still in the pane pressed, and a Ctrl+drag starts its float there
+  local first=$(($2 + 1)) motion=$(($1 + 32))
+  mouse "$1" "$2" "$3" M
+  mouse "$motion" "$first" "$3" M
+  mouse "$motion" "$4" "$5" M
+  mouse "$1" "$4" "$5" m
 }
+ctrl_drag() { hop 16 "$@"; }
 # the floats of session $2's window, on server $1 (u or f)
 floats() { "$1" list-panes -t "$2:" -f '#{pane_floating_flag}' -F '#{pane_id}'; }
 
@@ -130,6 +143,14 @@ ended() { grep -q $'\e\\[<16;40;20m' "$run/sent"; }
 for _ in $(seq 40); do ended && break; sleep 0.05; done
 check "and so is its release" ended
 check "and opens no float there" test -z "$(floats u work)"
+# as Option+Ctrl+drag is, and Option+drag
+for button in "$opt_ctrl" 8; do
+  : >"$run/sent"
+  hop "$button" 10 10 40 20
+  both_sent() { grep -q $'\e\\[<'"$((button + 32));40;20M" "$run/sent" && grep -q $'\e\\[<'"$button;40;20m" "$run/sent"; }
+  for _ in $(seq 40); do both_sent && break; sleep 0.05; done
+  check "and a drag with button $button is sent on to the pane, release and all" both_sent
+done
 u kill-window -t work:
 
 # the frame, as tmux-frame lays it out, with the terminal's client now on it:
