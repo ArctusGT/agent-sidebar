@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check that two workstations' relays to one host, and the host's own frame,
 # each keep to their own client there: `ssh-tmux` records it, a gather, a jump
-# and tmux-mirror's drop find it, and a stale record moves nothing; and
+# and tmux-mirror's end-drag find it, and a stale record moves nothing; and
 # that the workstation's name is the same under every locale. Takes nothing.
 #   workstations.sh     (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Runs in tmux servers of its own, -L chkwsh (the host), chkwsw and chkwsf, with
@@ -145,12 +145,12 @@ check "and the frame's right pane now shows the relay window" test "$(frame_show
 check "and leaves chkws's relay client and the host's own frame" \
   test "$(session_of "$relay_chkws"):$(session_of "$frame_client")" = "two:$frame_before"
 
-# tmux-mirror's drop, run as the workstation `uname -n` names (whose relay
+# tmux-mirror's end-drag, run as the workstation `uname -n` names (whose relay
 # is on `one` now), clears the drag source of its own relay client's window, and
 # leaves chkws's relay's window (`two`) its own
 h set -w -t one: @drag_src %mine
 h set -w -t two: @drag_src %chk
-as_frame default "$repo/bin/tmux-mirror" drop >/dev/null 2>&1
+as_frame default "$repo/bin/tmux-mirror" end-drag >/dev/null 2>&1
 check "tmux-mirror clears the drag source in the relay's window" test -z "$(h display -p -t one: '#{@drag_src}')"
 check "and leaves the other relay's window its own" test "$(h display -p -t two: '#{@drag_src}')" = %chk
 

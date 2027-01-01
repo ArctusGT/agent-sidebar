@@ -160,7 +160,7 @@ clicks() {
 for target in "$frame_float:a frame float" "$sidebar:the sidebar"; do
   over=${target#*:} target=${target%%:*}
   ran=$(float_runs) was=$(layout)
-  # from the right split, as the release `drop` sends lands on the left one
+  # from the right split, as the release `end-drag` sends lands on the left one
   drag_out "$right" "$target"
   check "a drag released over $over clears @drag_src" test -z "$(drag_src)"
   sleep 0.3

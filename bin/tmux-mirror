@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# tmux-mirror open | drop | show | wheel: show a pane of the usual
+# tmux-mirror open | end-drag | show | wheel: show a pane of the usual
 # tmux, or of an ssh-tmux host's, live and read-only in a floating pane of the
 # frame (`tmux-frame`), which stays on screen whatever its right pane shows.
 #   open              open a float, with focus, that shows the active pane of
 #                     the window the right pane shows, in the usual tmux or,
 #                     in an ssh-tmux window, on its host (bound to the
 #                     frame's `mirror` action)
-#   drop              an Option+drag released over a frame pane other than
+#   end-drag          an Option+drag released over a frame pane other than
 #                     the right one (the frame's M-MouseDragEnd1Pane runs
 #                     this): end the usual tmux's drag, or from an ssh-tmux
 #                     window its host's, moving no pane
@@ -25,7 +25,7 @@ shopt -s extglob # before the functions are read: draw's patterns need it
 workstation=${CLAUDE_SIDEBAR_WORKSTATION:-$(uname -n)}
 # per byte, in the C locale, as the loop's gather makes it
 workstation=$(printf %s "${workstation%%.*}" | LC_ALL=C tr -c 'A-Za-z0-9_' _)
-# crustasium's shared master connection, so a drop is not a login
+# crustasium's shared master connection, so ending a drag is not a login
 ssh_opts=(-o BatchMode=yes -o ConnectTimeout=3 -o ServerAliveInterval=2
   -o ServerAliveCountMax=2 -o ControlPath=/tmp/crustasium-%C
   -o ControlMaster=auto -o ControlPersist=60)
@@ -38,21 +38,21 @@ relay_client_cmd='tmux list-clients -f "#{==:#{client_pid},$(tmux show -gqv @rel
 # the usual tmux server, from inside the frame's server too
 work() { env -u TMUX -u TMUX_PANE tmux "$@"; }
 
-# forget the pane the drag started on, which the usual tmux's M-MouseDrag1Pane
-# keeps in its window's @drag_src (on HOST, in the window its relay client
-# shows), so the drag's end moves nothing
+# forget the drag's start, which the usual tmux's M-MouseDrag1Pane keeps in its
+# window's @drag_src and @drag_src_float (on HOST, in the window its relay
+# client shows), so the drag's end moves nothing
 clear_drag_src() { # $1 window, $2 ssh host
   if [[ -z $2 ]]; then
-    work set -wu -t "$1" @drag_src
+    work set -wu -t "$1" @drag_src \; set -wu -t "$1" @drag_src_float
   else
     on_host 'w=$('"$relay_client_cmd"' -F "#{window_id}" | head -1)
-      [ -n "$w" ] && tmux set -wu -t "$w" @drag_src' "$2" </dev/null 2>/dev/null
+      [ -n "$w" ] && tmux set -wu -t "$w" @drag_src \; \
+        set -wu -t "$w" @drag_src_float' "$2" </dev/null 2>/dev/null
   fi
 }
 
-# $2, a format, for the usual tmux's client on the tty of the frame's right
-# pane $1: by its own listing, as `display -c` takes the pane from the most
-# recently used session, whichever client that is
+# format $2 as the usual tmux's client on tty $1, the frame's right pane, has
+# it; not `display -c`, which answers for the most recently used session
 shown_by() { work list-clients -f "#{==:#{client_name},$1}" -F "$2"; }
 
 # what a float mirrors, as `show` takes it and the float's @mirror holds it
@@ -75,11 +75,12 @@ open() {
   tmux set -p -t "$float" @mirror "$target"
 }
 
-drop() {
+end_drag() {
   local right right_tty window host
   read -r right right_tty < <(tmux list-panes -f '#{@frame_main}' -F '#{pane_id} #{pane_tty}')
   [[ -n $right ]] || return 0
   read -r window host < <(shown_by "$right_tty" '#{window_id} #{@ssh_tmux}')
+  # cleared before the release below, which would otherwise move the panes
   [[ -z $window ]] || clear_drag_src "$window" "$host"
   # the release went to another frame pane, so the usual tmux (and through an
   # ssh-tmux window, the host's) still waits for the drag's end and would
@@ -167,7 +168,7 @@ EOF
 
 case $1 in
   open) open ;;
-  drop) drop ;;
+  end-drag) end_drag ;;
   show) show "$2" "$3" ;;
   wheel) wheel "$2" "$3" "$4" ;;
   *) "$self" --help >&2; exit 2 ;;
