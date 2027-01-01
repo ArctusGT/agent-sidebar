@@ -32,7 +32,10 @@ mkdir -p "$run/home/.local/bin"
 ln -s "$SIDEBAR" "$run/home/.local/bin/crustasium"
 ln -s "$repo/bin/tmux-mirror" "$run/home/.local/bin/tmux-mirror"
 
-u -f /dev/null new-session -d -s work -x 120 -y 40 'sleep 3600'
+# with the run's own HOME, so the hooks tmux-sidebar.conf sets run the repo's
+# crustasium; a hook that fails leaves its error over the pane, which then
+# takes the mouse
+in_scratch "$real_tmux" -L chkdragu -f /dev/null new-session -d -s work -x 120 -y 40 'sleep 3600'
 u set -g status off
 u set -g mouse on
 u source-file "$repo/tmux/tmux-sidebar.conf"
