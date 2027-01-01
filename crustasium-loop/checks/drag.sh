@@ -4,8 +4,8 @@
 # released over a split swaps with it; released over a float, a split leaves
 # both where they were. With the usual tmux in a frame's right pane, a drag
 # released over a frame float or the sidebar makes no mirror, changes nothing
-# and leaves the next click a click. In an ssh-tmux window the usual tmux sends a Ctrl+drag
-# on to the pane.
+# and leaves the next click a click. A Ctrl+drag over the right pane floats a pane in the
+# usual tmux; in an ssh-tmux window the usual tmux sends it on to the pane.
 # Takes nothing.
 #   drag.sh       (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Runs in tmux servers of its own, -L chkdragu (the usual one, loading the
@@ -189,4 +189,33 @@ drag_out() {
 }
 drag_out "a frame float" "$frame_float"
 drag_out "the sidebar" "$sidebar"
+frame_panes() { f list-panes -F '#{pane_id}'; }
+was_frame=$(frame_panes)
+read -r x y <<<"$(on_work "$right")"
+ctrl_drag "$x" "$y" "$((x + 30))" "$((y - 12))"
+for _ in $(seq 40); do [[ -n $(floats) ]] && break; sleep 0.05; done
+float=$(floats)
+check "a Ctrl+drag over the right pane floats one pane in the usual tmux" test "$(wc -w <<<"$float")" = 1
+# its border included, 31 by 13 cells were dragged over
+read -r _ _ _ w h <<<"$(place "$float")"
+check "of the size dragged" test "$w $h" = "29 11"
+check "and no pane in the frame" test "$(frame_panes)" = "$was_frame"
+u kill-pane -t "$float"
+
+# released outside the right pane, the usual tmux still sees the drag end
+ctrl_out() { # $1 what is at terminal point $2 $3
+  local x y was
+  was=$(frame_panes)
+  read -r x y <<<"$(on_work "$right")"
+  ctrl_drag "$x" "$y" "$2" "$3"
+  sleep 0.3
+  check "a Ctrl+drag released over $1 leaves the frame's panes" test "$(frame_panes)" = "$was"
+  check "and the next click is a click" clicks "$left"
+  floats | while read -r pane; do u kill-pane -t "$pane"; done
+}
+ctrl_out "a frame float" $(on_frame "$frame_float")
+ctrl_out "the sidebar" $(on_frame "$sidebar")
+# the column between the two, as the terminal counts it from 1
+ctrl_out "the sidebar's border" "$(f display -p -t "$frame_right" '#{pane_left}')" 20
+
 exit $fail

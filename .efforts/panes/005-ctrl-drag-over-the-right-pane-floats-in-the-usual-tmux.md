@@ -32,7 +32,7 @@ one that can never join the splits.
   which forwards in an `ssh-tmux` window
 
 **Acceptance criteria:**
-- [ ] With a frame and a usual tmux on throwaway servers, a Ctrl+drag over
+- [x] With a frame and a usual tmux on throwaway servers, a Ctrl+drag over
       the right pane leaves one new float in the usual tmux's window and no
       new pane in the frame (validated by: test)
 - [ ] A Ctrl+drag over the sidebar still opens one frame float and no pane in

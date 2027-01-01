@@ -136,6 +136,11 @@ A host whose `~/.tmux-sidebar.conf` is a file or a link of its own is refused by
   it ends over the sidebar or a frame float, `tmux-mirror end-drag` clears
   both, on a remote host's tmux too, and sends the usual tmux the release, so
   the next click is a click
+- Ctrl+drag: `C-MouseDrag1Pane` draws a float with `new-pane -M`, tmux's
+  default. The frame passes a Ctrl+drag over its right pane on to it, so the
+  float can tile into the splits, and draws a frame float elsewhere. Where the
+  drag ends over another frame pane or a border, `tmux-mirror end-drag` ends it
+  as above
 - `detach-on-destroy off`, so closing a session's last window does not end
   the frame or an `ssh-tmux` relay
 - `mode-keys vi`, `extended-keys always` in a server started inside tmux, and
@@ -364,9 +369,8 @@ them.
 | `picker` | `M-Space` | frame: open a picker in a float over any pane, to show a session (those the sidebar leaves out as stale come first) or start one in a repo or a typed directory, on any host; `crustasium --help` says how |
 | `mirror` | `M-F`, `M-S-f`, `M-S-F` (`M-Shift-f`) | frame: open a float over the frame that mirrors the active pane of the window the right pane shows, on its host where the window is an `ssh-tmux` relay; see [Mirror float](#mirror-float) |
 
-The frame's mouse bindings (`M-MouseDrag1Pane`, `M-MouseDragEnd1Pane`,
-`M-MouseDown3Pane` and the wheel) only pass events on to the usual tmux or
-the mirror floats, and are not in the file.
+The frame's mouse bindings (Option+drag, Ctrl+drag, `M-MouseDown3Pane` and
+the wheel) are not in the file.
 
 A line that names an unknown action, has no key or more than one, names an
 action a second time, gives a frame action several keys, names a key tmux rejects, or takes a key an
