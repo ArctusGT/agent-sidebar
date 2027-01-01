@@ -38,8 +38,12 @@ cross its own border, so it is moved rather than tiled.
 
 **Key interfaces:**
 - The usual tmux's `C-M-MouseDrag1Pane` and `C-M-MouseDragEnd1Pane`,
-  through the file panes/001 ships, and `@drag_src`; its `M-MouseDrag1Pane`
-  and `M-MouseDragEnd1Pane` go back to tmux's defaults
+  through the file panes/001 ships, and `@drag_src`; its
+  `M-MouseDragEnd1Pane` goes back to tmux's default, unbound, and its
+  `M-MouseDrag1Pane` is bound to the default, `move-pane -M`, but for an
+  `ssh-tmux` window, where it sends the drag on: the default does not forward
+  it there, and a running server keeps the old binding when the file is
+  sourced again
 - The frame's `C-M-MouseDrag1Pane`, `C-M-MouseDragEnd1Pane` and
   `C-M-MouseDragEnd1Border`, which pass the gesture on over the right pane
   (`@frame_main`) and end the usual tmux's drag elsewhere, as its
