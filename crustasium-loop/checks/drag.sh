@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Check Option+drag in the usual tmux, sent as a terminal's mouse bytes: a
-# float released over a split is tiled beside it.
+# float released over a split is tiled beside it, and a split released over
+# a split swaps with it.
 # Takes nothing.
 #   drag.sh
 # Runs in tmux servers of its own, -L chkdragu (the usual one, loading the
@@ -65,4 +66,10 @@ check "beside that split, in its space" test "$x" -gt "$rx" -a "$y:$h" = "$ry:$r
 check "the split giving up the room" test "$(place "$right" | cut -d' ' -f4)" -lt "$rw"
 check "and its program keeps running" test "$(pid_of "$float")" = "$pid"
 check "with no drag left pending" test -z "$(drag_src)"
+
+u kill-pane -t "$float"
+was_left=$(place "$left") was_right=$(place "$right")
+drag "$left" "$right"
+swapped() { [[ $(place "$left") == "$was_right" && $(place "$right") == "$was_left" ]]; }
+check "a split released over a split swaps with it" swapped
 exit $fail

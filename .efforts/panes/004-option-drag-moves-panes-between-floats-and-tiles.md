@@ -35,7 +35,7 @@ into a mirror of the drag's start pane.
 - [x] On a throwaway server, the drag-end binding with `@drag_src` naming a
       float and the pointer over a split leaves the float tiled beside that
       split, same pid (validated by: test)
-- [ ] With `@drag_src` naming a split and the pointer over another split, the
+- [x] With `@drag_src` naming a split and the pointer over another split, the
       two swap, as now (validated by: test)
 - [ ] With `@drag_src` naming a split and the pointer over a float, both
       panes keep their place and `@drag_src` is cleared (validated by: test)
