@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Check Option+drag in the usual tmux, sent as a terminal's mouse bytes: a
-# float released over a split is tiled beside it, and a split released over
-# a split swaps with it; released over a float, a split leaves both where they
-# were. With the usual tmux in a frame's right pane, a drag released over a
-# frame float or the sidebar makes no mirror, changes nothing and leaves the
-# next click a click.
+# Check Option+drag and Ctrl+drag in the usual tmux, sent as a terminal's
+# mouse bytes: a float released over a split is tiled beside it, and a split
+# released over a split swaps with it; released over a float, a split leaves
+# both where they were. With the usual tmux in a frame's right pane, a drag
+# released over a frame float or the sidebar makes no mirror, changes nothing
+# and leaves the next click a click. In an ssh-tmux window the usual tmux sends a Ctrl+drag
+# on to the pane.
 # Takes nothing.
 #   drag.sh       (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Runs in tmux servers of its own, -L chkdragu (the usual one, loading the
@@ -97,6 +98,31 @@ other=$(u new-pane -d -P -F '#{pane_id}' -t work: -x 40 -y 10 -X 60 -Y 20 'sleep
 was_other=$(place "$other")
 drag_panes "$float" "$other"
 check "a float released over a float moves neither" test "$(place "$float"):$(place "$other")" = "$was_float:$was_other"
+
+# Ctrl+drag (SGR: 16 press and release, 48 motion) from $1 $2 released at $3 $4
+ctrl_drag() {
+  mouse 16 "$1" "$2" M
+  mouse 48 "$(($1 + 1))" "$2" M
+  mouse 48 "$3" "$4" M
+  mouse 16 "$3" "$4" m
+}
+floats() { u list-panes -t work: -f '#{pane_floating_flag}' -F '#{pane_id}'; }
+
+# a window marked as ssh-tmux marks one, its program taking the mouse as the
+# remote tmux's client does and keeping what it is sent
+u new-window -t work: "stty raw -echo; printf '\\033[?1002h\\033[?1006h'; exec cat >'$run/sent'"
+u set -w -t work: @ssh_tmux remote-1
+takes_mouse() { [[ $(u display -p -t work: '#{mouse_any_flag}') == 1 ]]; }
+for _ in $(seq 100); do takes_mouse && break; sleep 0.05; done
+ctrl_drag 10 10 40 20
+sent_on() { grep -q $'\e\\[<48;40;20M' "$run/sent"; }
+for _ in $(seq 40); do sent_on && break; sleep 0.05; done
+check "in an ssh-tmux window a Ctrl+drag is sent on to the pane" sent_on
+ended() { grep -q $'\e\\[<16;40;20m' "$run/sent"; }
+for _ in $(seq 40); do ended && break; sleep 0.05; done
+check "and so is its release" ended
+check "and opens no float there" test -z "$(floats)"
+u kill-window -t work:
 
 # the frame, as tmux-frame lays it out, with the terminal's client now on it:
 # the sidebar's stand-in, the right pane with a client of the usual tmux, and a

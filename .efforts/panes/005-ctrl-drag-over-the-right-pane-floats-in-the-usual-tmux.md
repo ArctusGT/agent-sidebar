@@ -37,7 +37,7 @@ one that can never join the splits.
       new pane in the frame (validated by: test)
 - [ ] A Ctrl+drag over the sidebar still opens one frame float and no pane in
       the usual tmux (validated by: test)
-- [ ] In an `ssh-tmux` window, the usual tmux sends the Ctrl+drag on to the
+- [x] In an `ssh-tmux` window, the usual tmux sends the Ctrl+drag on to the
       pane rather than opening a float itself (validated by: test)
 - [ ] On linux-ws and the Mac workstation, a float drawn with Ctrl+drag over
       the right pane tiles into a split with Option+drag, locally and in a
