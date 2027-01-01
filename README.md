@@ -129,6 +129,7 @@ A host whose `~/.tmux-sidebar.conf` is a file or a link of its own is refused by
   otherwise moving to the pane that way, `Cmd+Right` included, without wrapping
 - `C-Left` and `C-Right` to the previous and next window
 - `M-!` to `M-(` and `M-S-1` to `M-S-9` running `crustasium pin-shown 1` to `9`
+- `M-f` floating the active split (`break-pane -W`)
 - Option+drag: `M-MouseDrag1Pane` keeps the drag's start in its window's
   options, the pane in `@drag_src` and whether it floats in `@drag_src_float`,
   and `M-MouseDragEnd1Pane` tiles a float beside the split the drag ends over
