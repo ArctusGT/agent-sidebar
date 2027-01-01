@@ -47,3 +47,8 @@ one that can never join the splits.
 - The `M-f` float/tile key: panes/002
 - Moving frame floats that already exist into the usual tmux
 - Changing what Ctrl+drag does inside the usual tmux itself
+
+**For the Maintainer:** the Option+drag bindings (panes/004) have no
+`M-MouseDragEnd1Border`, so an Option+drag released on a frame border may
+swallow the next click, as a Ctrl+drag did before its Border binding. Not
+tested with Option, and not changed here.

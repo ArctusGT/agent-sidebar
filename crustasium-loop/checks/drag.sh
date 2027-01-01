@@ -201,7 +201,7 @@ ctrl_drag "$x" "$y" "$((x + 30))" "$((y - 12))"
 for _ in $(seq 40); do [[ -n $(floats) ]] && break; sleep 0.05; done
 float=$(floats)
 check "a Ctrl+drag over the right pane floats one pane in the usual tmux" test "$(wc -w <<<"$float")" = 1
-# its border included, 31 by 13 cells were dragged over
+# the pane is 29 by 11 inside its border, which the drag spans at 31 by 13
 read -r _ _ _ w h <<<"$(place "$float")"
 check "of the size dragged" test "$w $h" = "29 11"
 check "and no pane in the frame" test "$(frame_panes)" = "$was_frame"
@@ -213,9 +213,11 @@ ctrl_out() { # $1 what is at terminal point $2 $3
   was=$(frame_panes)
   read -r x y <<<"$(on_work "$right")"
   ctrl_drag "$x" "$y" "$2" "$3"
+  # for `end-drag`, which the frame runs in the background
   sleep 0.3
-  check "a Ctrl+drag released over $1 leaves the frame's panes" test "$(frame_panes)" = "$was"
-  check "and the next click is a click" clicks "$left"
+  check "after a Ctrl+drag released over $1 the next click is a click" clicks "$left"
+  # asserted once the click shows the frame has handled the release
+  check "and the frame's panes are as they were" test "$(frame_panes)" = "$was"
   floats | while read -r pane; do u kill-pane -t "$pane"; done
 }
 ctrl_out "a frame float" $(on_frame "$frame_float")
