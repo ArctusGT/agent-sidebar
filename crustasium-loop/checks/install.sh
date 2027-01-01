@@ -91,8 +91,8 @@ check "host: links the wrap and strata skills into the Claude skills directory" 
 check "host: builds and installs no loop" test ! -e "$run/host/.local/bin/crustasium-loop"
 check "host: links the usual tmux's config" config_linked host tmux-sidebar.conf
 
-# a tmux server of the check's own, with no config but the one the host case
-# linked, sourced from the host's HOME as a tmux config there would
+# a tmux server of the check's own, started with no config of its own, that
+# sources the file the host case linked, as a tmux config in that HOME would
 usual=chkinstall
 claim_server $usual
 tmux_on $usual -f /dev/null new-session -d -s usual 'sleep 3600'
