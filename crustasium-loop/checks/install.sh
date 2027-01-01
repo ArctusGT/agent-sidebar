@@ -79,12 +79,9 @@ skills_linked() { # $1 case
      $(readlink "$run/$1/.claude/skills/strata/SKILL.md") == "$(root_of "$1")/skills/strata/SKILL.md" ]]
 }
 
-usual_config_linked() { # $1 case
-  [[ $(readlink "$run/$1/.tmux-sidebar.conf") == "$(root_of "$1")/tmux/tmux-sidebar.conf" ]]
-}
-
-frame_config_linked() { # $1 case
-  [[ $(readlink "$run/$1/.tmux-frame.conf") == "$(root_of "$1")/tmux/tmux-frame.conf" ]]
+# whether HOME=$run/$1's ~/.$2 links to tmux/$2 in its checkout
+config_linked() { # $1 case, $2 file in tmux/
+  [[ $(readlink "$run/$1/.$2") == "$(root_of "$1")/tmux/$2" ]]
 }
 
 install_in host host
@@ -92,7 +89,7 @@ check "host: exits 0" test $? -eq 0
 check "host: links its scripts and xclip, nothing else" links_exactly host "$host_links"
 check "host: links the wrap and strata skills into the Claude skills directory" skills_linked host
 check "host: builds and installs no loop" test ! -e "$run/host/.local/bin/crustasium-loop"
-check "host: links the usual tmux's config" usual_config_linked host
+check "host: links the usual tmux's config" config_linked host tmux-sidebar.conf
 
 # a tmux server of the check's own, with no config but the one the host case
 # linked, sourced from the host's HOME as a tmux config there would
@@ -103,7 +100,7 @@ load_usual_config() { tmux_on $usual source-file "$run/host/.tmux-sidebar.conf";
 usual_state() { tmux_on $usual list-keys; tmux_on $usual show-hooks -g; tmux_on $usual show-options -g; tmux_on $usual show-options -s; }
 # the root table's binding of key $1 holds $2
 bound() { # $1 key, $2 text
-  tmux_on $usual list-keys -T root | awk -v key="$1" '{for (i = 1; i < NF; i++) if ($i == "root") {k = $(i + 1); gsub(/\\/, "", k); gsub(/^["\047]|["\047]$/, "", k); if (k == key) print}}' | grep -qF -- "$2"
+  tmux_on $usual list-keys -T root "$1" 2>/dev/null | grep -qF -- "$2"
 }
 check "host: a tmux server sources it" load_usual_config
 check "it binds Option+drag's start to @drag_src" bound M-MouseDrag1Pane @drag_src
@@ -135,8 +132,8 @@ check "workstation: links the host's links and the frame's scripts, nothing else
 check "workstation: links the wrap and strata skills into the Claude skills directory" skills_linked ws
 check "workstation: installs the loop" loop_installed ws
 check "workstation: the loop's old name links to the loop" test "$(readlink "$run/ws/.local/bin/claude-sidebar-loop")" = "$run/ws/.local/bin/crustasium-loop"
-check "workstation: links the frame's config" frame_config_linked ws
-check "workstation: links the usual tmux's config" usual_config_linked ws
+check "workstation: links the frame's config" config_linked ws tmux-frame.conf
+check "workstation: links the usual tmux's config" config_linked ws tmux-sidebar.conf
 check "workstation: points the checkout's hooks at dev/githooks" hooks_set ws
 
 # the installed checkout of HOME=$run/$1: a git checkout detached at $2's HEAD
@@ -171,7 +168,7 @@ moves_links_out_of_working_checkout() { # $1 case
   ln -s "$work/tmux/tmux-sidebar.conf" "$home/.tmux-sidebar.conf"
   install_in_work "$1" workstation &&
     links_exactly "$1" "$workstation_links" "crustasium-loop claude-sidebar-loop" &&
-    skills_linked "$1" && frame_config_linked "$1" && usual_config_linked "$1" && loop_installed "$1" &&
+    skills_linked "$1" && config_linked "$1" tmux-frame.conf && config_linked "$1" tmux-sidebar.conf && loop_installed "$1" &&
     installed_at_head "$1" "$work" &&
     [[ -z $(find "$home" -type l -lname "$work/*" -print) ]]
 }

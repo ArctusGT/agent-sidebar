@@ -82,7 +82,7 @@ check "the wrap skill is in the host's Claude skills directory, as HEAD has it" 
 check "the report says it was pushed" grep -qx 'plain: pushed ~/.claude/skills/wrap/SKILL.md' "$run/plain.out"
 check "the strata skill is in the host's Claude skills directory, as HEAD has it" test "$(cat "$(home_of plain)/.claude/skills/strata/SKILL.md")" = "$(git -C "$run/co" show HEAD:skills/strata/SKILL.md)"
 check "the usual tmux's config is at ~/.tmux-sidebar.conf, as HEAD has it" test "$(cat "$(home_of plain)/.tmux-sidebar.conf" 2>/dev/null)" = "$(git -C "$run/co" show HEAD:tmux/tmux-sidebar.conf 2>/dev/null || echo missing)"
-check "the report says it was pushed" grep -qx 'plain: pushed ~/.tmux-sidebar.conf' "$run/plain.out"
+check "the report says the usual tmux's config was pushed" grep -qx 'plain: pushed ~/.tmux-sidebar.conf' "$run/plain.out"
 # the six scripts, xclip, the usual tmux's config, the two skills, settings.json,
 # then the stamp and the commit
 check "nothing but the files and the state is left behind" test "$(cd "$(home_of plain)" && find . -type f | wc -l | tr -d " ")" = 13
@@ -292,17 +292,25 @@ for case in linkedext-nopi linkedext-pi; do
   ln -s "$run/hosts/$case/home/dot/ext.ts" "$run/hosts/$case/home/$ext/crustasium.ts"
 done
 echo "$run/stubpi:$base_path" >"$run/hosts/linkedext-pi/path"
-# whether push to $1 reported it left untouched and its snapshot is still $before
-unchanged_by_push() {
+# whether push to $1 reported it left untouched and its snapshot, taken of its
+# file $2, is still $before
+unchanged_by_push() { # $1 host, $2 file under HOME
   grep -qx "$1: left untouched" "$run/$1.out" &&
-    [[ $(snapshot "$1" "$ext/crustasium.ts") == "$before" ]]
+    [[ $(snapshot "$1" "$2") == "$before" ]]
 }
 for case in linkedext-nopi linkedext-pi; do
   before=$(snapshot "$case" "$ext/crustasium.ts")
   push $case >"$run/$case.out" 2>&1
   check "$case: the report says the host is left untouched" grep -qx "$case: left untouched" "$run/$case.out"
-  check "$case: push ran and none of its files changed" unchanged_by_push "$case"
+  check "$case: push ran and none of its files changed" unchanged_by_push "$case" "$ext/crustasium.ts"
 done
+# a host whose usual tmux config is a link of its own is left untouched
+mkdir -p "$run/hosts/ownconf/home/dot"
+echo 'own' >"$run/hosts/ownconf/home/dot/tmux-sidebar.conf"
+ln -s "$run/hosts/ownconf/home/dot/tmux-sidebar.conf" "$run/hosts/ownconf/home/.tmux-sidebar.conf"
+before=$(snapshot ownconf .tmux-sidebar.conf)
+push ownconf >"$run/ownconf.out" 2>&1
+check "a host whose ~/.tmux-sidebar.conf is a link: left untouched, none of its files changed" unchanged_by_push ownconf .tmux-sidebar.conf
 check "a host without pi has no ~/.pi at all" test ! -e "$(home_of plain)/.pi"
 check "the stamp is the same with and without pi" test "$(cat "$(state_of withpi)/stamp")" = "$(cat "$(state_of plain)/stamp")"
 second_push_changes_nothing withpi >/dev/null 2>&1 && echo "ok    a second push to the host with pi changes nothing" || { echo "FAIL  a second push to the host with pi changes nothing"; fail=1; }

@@ -56,3 +56,11 @@ crustasium/003 is waiting to remove.
 - Why `Cmd+Left` at a window's left edge does not reach the sidebar on
   linux-ws, where the live usual tmux binds it to a plain `select-pane -L`
 - New bindings: the float and mirror keys are panes/002 to panes/004
+
+**For the Maintainer** (raised in review, not changed here):
+- The file mixes host-wide policy (`mode-keys`, `update-environment`,
+  `detach-on-destroy`, `extended-keys`) with the sidebar's own bindings
+- Each pin is bound under two key names, with no measurement of which one a
+  terminal sends
+- The `#{@ssh_tmux}` guard is written eight times
+- The `crustasium edge` arguments are repeated three times
