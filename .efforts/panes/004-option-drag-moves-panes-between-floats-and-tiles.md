@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** Option+Ctrl+drag in the usual tmux moves a pane between floats and splits, and Option+drag is left to tmux, which moves a float
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** [panes/001-the-usual-tmux-lines-move-into-crustasium, panes/003-m-shift-f-opens-a-mirror-float]
 
 **Current behavior:**
@@ -66,7 +66,7 @@ cross its own border, so it is moved rather than tiled.
 - [x] An Option+Ctrl+drag released over a frame float or the sidebar leaves
       that float running what it ran, sets no `@mirror`, clears the usual
       tmux's `@drag_src`, and the next click is a click (validated by: test)
-- [ ] On linux-ws and the Mac workstation, Option+drag moves a float, and
+- [x] On linux-ws and the Mac workstation, Option+drag moves a float, and
       Option+Ctrl+drag tiles a float onto a split, locally and through a
       relay to remote-1; a release over the sidebar leaves the next click
       working (validated by: maintainer)

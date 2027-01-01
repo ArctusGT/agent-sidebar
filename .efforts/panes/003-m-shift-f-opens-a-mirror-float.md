@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** a frame key opens a float that mirrors the pane the right pane has active, replacing Option+drag onto a float as the way to make a mirror
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** []
 
 **Current behavior:**
@@ -40,7 +40,7 @@ the gesture ends whatever it was running.
       (validated by: test)
 - [x] From an `ssh-tmux` window, the float's `@mirror` names the host's pane
       and the host (validated by: test)
-- [ ] On linux-ws, `M-Shift-f` opens a mirror of a local pane and of a pane
+- [x] On linux-ws, `M-Shift-f` opens a mirror of a local pane and of a pane
       on remote-1 through its relay, the wheel scrolls it and `M-w` closes
       it (validated by: maintainer)
 

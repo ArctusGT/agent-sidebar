@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** the keys, hooks and options the sidebar needs in the usual tmux ship from crustasium, to every host its host side reaches, instead of from the Maintainer's dotfiles
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** []
 
 **Current behavior:**
@@ -45,7 +45,7 @@ crustasium/003 is waiting to remove.
 - [x] The file names no old command (validated by: test)
 - [x] With a `~/.tmux-sidebar.conf` that links into another directory,
       `install.sh` changes nothing and names that target (validated by: test)
-- [ ] On the Mac workstation, linux-ws and remote-1, the dotfiles package is
+- [x] On the Mac workstation, linux-ws and remote-1, the dotfiles package is
       gone, `~/.tmux-sidebar.conf` is crustasium's and Option+drag still
       swaps two splits (validated by: maintainer)
 

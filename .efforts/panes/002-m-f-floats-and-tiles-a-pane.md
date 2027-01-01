@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** `M-f` in the usual tmux turns the active split into a float, closing its split, and turns a float back into a split, keeping the program running
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** [panes/001-the-usual-tmux-lines-move-into-crustasium]
 
 **Current behavior:**
@@ -38,7 +38,7 @@ Option+right-click menu. No key does either.
       (validated by: test)
 - [x] With `@ssh_tmux` set on the window, `M-f` is sent on to the pane
       rather than acted on (validated by: test)
-- [ ] In the frame on linux-ws and on the Mac workstation, `M-f` floats and
+- [x] In the frame on linux-ws and on the Mac workstation, `M-f` floats and
       tiles a split of the right pane, and does the same through an
       `ssh-tmux` relay to remote-1 (validated by: maintainer)
 

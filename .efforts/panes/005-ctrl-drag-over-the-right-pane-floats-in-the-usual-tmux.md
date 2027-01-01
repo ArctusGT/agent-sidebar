@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** a Ctrl+drag over the frame's right pane opens the float in the usual tmux, beside the splits it can tile into, instead of in the frame
-**Status:** ready-for-human
+**Status:** ready-for-closure
 **blocked-by:** []
 
 **Current behavior:**
@@ -41,7 +41,7 @@ one that can never join the splits.
       the usual tmux (validated by: test)
 - [x] In an `ssh-tmux` window, the usual tmux sends the Ctrl+drag on to the
       pane rather than opening a float itself (validated by: test)
-- [ ] On linux-ws and the Mac workstation, a float drawn with Ctrl+drag over
+- [x] On linux-ws and the Mac workstation, a float drawn with Ctrl+drag over
       the right pane tiles into a split with Option+drag, locally and in a
       window on remote-1 (validated by: maintainer)
 
