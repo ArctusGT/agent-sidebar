@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** the keys, hooks and options the sidebar needs in the usual tmux ship from crustasium, to every host its host side reaches, instead of from the Maintainer's dotfiles
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** []
 
 **Current behavior:**
