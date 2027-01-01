@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Check M-f in the usual tmux, sent as a terminal sends it: a split floats and
-# its neighbour takes the width.
+# its neighbour takes the width, a float is tiled back, with a pane marked
+# elsewhere too.
 # Takes nothing.
 #   float.sh      (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Runs in tmux servers of its own, -L chkfloatu (the usual one, loading the
@@ -46,4 +47,15 @@ pid=$(of "$right" '#{pane_pid}')
 check "M-f on a split floats it" press "$right" 1
 check "leaving one split at full width" test "$(splits)" = "$left:120"
 check "with the same pid" test "$(of "$right" '#{pane_pid}')" = "$pid"
+check "M-f on that float tiles it" press "$right" 0
+check "leaving two splits" test "$(splits | wc -l)" -eq 2
+check "the pane keeping its pid" test "$(of "$right" '#{pane_pid}')" = "$pid"
+
+# a pane marked in another window, which join-pane alone would take as its source
+other=$(u new-window -d -t work: -P -F '#{pane_id}' 'sleep 3600')
+u select-pane -m -t "$other"
+press "$right" 1
+check "M-f tiles a float while another pane is marked" press "$right" 0
+check "and leaves the marked pane in its window" test "$(of "$other" '#{window_index} #{pane_marked}')" = "1 1"
+
 exit $fail

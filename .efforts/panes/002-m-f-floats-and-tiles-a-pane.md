@@ -34,7 +34,7 @@ Option+right-click menu. No key does either.
 - [x] On a throwaway tmux server loading the file, `M-f` on one of two
       splits leaves one split at full width and the pane floating with the
       same pid (validated by: test)
-- [ ] `M-f` on that float again leaves two splits, the pane keeping its pid
+- [x] `M-f` on that float again leaves two splits, the pane keeping its pid
       (validated by: test)
 - [ ] With `@ssh_tmux` set on the window, `M-f` is sent on to the pane
       rather than acted on (validated by: test)
