@@ -143,7 +143,9 @@ A host whose `~/.tmux-sidebar.conf` is a file or a link of its own is refused by
   sends the usual tmux the release, so the next click is a click
 - Ctrl+drag: `C-MouseDrag1Pane` draws a float with `new-pane -M`, tmux's
   default. The frame passes a Ctrl+drag over its right pane on to it, so the
-  float can tile into the splits, and draws a frame float elsewhere. Where the
+  float can tile into the splits, and draws a frame float elsewhere. A float
+  in the usual tmux belongs to its window, so it leaves with the tab; a frame
+  float, drawn from the sidebar, stays on screen across tabs. Where the
   drag ends over another frame pane or a border, `tmux-mirror end-drag` ends it
   as above
 - `detach-on-destroy off`, so closing a session's last window does not end
