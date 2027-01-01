@@ -43,7 +43,7 @@ crustasium/003 is waiting to remove.
 - [x] `push` to a stub host puts the file at `~/.tmux-sidebar.conf`
       (validated by: test)
 - [x] The file names no old command (validated by: test)
-- [ ] With a `~/.tmux-sidebar.conf` that links into another directory,
+- [x] With a `~/.tmux-sidebar.conf` that links into another directory,
       `install.sh` changes nothing and names that target (validated by: test)
 - [ ] On the Mac workstation, linux-ws and remote-1, the dotfiles package is
       gone, `~/.tmux-sidebar.conf` is crustasium's and Option+drag still

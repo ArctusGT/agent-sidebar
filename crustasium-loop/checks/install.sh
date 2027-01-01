@@ -304,6 +304,23 @@ refuses_link_into_unrelated_checkout() { # $1 case
 }
 check "an old-name link into an unrelated checkout holding an install.sh is named and left" refuses_link_into_unrelated_checkout unrelated
 
+# a ~/.tmux-sidebar.conf linking into a directory that is no checkout, as a
+# dotfiles package makes it, is the host's own: named with its target, nothing
+# linked
+refuses_own_usual_config() { # $1 case, $2 role
+  local home=$run/$1
+  mkdir -p "$home" "$run/dotfiles"
+  echo mine >"$run/dotfiles/.tmux-sidebar.conf"
+  ln -s "$run/dotfiles/.tmux-sidebar.conf" "$home/.tmux-sidebar.conf"
+  ! install_in "$1" "$2" &&
+    grep -qF "~/.tmux-sidebar.conf links to $run/dotfiles/.tmux-sidebar.conf" "$home.out" &&
+    grep -q 'no link changed' "$home.out" &&
+    [[ $(cd "$home" && find . -path ./.local/share -prune -o -print | grep -vxE './.local(/share)?' | sort | tr '\n' ' ') == ". ./.tmux-sidebar.conf " &&
+       $(readlink "$home/.tmux-sidebar.conf") == "$run/dotfiles/.tmux-sidebar.conf" ]]
+}
+check "host: a usual tmux config linking elsewhere is named with its target, nothing changed" refuses_own_usual_config own-usual-host host
+check "workstation: a usual tmux config linking elsewhere is named with its target, nothing changed" refuses_own_usual_config own-usual-ws workstation
+
 # whether host under HOME=$run/$1, with the checkout's core.hooksPath
 # naming dev/githooks by its absolute path, installs and leaves the setting.
 # Run as host: a workstation also runs the installed checkout's install.sh,
