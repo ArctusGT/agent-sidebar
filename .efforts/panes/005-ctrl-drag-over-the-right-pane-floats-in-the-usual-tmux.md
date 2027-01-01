@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** a Ctrl+drag over the frame's right pane opens the float in the usual tmux, beside the splits it can tile into, instead of in the frame
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** []
 
 **Current behavior:**
