@@ -28,6 +28,8 @@ one that can never join the splits.
 **Key interfaces:**
 - The frame's root bindings for `C-MouseDrag1Pane`, which gain a case for
   the right pane (`@frame_main`)
+- The frame's `C-MouseDragEnd1Pane`, which forwards on `@frame_main` and else
+  runs `tmux-mirror end-drag`, and its `C-MouseDragEnd1Border`, which runs it
 - The usual tmux's `C-MouseDrag1Pane`, through the file the host side ships,
   which forwards in an `ssh-tmux` window
 
