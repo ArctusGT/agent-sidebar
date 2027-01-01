@@ -54,7 +54,7 @@ cross its own border, so it is moved rather than tiled.
       two swap (validated by: test)
 - [x] With `@drag_src` naming a split and the pointer over a float, both
       panes keep their place and `@drag_src` is cleared (validated by: test)
-- [ ] With a frame and a usual tmux on throwaway servers, an Option+Ctrl+drag
+- [x] With a frame and a usual tmux on throwaway servers, an Option+Ctrl+drag
       from inside a float over the right pane, crossing the float's border,
       released over a split, tiles the float there (validated by: test)
 - [ ] An Option+drag from inside a float over the right pane moves the float

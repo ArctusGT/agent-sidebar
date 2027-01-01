@@ -216,6 +216,20 @@ drag_out() {
   check "the usual tmux's panes stay where they were" test "$(layout)" = "$was"
   check "and the next click is a click" clicks "$left"
 }
+# a float of the usual tmux low on the left, clear of the frame float
+low_float() { u new-pane -d -P -F '#{pane_id}' -t work: -x 30 -y 10 -X 2 -Y 20 'sleep 3600'; }
+
+float=$(low_float)
+pid=$(pid_of "$float")
+read -r _ rx _ rw _ <<<"$(place "$right")"
+drag $(on_work "$float") $(on_work "$right")
+read -r floating x _ w _ <<<"$(place "$float")"
+check "over the right pane, a float dragged across its border onto a split is tiled there" \
+  test "$floating" = 0 -a "$x" -gt "$rx" -a "$((x + w))" = "$((rx + rw))" -a "$(pid_of "$float")" = "$pid"
+u kill-pane -t "$float"
+# the splits as they were, for the clicks below
+u resize-pane -t "$right" -x "$rw"
+
 drag_out "a frame float" "$frame_float"
 drag_out "the sidebar" "$sidebar"
 
