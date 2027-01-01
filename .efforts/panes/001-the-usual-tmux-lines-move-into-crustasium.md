@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** the keys, hooks and options the sidebar needs in the usual tmux ship from crustasium, to every host its host side reaches, instead of from the Maintainer's dotfiles
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** []
 
 **Current behavior:**
@@ -36,14 +36,14 @@ crustasium/003 is waiting to remove.
   `show-hooks -g` report them after the file is loaded
 
 **Acceptance criteria:**
-- [ ] After `install.sh host` on a stub host, `~/.tmux-sidebar.conf` links
+- [x] After `install.sh host` on a stub host, `~/.tmux-sidebar.conf` links
       into the checkout, and a tmux server that sources it reports the
       Option+drag, `Cmd+arrow` and pin bindings and the `kick` hooks
       (validated by: test)
-- [ ] `push` to a stub host puts the file at `~/.tmux-sidebar.conf`
+- [x] `push` to a stub host puts the file at `~/.tmux-sidebar.conf`
       (validated by: test)
-- [ ] The file names no old command (validated by: test)
-- [ ] With a `~/.tmux-sidebar.conf` that links into another directory,
+- [x] The file names no old command (validated by: test)
+- [x] With a `~/.tmux-sidebar.conf` that links into another directory,
       `install.sh` changes nothing and names that target (validated by: test)
 - [ ] On the Mac workstation, linux-ws and remote-1, the dotfiles package is
       gone, `~/.tmux-sidebar.conf` is crustasium's and Option+drag still
@@ -56,3 +56,16 @@ crustasium/003 is waiting to remove.
 - Why `Cmd+Left` at a window's left edge does not reach the sidebar on
   linux-ws, where the live usual tmux binds it to a plain `select-pane -L`
 - New bindings: the float and mirror keys are panes/002 to panes/004
+
+**For the Maintainer** (raised in review, not changed here):
+- The file mixes host-wide policy (`mode-keys`, `update-environment`,
+  `detach-on-destroy`, `extended-keys`) with the sidebar's own bindings
+- Each pin is bound under two key names, with no measurement of which one a
+  terminal sends
+- The `#{@ssh_tmux}` guard is written eight times
+- The `crustasium edge` arguments are repeated three times
+- `install.sh` takes a link into any crustasium checkout as its own only on a
+  workstation; on a host only one into this checkout, where this slice says "a
+  crustasium checkout"
+- `push` overwrites a plain file at `~/.tmux-sidebar.conf`, as it does its
+  other files under HOME, where `install.sh` refuses one

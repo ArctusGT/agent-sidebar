@@ -77,15 +77,16 @@ from a checkout on the host and `push` copies as files:
 list the host's git repos and `crustasium start` to start a new session in
 one of them or in `~`, and `xclip`, a stand-in for Claude Code's image paste
 (below), which `push` leaves off a host with a real one, and removes where an
-earlier push left it. It also holds the `wrap` skill, at
-`~/.claude/skills/wrap/SKILL.md`, which the picker's `:wrap` types into a
-session so its agent reports what is left before it is closed. Where `pi` is on
-the PATH or in `~/.local/bin`, it holds the pi extension too,
-`pi/crustasium.ts`, put at `~/.pi/agent/extensions/crustasium.ts` beside any
-other extension there, which it leaves alone. `crustasium push --help` says the
-rest: the state a host keeps, and its `~/.claude/settings.json`. A host where
-any of the scripts, a skill or the extension is a link, as its own
-`install.sh host` makes them, is left untouched.
+earlier push left it. The usual tmux's config for the sidebar,
+`tmux/tmux-sidebar.conf`, goes to `~/.tmux-sidebar.conf` (below), and the
+`wrap` skill to `~/.claude/skills/wrap/SKILL.md`; the picker's `:wrap` types it
+into a session so its agent reports what is left before it is closed. Where
+`pi` is on the PATH or in `~/.local/bin`, the host side holds the pi extension
+too, `pi/crustasium.ts`, put at `~/.pi/agent/extensions/crustasium.ts` beside
+any other extension there, which it leaves alone. `crustasium push --help` says
+the rest: the state a host keeps, and its `~/.claude/settings.json`. A host
+where any of the scripts, a skill, the tmux config or the extension is a link,
+as its own `install.sh host` makes them, is left untouched.
 
 A host also gets `ask-strata`, for Strata, a self-hosted model server;
 `ask-strata --help` says the rest.
@@ -110,19 +111,35 @@ those hooks added by hand.
 each pi session's state, as the Claude hooks do, put only where `pi` is found.
 A pi run outside tmux, or a one-shot `pi -p`, is not a session.
 
-**The usual tmux**, the one the frame's right pane attaches to:
+**The usual tmux**, the one the frame's right pane attaches to: the host's tmux
+config loads `~/.tmux-sidebar.conf`, which the host side puts there, with
+
+    source-file ~/.tmux-sidebar.conf
+
+A host whose `~/.tmux-sidebar.conf` is a file or a link of its own is refused by
+`install.sh`, and `push` leaves such a linked host untouched. The file carries:
 
 - hooks running `crustasium kick` on `client-session-changed` and
   `session-window-changed`, so a running sidebar rebuilds at once
 - `@claude_wait` unset on `after-select-window` and
   `client-session-changed`
+- `prefix a`, the tree of windows that carry `@claude_wait` or the bell
 - `Cmd+Left`, `Cmd+Up` and `Cmd+Down` (sent as `C-M-arrow`) at a window's edge
-  running `crustasium edge SIDE #{client_tty} #{pane_id} #{@ssh_tmux}`
+  running `crustasium edge SIDE #{client_tty} #{pane_id} #{@ssh_tmux}`, and
+  otherwise moving to the pane that way, `Cmd+Right` included, without wrapping
+- `C-Left` and `C-Right` to the previous and next window
+- `M-!` to `M-(` and `M-S-1` to `M-S-9` running `crustasium pin-shown 1` to `9`
 - `M-MouseDrag1Pane` keeping the drag's start pane in its window's
-  `@drag_src`, which `tmux-mirror drop` takes for the mirror float; on a
-  remote host's tmux too, to mirror its panes
+  `@drag_src`, which `tmux-mirror drop` takes for the mirror float (on a
+  remote host's tmux too, to mirror its panes), and `M-MouseDragEnd1Pane`
+  swapping it with the pane the drag ends over
 - `detach-on-destroy off`, so closing a session's last window does not end
   the frame or an `ssh-tmux` relay
+- `mode-keys vi`, `extended-keys always` in a server started inside tmux, and
+  `update-environment` without `WAYLAND_DISPLAY`
+
+In an `ssh-tmux` window (`@ssh_tmux`) the window, pane and drag keys go to the
+remote tmux.
 
 **The terminal** sends Option as Alt (Ghostty: `macos-option-as-alt = true`)
 and `Cmd+arrow` as `Ctrl+Option+arrow`, since tmux has no `Cmd` modifier.

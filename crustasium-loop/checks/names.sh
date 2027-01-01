@@ -35,5 +35,9 @@ stray=$(git -C "$repo" grep -n -E "$old" -- . ':!.agents' ':!.efforts/crustasium
   awk -F: -v header="$header" '!($1 == "install.sh" && $2 <= header)')
 check "no tracked line outside the allowed ones names an old name" test -z "$stray"
 [[ -z $stray ]] || printf '%s\n' "$stray" >&2
+usual_conf_names_no_old_command() { # the usual tmux's config is present and holds no old name
+  [[ -f $repo/tmux/tmux-sidebar.conf ]] && ! grep -qE "$old" "$repo/tmux/tmux-sidebar.conf"
+}
+check "the usual tmux's config names no old command" usual_conf_names_no_old_command
 check "no file names the old repository" test -z "$(git -C "$repo" grep -n -E 'ArctusGT/agent-sidebar|share/agent-sidebar' -- . ':!.agents' ':!.efforts/crustasium' ':!crustasium-loop/checks/names.sh')"
 exit $fail
