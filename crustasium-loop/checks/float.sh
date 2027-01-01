@@ -60,11 +60,11 @@ check "and leaves the marked pane in its window" test "$(of "$other" '#{window_i
 
 # an ssh-tmux window: a pane that keeps what it is sent
 got=$run/got
-keys=$(u split-window -h -P -F '#{pane_id}' -t "$left" "stty raw -echo; : >'$got.ready'; head -c 2 >'$got'; sleep 3600")
+reader=$(u split-window -h -P -F '#{pane_id}' -t "$left" "stty raw -echo; : >'$got.ready'; head -c 2 >'$got'; sleep 3600")
 for _ in $(seq 100); do [[ -e $got.ready ]] && break; sleep 0.05; done
 u set -w -t work: @ssh_tmux 1
 o send-keys -t term: M-f
 for _ in $(seq 40); do [[ -s $got ]] && break; sleep 0.05; done
 check "with @ssh_tmux set, M-f is sent on to the pane" test "$(od -An -tx1 "$got" | tr -d ' ')" = 1b66
-check "and the pane is not floated" floating "$keys" 0
+check "and the pane is not floated" floating "$reader" 0
 exit $fail
