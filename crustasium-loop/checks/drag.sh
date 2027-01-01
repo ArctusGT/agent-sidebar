@@ -144,12 +144,14 @@ for _ in $(seq 40); do ended && break; sleep 0.05; done
 check "and so is its release" ended
 check "and opens no float there" test -z "$(floats u work)"
 # as Option+Ctrl+drag is, and Option+drag
+both_sent() { # $1 button
+  grep -q $'\e\\[<'"$(($1 + 32));40;20M" "$run/sent" && grep -q $'\e\\[<'"$1;40;20m" "$run/sent"
+}
 for button in "$opt_ctrl" "$opt"; do
   : >"$run/sent"
   hop "$button" 10 10 40 20
-  both_sent() { grep -q $'\e\\[<'"$((button + 32));40;20M" "$run/sent" && grep -q $'\e\\[<'"$button;40;20m" "$run/sent"; }
-  for _ in $(seq 40); do both_sent && break; sleep 0.05; done
-  check "and a drag with button $button is sent on to the pane, release and all" both_sent
+  for _ in $(seq 40); do both_sent "$button" && break; sleep 0.05; done
+  check "and a drag with button $button is sent on to the pane, release and all" both_sent "$button"
 done
 u kill-window -t work:
 
@@ -189,7 +191,9 @@ on_work() {
   echo "$((x + off)) $y"
 }
 float_runs() { f display -p -t "$frame_float" '#{pane_pid} #{pane_start_command} [#{@mirror}]'; }
-layout() { u list-panes -t work: -F '#{pane_id} #{pane_left} #{pane_top} #{pane_width} #{pane_height}'; }
+# where each pane is, of those server $1 (u or f) lists with the rest
+geometry() { "$1" list-panes "${@:2}" -F '#{pane_id} #{pane_left} #{pane_top} #{pane_width} #{pane_height}'; }
+layout() { geometry u -t work:; }
 work_active() { u display -p -t work: '#{pane_id}'; }
 click() { # $1 split of the usual tmux
   local x y
@@ -217,7 +221,7 @@ u kill-pane -t "$float"
 # the splits as they were, for the clicks below
 u resize-pane -t "$right" -x "$rw"
 
-splits() { u list-panes -t work: -f '#{!:#{pane_floating_flag}}' -F '#{pane_id} #{pane_left} #{pane_top} #{pane_width} #{pane_height}'; }
+splits() { geometry u -t work: -f '#{!:#{pane_floating_flag}}'; }
 float=$(low_float)
 was=$(splits)
 read -r _ x y _ <<<"$(place "$float")"
@@ -235,23 +239,18 @@ u kill-pane -t "$float"
 # from 1
 border="$(f display -p -t "$frame_right" '#{pane_left}') 20"
 
-frame_layout() { f list-panes -F '#{pane_id} #{pane_left} #{pane_top} #{pane_width} #{pane_height}'; }
-# button $1's drag released at terminal point $3 $4, which $2 names: Option's
-# from inside a float, which has followed the pointer across the right pane,
-# Option+Ctrl's from a split. The release moves nothing
+frame_layout() { geometry f; }
+# button $1's drag of pane $2 of the usual tmux, released at terminal point $4
+# $5, which $3 names. The release moves nothing
 drag_out() {
-  local button=$1 over=$2 pane ran was was_frame px py held
-  # the right split, as the release `end-drag` sends lands on the top-left cell
-  # of the frame's right pane, which is the left split
-  pane=$right
-  ((button != opt)) || pane=$(low_float)
+  local button=$1 pane=$2 over=$3 ran was was_frame px py held
   ran=$(float_runs) was=$(splits) was_frame=$(frame_layout)
   read -r px py <<<"$(on_work "$pane")"
   mouse "$button" "$px" "$py" M
-  walk "$button" "$px" "$py" "$3" "$4"
+  walk "$button" "$px" "$py" "$4" "$5"
   sleep 0.3
   held=$(place "$pane")
-  mouse "$button" "$3" "$4" m
+  mouse "$button" "$4" "$5" m
   # for `end-drag`, which the frame runs in the background
   sleep 0.3
   check "a drag with button $button released over $over clears @drag_src" test -z "$(drag_src)"
@@ -259,13 +258,23 @@ drag_out() {
   check "and the splits and the frame as they were" test "$(splits)$(frame_layout)" = "$was$was_frame"
   check "and the frame float running what it ran, mirroring nothing" test "$(float_runs)" = "$ran"
   check "and the next click is a click" clicks "$left"
-  [[ $pane == "$right" ]] || u kill-pane -t "$pane"
 }
-for button in "$opt_ctrl" "$opt"; do
-  drag_out "$button" "a frame float" $(on_frame "$frame_float")
-  drag_out "$button" "the sidebar" $(on_frame "$sidebar")
-  drag_out "$button" "the sidebar's border" $border
-done
+# Option+drag from inside a float, which follows the pointer across the right
+# pane
+option_out() {
+  local float
+  float=$(low_float)
+  drag_out "$opt" "$float" "$@"
+  u kill-pane -t "$float"
+}
+# from the right split, as the release `end-drag` sends lands on the top-left
+# cell of the frame's right pane, which is the left split
+drag_out "$opt_ctrl" "$right" "a frame float" $(on_frame "$frame_float")
+drag_out "$opt_ctrl" "$right" "the sidebar" $(on_frame "$sidebar")
+drag_out "$opt_ctrl" "$right" "the sidebar's border" $border
+option_out "a frame float" $(on_frame "$frame_float")
+option_out "the sidebar" $(on_frame "$sidebar")
+option_out "the sidebar's border" $border
 
 frame_panes() { f list-panes -F '#{pane_id}'; }
 was_frame=$(frame_panes)
