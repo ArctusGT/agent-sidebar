@@ -40,7 +40,7 @@ crustasium/003 is waiting to remove.
       into the checkout, and a tmux server that sources it reports the
       Option+drag, `Cmd+arrow` and pin bindings and the `kick` hooks
       (validated by: test)
-- [ ] `push` to a stub host puts the file at `~/.tmux-sidebar.conf`
+- [x] `push` to a stub host puts the file at `~/.tmux-sidebar.conf`
       (validated by: test)
 - [x] The file names no old command (validated by: test)
 - [ ] With a `~/.tmux-sidebar.conf` that links into another directory,
