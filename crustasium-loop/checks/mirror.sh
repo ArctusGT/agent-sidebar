@@ -3,25 +3,41 @@
 # float, it opens one float whose @mirror names the active pane of the window
 # the right pane shows, not that of another client of the usual tmux; the
 # float shows that pane, takes focus and closes on M-w, the pane carrying on.
+# From an ssh-tmux window, @mirror names the pane this workstation's relay
+# client shows on the host, and the host; with no relay client recorded, no
+# float opens and the frame says so.
 # Takes nothing.
 #   mirror.sh     (SIDEBAR and BINARY choose what runs, as in lib.sh)
-# Runs in tmux servers of its own, -L chkmiru (the usual one) and chkmirf (the
-# frame, loading the repo's tmux/tmux-frame.conf); changes nothing outside its
-# temporary directory.
+# Runs in tmux servers of its own, -L chkmiru (the usual one), chkmirf (the
+# frame, loading the repo's tmux/tmux-frame.conf) and chkmirh (a host), with a
+# stub ssh; changes nothing outside its temporary directory.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
 (( $# == 0 )) || { usage >&2; exit 2; }
 source "$(dirname "$0")/lib.sh"
-for s in u f; do claim_server chkmir$s; done
+for s in u f h; do claim_server chkmir$s; done
 scratch chkmiru
 cleanup() {
-  for s in f u; do tmux_on chkmir$s kill-server 2>/dev/null; done
+  for s in f u h; do tmux_on chkmir$s kill-server 2>/dev/null; done
   kill $live $(jobs -p) 2>/dev/null
   rm -rf "$run"
 }
 trap cleanup EXIT
 u() { tmux_on chkmiru "$@"; }
 f() { tmux_on chkmirf "$@"; }
+h() { tmux_on chkmirh "$@"; }
+# the host: its tmux is the one on its PATH, and its HOME its own
+mkdir -p "$run/host/bin"
+cat >"$run/host/bin/tmux" <<STUB
+#!/bin/sh
+exec "$real_tmux" -L chkmirh "\$@"
+STUB
+cat >"$run/bin/ssh" <<STUB
+#!/bin/sh
+for last; do :; done
+exec env -u TMUX -u TMUX_PANE HOME=$run/host PATH=$run/host/bin:/usr/bin:/bin sh -c "\$last"
+STUB
+chmod +x "$run/host/bin/tmux" "$run/bin/ssh"
 mkdir -p "$run/home/.local/bin"
 ln -s "$SIDEBAR" "$run/home/.local/bin/crustasium"
 ln -s "$repo/bin/tmux-mirror" "$run/home/.local/bin/tmux-mirror"
@@ -88,4 +104,29 @@ check "the mirrored pane carries on" test "$(u display -p -t "$active" '#{pane_i
 f select-pane -t "$sidebar"
 press M-S-F
 check "pressed in the sidebar, it mirrors the right pane's active pane" until_is mirrors "$active"
+close_floats
+
+# the host: a relay client of this workstation's on session `one`, and another
+# client, attached after it, on `two`
+h -f /dev/null new-session -d -s one -x 120 -y 40 'sleep 3600'
+h set -g status off
+host_pane=$(h split-window -P -F '#{pane_id}' -t one: 'printf "on the host\\n"; sleep 3600')
+h new-session -d -s two -x 120 -y 40 'sleep 3600'
+client chkmirh one
+relay_pid=$(h list-clients -F '#{client_pid}')
+client chkmirh two
+relay_window=$(u new-window -P -F '#{window_id}' -t work: 'sleep 3600')
+u set -w -t "$relay_window" @ssh_tmux hostx
+
+press M-F
+said() { f show-messages | grep -q ' message: no relay client on hostx' && echo said; }
+check "with no relay client recorded, the frame says so" until_is said said
+check "and opens no float" test -z "$(floats)"
+
+h set -g @relay_client_chkws "$relay_pid"
+press M-F
+check "from an ssh-tmux window, @mirror names the host's pane and the host" until_is mirrors "$host_pane hostx"
+float=$(floats | cut -d' ' -f1)
+shows_host() { [[ -n $float ]] && f capture-pane -p -t "$float" | grep -o 'on the host'; }
+check "and the float shows that pane" until_is shows_host 'on the host'
 exit $fail

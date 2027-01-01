@@ -38,7 +38,7 @@ the gesture ends whatever it was running.
 - [x] With a frame and a usual tmux on throwaway servers, the action opens
       one float whose `@mirror` names the right pane's active pane
       (validated by: test)
-- [ ] From an `ssh-tmux` window, the float's `@mirror` names the host's pane
+- [x] From an `ssh-tmux` window, the float's `@mirror` names the host's pane
       and the host (validated by: test)
 - [ ] On linux-ws, `M-Shift-f` opens a mirror of a local pane and of a pane
       on remote-1 through its relay, the wheel scrolls it and `M-w` closes
