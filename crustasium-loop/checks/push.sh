@@ -81,8 +81,9 @@ skill_of() { echo "$(home_of "$1")/.claude/skills/wrap/SKILL.md"; } # HOST
 check "the wrap skill is in the host's Claude skills directory, as HEAD has it" test "$(cat "$(skill_of plain)")" = "$(git -C "$run/co" show HEAD:skills/wrap/SKILL.md)"
 check "the report says it was pushed" grep -qx 'plain: pushed ~/.claude/skills/wrap/SKILL.md' "$run/plain.out"
 check "the strata skill is in the host's Claude skills directory, as HEAD has it" test "$(cat "$(home_of plain)/.claude/skills/strata/SKILL.md")" = "$(git -C "$run/co" show HEAD:skills/strata/SKILL.md)"
-# the six scripts, xclip, the two skills, settings.json, then the stamp and the commit
-check "nothing but the files and the state is left behind" test "$(cd "$(home_of plain)" && find . -type f | wc -l | tr -d " ")" = 12
+# the six scripts, xclip, the usual tmux's config, the two skills, settings.json,
+# then the stamp and the commit
+check "nothing but the files and the state is left behind" test "$(cd "$(home_of plain)" && find . -type f | wc -l | tr -d " ")" = 13
 
 # a strata already on the host (another program's, as on linux-ws) stays as it was
 mkdir -p "$(bin_of other)"

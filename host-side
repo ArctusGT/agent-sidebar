@@ -11,6 +11,7 @@ bin/crustasium-statusline crustasium-statusline
 bin/crustasium-tmux-status crustasium-tmux-status
 bin/crustasium crustasium
 bin/xclip-from-workstation xclip
+tmux/tmux-sidebar.conf ~/.tmux-sidebar.conf
 skills/wrap/SKILL.md ~/.claude/skills/wrap/SKILL.md
 bin/ask-strata ask-strata
 skills/strata/SKILL.md ~/.claude/skills/strata/SKILL.md

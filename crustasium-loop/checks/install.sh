@@ -79,6 +79,10 @@ skills_linked() { # $1 case
      $(readlink "$run/$1/.claude/skills/strata/SKILL.md") == "$(root_of "$1")/skills/strata/SKILL.md" ]]
 }
 
+usual_config_linked() { # $1 case
+  [[ $(readlink "$run/$1/.tmux-sidebar.conf") == "$(root_of "$1")/tmux/tmux-sidebar.conf" ]]
+}
+
 frame_config_linked() { # $1 case
   [[ $(readlink "$run/$1/.tmux-frame.conf") == "$(root_of "$1")/tmux/tmux-frame.conf" ]]
 }
@@ -88,6 +92,40 @@ check "host: exits 0" test $? -eq 0
 check "host: links its scripts and xclip, nothing else" links_exactly host "$host_links"
 check "host: links the wrap and strata skills into the Claude skills directory" skills_linked host
 check "host: builds and installs no loop" test ! -e "$run/host/.local/bin/crustasium-loop"
+check "host: links the usual tmux's config" usual_config_linked host
+
+# a tmux server of the check's own, with no config but the one the host case
+# linked, sourced from the host's HOME as a tmux config there would
+usual=chkinstall
+claim_server $usual
+tmux_on $usual -f /dev/null new-session -d -s usual 'sleep 3600'
+load_usual_config() { tmux_on $usual source-file "$run/host/.tmux-sidebar.conf"; }
+usual_state() { tmux_on $usual list-keys; tmux_on $usual show-hooks -g; tmux_on $usual show-options -g; tmux_on $usual show-options -s; }
+# the root table's binding of key $1 holds $2
+bound() { # $1 key, $2 text
+  tmux_on $usual list-keys -T root | awk -v key="$1" '{for (i = 1; i < NF; i++) if ($i == "root") {k = $(i + 1); gsub(/\\/, "", k); gsub(/^["\047]|["\047]$/, "", k); if (k == key) print}}' | grep -qF -- "$2"
+}
+check "host: a tmux server sources it" load_usual_config
+check "it binds Option+drag's start to @drag_src" bound M-MouseDrag1Pane @drag_src
+check "it binds Option+drag's end to swap-pane" bound M-MouseDragEnd1Pane swap-pane
+for side in Left:left Up:up Down:down; do
+  check "it binds Cmd+${side%:*} to the sidebar's edge" bound "C-M-${side%:*}" "crustasium edge ${side#*:}"
+done
+check "it binds Cmd+Right to the next pane" bound C-M-Right 'select-pane -R'
+pins=(! @ '#' '$' % ^ '&' '*' '(')
+for n in {1..9}; do
+  check "it binds Alt+Shift+$n to pin $n, as M-${pins[n-1]}" bound "M-${pins[n-1]}" "crustasium pin-shown $n"
+  check "it binds Alt+Shift+$n to pin $n, as M-S-$n" bound "M-S-$n" "crustasium pin-shown $n"
+done
+for hook in client-session-changed session-window-changed; do
+  check "its $hook hook kicks the sidebar" grep -q "^$hook\[11\] .*crustasium kick" <(tmux_on $usual show-hooks -g)
+done
+once=$(usual_state)
+load_usual_config
+loads_again_unchanged() { load_usual_config && [[ $(usual_state) == "$once" ]]; }
+check "loading it again leaves the same state" loads_again_unchanged
+tmux_on $usual kill-server
+
 check "host: leaves the frame's config out" test ! -e "$run/host/.tmux-frame.conf" -a ! -L "$run/host/.tmux-frame.conf"
 check "host: points the checkout's hooks at dev/githooks" hooks_set host
 
@@ -98,6 +136,7 @@ check "workstation: links the wrap and strata skills into the Claude skills dire
 check "workstation: installs the loop" loop_installed ws
 check "workstation: the loop's old name links to the loop" test "$(readlink "$run/ws/.local/bin/claude-sidebar-loop")" = "$run/ws/.local/bin/crustasium-loop"
 check "workstation: links the frame's config" frame_config_linked ws
+check "workstation: links the usual tmux's config" usual_config_linked ws
 check "workstation: points the checkout's hooks at dev/githooks" hooks_set ws
 
 # the installed checkout of HOME=$run/$1: a git checkout detached at $2's HEAD
@@ -129,9 +168,10 @@ moves_links_out_of_working_checkout() { # $1 case
   for name in $host_links; do ln -s "$(source_of "$name" "$work")" "$bin/$name"; done
   ln -s "$work/skills/wrap/SKILL.md" "$home/.claude/skills/wrap/SKILL.md"
   ln -s "$work/tmux/tmux-frame.conf" "$home/.tmux-frame.conf"
+  ln -s "$work/tmux/tmux-sidebar.conf" "$home/.tmux-sidebar.conf"
   install_in_work "$1" workstation &&
     links_exactly "$1" "$workstation_links" "crustasium-loop claude-sidebar-loop" &&
-    skills_linked "$1" && frame_config_linked "$1" && loop_installed "$1" &&
+    skills_linked "$1" && frame_config_linked "$1" && usual_config_linked "$1" && loop_installed "$1" &&
     installed_at_head "$1" "$work" &&
     [[ -z $(find "$home" -type l -lname "$work/*" -print) ]]
 }

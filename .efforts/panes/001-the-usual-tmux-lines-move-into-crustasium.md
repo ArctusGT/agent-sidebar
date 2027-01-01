@@ -36,7 +36,7 @@ crustasium/003 is waiting to remove.
   `show-hooks -g` report them after the file is loaded
 
 **Acceptance criteria:**
-- [ ] After `install.sh host` on a stub host, `~/.tmux-sidebar.conf` links
+- [x] After `install.sh host` on a stub host, `~/.tmux-sidebar.conf` links
       into the checkout, and a tmux server that sources it reports the
       Option+drag, `Cmd+arrow` and pin bindings and the `kick` hooks
       (validated by: test)
