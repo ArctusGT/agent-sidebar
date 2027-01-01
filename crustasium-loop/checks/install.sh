@@ -103,8 +103,8 @@ bound() { # $1 key, $2 text
   tmux_on $usual list-keys -T root "$1" 2>/dev/null | grep -qF -- "$2"
 }
 check "host: a tmux server sources it" load_usual_config
-check "it binds Option+drag's start to @drag_src" bound M-MouseDrag1Pane @drag_src
-check "it binds Option+drag's end to swap-pane" bound M-MouseDragEnd1Pane swap-pane
+check "it binds Option+Ctrl+drag's start to @drag_src" bound C-M-MouseDrag1Pane @drag_src
+check "it binds Option+Ctrl+drag's end to swap-pane" bound C-M-MouseDragEnd1Pane swap-pane
 for pair in "Left left" "Up up" "Down down"; do
   read -r arrow side <<<"$pair"
   check "it binds Cmd+$arrow to the sidebar's edge" bound "C-M-$arrow" "crustasium edge $side"
