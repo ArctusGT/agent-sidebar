@@ -132,7 +132,8 @@ A host whose `~/.tmux-sidebar.conf` is a file or a link of its own is refused by
 - `M-MouseDrag1Pane` keeping the drag's start pane in its window's
   `@drag_src`, which `tmux-mirror drop` takes for the mirror float (on a
   remote host's tmux too, to mirror its panes), and `M-MouseDragEnd1Pane`
-  swapping it with the pane the drag ends over
+  tiling a float beside the split the drag ends over, and swapping a split
+  with it
 - `detach-on-destroy off`, so closing a session's last window does not end
   the frame or an `ssh-tmux` relay
 - `mode-keys vi`, `extended-keys always` in a server started inside tmux, and

@@ -32,7 +32,7 @@ into a mirror of the drag's start pane.
   still needed
 
 **Acceptance criteria:**
-- [ ] On a throwaway server, the drag-end binding with `@drag_src` naming a
+- [x] On a throwaway server, the drag-end binding with `@drag_src` naming a
       float and the pointer over a split leaves the float tiled beside that
       split, same pid (validated by: test)
 - [ ] With `@drag_src` naming a split and the pointer over another split, the
