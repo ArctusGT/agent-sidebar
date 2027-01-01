@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** Option+Ctrl+drag in the usual tmux moves a pane between floats and splits, and Option+drag is left to tmux, which moves a float
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [panes/001-the-usual-tmux-lines-move-into-crustasium, panes/003-m-shift-f-opens-a-mirror-float]
 
 **Current behavior:**
