@@ -35,7 +35,7 @@ one that can never join the splits.
 - [x] With a frame and a usual tmux on throwaway servers, a Ctrl+drag over
       the right pane leaves one new float in the usual tmux's window and no
       new pane in the frame (validated by: test)
-- [ ] A Ctrl+drag over the sidebar still opens one frame float and no pane in
+- [x] A Ctrl+drag over the sidebar still opens one frame float and no pane in
       the usual tmux (validated by: test)
 - [x] In an `ssh-tmux` window, the usual tmux sends the Ctrl+drag on to the
       pane rather than opening a float itself (validated by: test)

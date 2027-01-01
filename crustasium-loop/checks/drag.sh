@@ -4,8 +4,9 @@
 # released over a split swaps with it; released over a float, a split leaves
 # both where they were. With the usual tmux in a frame's right pane, a drag
 # released over a frame float or the sidebar makes no mirror, changes nothing
-# and leaves the next click a click. A Ctrl+drag over the right pane floats a pane in the
-# usual tmux; in an ssh-tmux window the usual tmux sends it on to the pane.
+# and leaves the next click a click. A Ctrl+drag over the right pane floats a
+# pane in the usual tmux and one over the sidebar floats a frame pane; in an
+# ssh-tmux window the usual tmux sends it on to the pane.
 # Takes nothing.
 #   drag.sh       (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Runs in tmux servers of its own, -L chkdragu (the usual one, loading the
@@ -189,6 +190,7 @@ drag_out() {
 }
 drag_out "a frame float" "$frame_float"
 drag_out "the sidebar" "$sidebar"
+
 frame_panes() { f list-panes -F '#{pane_id}'; }
 was_frame=$(frame_panes)
 read -r x y <<<"$(on_work "$right")"
@@ -218,4 +220,12 @@ ctrl_out "the sidebar" $(on_frame "$sidebar")
 # the column between the two, as the terminal counts it from 1
 ctrl_out "the sidebar's border" "$(f display -p -t "$frame_right" '#{pane_left}')" 20
 
+# over the sidebar the frame keeps the gesture
+was=$(layout) was_frame=$(frame_panes)
+read -r x y <<<"$(on_frame "$sidebar")"
+ctrl_drag "$x" "$y" "$((x + 30))" "$((y + 12))"
+new_frame_floats() { f list-panes -f '#{pane_floating_flag}' -F '#{pane_id}' | grep -vx "$frame_float"; }
+for _ in $(seq 40); do [[ -n $(new_frame_floats) ]] && break; sleep 0.05; done
+check "a Ctrl+drag over the sidebar floats one pane in the frame" test "$(new_frame_floats | wc -l)" = 1
+check "and none in the usual tmux" test "$(layout)" = "$was"
 exit $fail
