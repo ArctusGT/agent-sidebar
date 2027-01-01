@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** Option+drag in the usual tmux moves a pane between floats and splits, and no longer makes a mirror float in the frame
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [panes/001-the-usual-tmux-lines-move-into-crustasium, panes/003-m-shift-f-opens-a-mirror-float]
 
 **Current behavior:**
@@ -32,14 +32,14 @@ into a mirror of the drag's start pane.
   still needed
 
 **Acceptance criteria:**
-- [ ] On a throwaway server, the drag-end binding with `@drag_src` naming a
+- [x] On a throwaway server, the drag-end binding with `@drag_src` naming a
       float and the pointer over a split leaves the float tiled beside that
       split, same pid (validated by: test)
-- [ ] With `@drag_src` naming a split and the pointer over another split, the
+- [x] With `@drag_src` naming a split and the pointer over another split, the
       two swap, as now (validated by: test)
-- [ ] With `@drag_src` naming a split and the pointer over a float, both
+- [x] With `@drag_src` naming a split and the pointer over a float, both
       panes keep their place and `@drag_src` is cleared (validated by: test)
-- [ ] A drag released over a frame float leaves that float running what it
+- [x] A drag released over a frame float leaves that float running what it
       ran, sets no `@mirror`, and clears the usual tmux's `@drag_src`
       (validated by: test)
 - [ ] On linux-ws and the Mac workstation, dragging a float onto a split
