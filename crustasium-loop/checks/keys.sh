@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Check the keybindings file: with none, the frame's root bindings are the
-# table's defaults, `mirror` on each of M-Shift-f's names, and the table names
+# table's defaults, `mirror` on M-F, M-S-f and M-S-F, and the table names
 # no sidebar action and no alt-n, alt-o or alt-p; a file can rebind `mirror`;
 # a file moving the entry jumps leaves M-1..M-9 unbound and binds
 # the new keys; a file naming an action the table lacks logs it, and a bad
@@ -26,7 +26,8 @@ log=$run/crustasium.log
 mkdir -p "$run/home/.local/bin" "${keys_file%/*}"
 ln -s "$SIDEBAR" "$run/home/.local/bin/crustasium"
 
-# what a frame with no keybindings file binds, leaving out the hotkeys' keys
+# what a frame with no keybindings file binds, without the bindings of pin-1 to
+# pin-0 (M-Shift-1 to M-Shift-0), which are checked one by one below
 read -r -d '' today <<'TODAY'
 bind-key  -T root M-Space                   display-popup -E -h "85%" -w "90%" "\~/.local/bin/crustasium picker"
 bind-key  -T root M-0                       run-shell -b "\~/.local/bin/crustasium pick 0"

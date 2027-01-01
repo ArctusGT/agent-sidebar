@@ -4,8 +4,8 @@
 # frame (`tmux-frame`), which stays on screen whatever its right pane shows.
 #   open              open a float, with focus, that shows the active pane of
 #                     the window the right pane shows, in the usual tmux or,
-#                     in an ssh-tmux window, on its host (the frame's `mirror`
-#                     key runs this)
+#                     in an ssh-tmux window, on its host (bound to the
+#                     frame's `mirror` action)
 #   drop PANE FLOATING
 #                     an Option+drag released over the frame's PANE, other
 #                     than its right pane (the frame's M-MouseDragEnd1Pane
