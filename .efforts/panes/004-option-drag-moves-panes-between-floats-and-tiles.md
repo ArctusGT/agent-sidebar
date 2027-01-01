@@ -72,3 +72,11 @@ cross its own border, so it is moved rather than tiled.
 - Any move between the frame's server and the usual tmux
 - Whether the terminal passes Option+Ctrl+drag through: the Maintainer's
   check settles it on each workstation
+
+**For the Maintainer** (noted in review, beyond this slice):
+- A release on one of the usual tmux's own split borders leaves `@drag_src`
+  set, as no `C-M-MouseDragEnd1Border` is bound there. The next drag from a
+  pane overwrites it; one from a border released on a pane would use it.
+- The drag's source is two window options, `@drag_src` and `@drag_src_float`,
+  always set, cleared and read together (`tmux/tmux-sidebar.conf`,
+  `bin/tmux-mirror`).
