@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** `M-f` in the usual tmux turns the active split into a float, closing its split, and turns a float back into a split, keeping the program running
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [panes/001-the-usual-tmux-lines-move-into-crustasium]
 
 **Current behavior:**
