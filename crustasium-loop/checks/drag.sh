@@ -51,7 +51,7 @@ drag_src() { u show -wqv -t work: @drag_src; }
 at() { u display -p -t "$1" '#{e|+:#{pane_left},3} #{e|+:#{pane_top},#{e|-:#{pane_height},2}}'; }
 # the SGR button of a press or release: Option 8, Ctrl 16, both 24; a motion
 # adds 32
-opt_ctrl=24
+opt=8 opt_ctrl=24
 # button $1's motions from $2 $3 to $4 $5, along the row and then the column,
 # each cell reported as a terminal does, borders included
 walk() {
@@ -144,7 +144,7 @@ for _ in $(seq 40); do ended && break; sleep 0.05; done
 check "and so is its release" ended
 check "and opens no float there" test -z "$(floats u work)"
 # as Option+Ctrl+drag is, and Option+drag
-for button in "$opt_ctrl" 8; do
+for button in "$opt_ctrl" "$opt"; do
   : >"$run/sent"
   hop "$button" 10 10 40 20
   both_sent() { grep -q $'\e\\[<'"$((button + 32));40;20M" "$run/sent" && grep -q $'\e\\[<'"$button;40;20m" "$run/sent"; }
@@ -229,6 +229,20 @@ check "over the right pane, a float dragged across its border onto a split is ti
 u kill-pane -t "$float"
 # the splits as they were, for the clicks below
 u resize-pane -t "$right" -x "$rw"
+
+splits() { u list-panes -t work: -f '#{!:#{pane_floating_flag}}' -F '#{pane_id} #{pane_left} #{pane_top} #{pane_width} #{pane_height}'; }
+float=$(low_float)
+was=$(splits)
+read -r _ x y _ <<<"$(place "$float")"
+read -r px py <<<"$(on_work "$float")"
+mouse "$opt" "$px" "$py" M
+walk "$opt" "$px" "$py" "$((px + 30))" "$((py + 5))"
+mouse "$opt" "$((px + 30))" "$((py + 5))" m
+moved() { [[ $(place "$float" | cut -d' ' -f1-3) == "1 $((x + 30)) $((y + 5))" ]]; }
+for _ in $(seq 40); do moved && break; sleep 0.05; done
+check "an Option+drag from inside a float moves it as far as the pointer goes" moved
+check "and leaves every split in place" test "$(splits)" = "$was"
+u kill-pane -t "$float"
 
 drag_out "a frame float" "$frame_float"
 drag_out "the sidebar" "$sidebar"
