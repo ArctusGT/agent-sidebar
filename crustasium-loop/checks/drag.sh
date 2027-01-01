@@ -105,12 +105,16 @@ check "a float released over a float moves neither" test "$(place "$float"):$(pl
 
 # Ctrl+drag (SGR: 16 press and release, 48 motion) from $1 $2 released at $3 $4
 ctrl_drag() {
+  # a terminal reports each cell crossed: the first motion, one cell on, is
+  # still in the pane pressed and starts the float there
+  local first=$(($1 + 1))
   mouse 16 "$1" "$2" M
-  mouse 48 "$(($1 + 1))" "$2" M
+  mouse 48 "$first" "$2" M
   mouse 48 "$3" "$4" M
   mouse 16 "$3" "$4" m
 }
-floats() { u list-panes -t work: -f '#{pane_floating_flag}' -F '#{pane_id}'; }
+# the floats of session $2's window, on server $1 (u or f)
+floats() { "$1" list-panes -t "$2:" -f '#{pane_floating_flag}' -F '#{pane_id}'; }
 
 # a window marked as ssh-tmux marks one, its program taking the mouse as the
 # remote tmux's client does and keeping what it is sent
@@ -125,7 +129,7 @@ check "in an ssh-tmux window a Ctrl+drag is sent on to the pane" sent_on
 ended() { grep -q $'\e\\[<16;40;20m' "$run/sent"; }
 for _ in $(seq 40); do ended && break; sleep 0.05; done
 check "and so is its release" ended
-check "and opens no float there" test -z "$(floats)"
+check "and opens no float there" test -z "$(floats u work)"
 u kill-window -t work:
 
 # the frame, as tmux-frame lays it out, with the terminal's client now on it:
@@ -198,8 +202,8 @@ frame_panes() { f list-panes -F '#{pane_id}'; }
 was_frame=$(frame_panes)
 read -r x y <<<"$(on_work "$right")"
 ctrl_drag "$x" "$y" "$((x + 30))" "$((y - 12))"
-for _ in $(seq 40); do [[ -n $(floats) ]] && break; sleep 0.05; done
-float=$(floats)
+for _ in $(seq 40); do [[ -n $(floats u work) ]] && break; sleep 0.05; done
+float=$(floats u work)
 check "a Ctrl+drag over the right pane floats one pane in the usual tmux" test "$(wc -w <<<"$float")" = 1
 # the pane is 29 by 11 inside its border, which the drag spans at 31 by 13
 read -r _ _ _ w h <<<"$(place "$float")"
@@ -207,6 +211,7 @@ check "of the size dragged" test "$w $h" = "29 11"
 check "and no pane in the frame" test "$(frame_panes)" = "$was_frame"
 u kill-pane -t "$float"
 
+kill_floats() { floats u work | while read -r pane; do u kill-pane -t "$pane"; done; }
 # released outside the right pane, the usual tmux still sees the drag end
 ctrl_out() { # $1 what is at terminal point $2 $3
   local x y was
@@ -218,7 +223,7 @@ ctrl_out() { # $1 what is at terminal point $2 $3
   check "after a Ctrl+drag released over $1 the next click is a click" clicks "$left"
   # asserted once the click shows the frame has handled the release
   check "and the frame's panes are as they were" test "$(frame_panes)" = "$was"
-  floats | while read -r pane; do u kill-pane -t "$pane"; done
+  kill_floats
 }
 ctrl_out "a frame float" $(on_frame "$frame_float")
 ctrl_out "the sidebar" $(on_frame "$sidebar")
@@ -229,7 +234,7 @@ ctrl_out "the sidebar's border" "$(f display -p -t "$frame_right" '#{pane_left}'
 was=$(layout) was_frame=$(frame_panes)
 read -r x y <<<"$(on_frame "$sidebar")"
 ctrl_drag "$x" "$y" "$((x + 30))" "$((y + 12))"
-new_frame_floats() { f list-panes -f '#{pane_floating_flag}' -F '#{pane_id}' | grep -vx "$frame_float"; }
+new_frame_floats() { floats f frame | grep -vx "$frame_float"; }
 for _ in $(seq 40); do [[ -n $(new_frame_floats) ]] && break; sleep 0.05; done
 check "a Ctrl+drag over the sidebar floats one pane in the frame" test "$(new_frame_floats | wc -l)" = 1
 check "and none in the usual tmux" test "$(layout)" = "$was"
