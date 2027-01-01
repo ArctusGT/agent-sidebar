@@ -314,6 +314,7 @@ These are the default keys, and the file below rebinds the ones it names.
 | `M-1` … `M-9`, `M-0` | the same for the entry numbered 1 to 9, and 0, the tenth; for a number held by a repo with no session, start one there, unless its host is no longer listed (see below) |
 | `M-Shift-1` … `M-Shift-9`, `M-Shift-0` | give that number to the repo of the session on show, so `M-N` comes back to it, taking it from any repo that held it; for the number that repo holds already, take it away |
 | `M-s` | move into the sidebar, and back out |
+| `M-Shift-f` | open a float that mirrors the right pane's active pane (see [Mirror float](#mirror-float)) |
 | `M-w` | close the pane with focus: a float of the frame, or in the right pane the usual tmux's active pane, on its host where the window is an `ssh-tmux` relay (nothing, where the host has no relay client recorded for this workstation), or for a pane running Claude the same prompt as for an entry, for its window; in the sidebar, the entry under the cursor: asks to confirm, then closes its window, or stops a background session |
 | `Cmd+Left` in a window's leftmost pane | move into the sidebar |
 | `Cmd+Up`, `Cmd+Down` in the sidebar | move its cursor |
@@ -358,6 +359,7 @@ them.
 | `cursor-enter` | `C-M-Right` | frame: in the sidebar, as `Enter`; elsewhere the key passes on |
 | `cursor-left` | `C-M-Left` | frame: in the sidebar, nothing; elsewhere the key passes on |
 | `picker` | `M-Space` | frame: open a picker in a float over any pane, to show a session (those the sidebar leaves out as stale come first) or start one in a repo or a typed directory, on any host; `crustasium --help` says how |
+| `mirror` | `M-F`, `M-S-f`, `M-S-F` (`M-Shift-f`) | frame: open a float over the frame that mirrors the active pane of the window the right pane shows, on its host where the window is an `ssh-tmux` relay; see [Mirror float](#mirror-float) |
 
 The frame's mouse bindings (`M-MouseDrag1Pane`, `M-MouseDragEnd1Pane`,
 `M-MouseDown3Pane` and the wheel) only pass events on to the usual tmux or
@@ -438,12 +440,14 @@ window, session or host that shows, so it can hold a live, read-only copy of
 another pane: a Claude session's instructions, say, while acting in the window
 they are about.
 
-1. `Ctrl+drag` over the right pane opens a float (tmux's own binding); drag
+1. `M-Shift-f` opens a float that shows the bottom of the right pane's active
+   pane, cut to the float's size, whether pressed there, in the sidebar or in
+   a float. The float takes focus; click the right pane to go back to it. Drag
    its border to move it, and the corner to resize it.
-2. `Option+drag` a pane, on the workstation or in the `remote-1` window, and
-   release it over the float. The float now shows the bottom of that pane, cut
-   to the float's size. Whatever the float was running ends. Drop another pane
-   on it to switch.
+2. Or `Option+drag` a pane, on the workstation or in the `remote-1` window, and
+   release it over a float already open (`Ctrl+drag` over the right pane opens
+   one). Whatever the float was running ends. Drop another pane on it to
+   switch.
 3. The wheel over the float scrolls the mirrored pane as the wheel over that
    pane would: Claude Code or nvim scroll themselves, and a shell's pane
    enters copy-mode, which the float shows scrolled, and leaves the copy-mode
