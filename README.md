@@ -131,13 +131,16 @@ A host whose `~/.tmux-sidebar.conf` is a file or a link of its own is refused by
 - `M-!` to `M-(` and `M-S-1` to `M-S-9` running `crustasium pin-shown 1` to `9`
 - `M-f` floating the active split (`break-pane -W`) and tiling a float back
   into its window (`join-pane`)
-- Option+drag: `M-MouseDrag1Pane` keeps the drag's start in its window's
-  options, the pane in `@drag_src` and whether it floats in `@drag_src_float`,
-  and `M-MouseDragEnd1Pane` tiles a float beside the split the drag ends over
-  or swaps a split with it, and does nothing where it ends over a float. Where
-  it ends over the sidebar or a frame float, `tmux-mirror end-drag` clears
-  both, on a remote host's tmux too, and sends the usual tmux the release, so
-  the next click is a click
+- Option+drag: tmux's default, which moves a float from inside it or by its
+  border
+- Option+Ctrl+drag: `C-M-MouseDrag1Pane` keeps the drag's start in its
+  window's options, the pane in `@drag_src` and whether it floats in
+  `@drag_src_float`, and `C-M-MouseDragEnd1Pane` tiles a float beside the
+  split the drag ends over or swaps a split with it, and does nothing where a
+  split ends over a float. The frame passes both drags over its right pane on
+  to it. Where one ends over the sidebar, a frame float or a frame border,
+  `tmux-mirror end-drag` clears both options, on a remote host's tmux too, and
+  sends the usual tmux the release, so the next click is a click
 - Ctrl+drag: `C-MouseDrag1Pane` draws a float with `new-pane -M`, tmux's
   default. The frame passes a Ctrl+drag over its right pane on to it, so the
   float can tile into the splits, and draws a frame float elsewhere. Where the
@@ -371,8 +374,8 @@ them.
 | `picker` | `M-Space` | frame: open a picker in a float over any pane, to show a session (those the sidebar leaves out as stale come first) or start one in a repo or a typed directory, on any host; `crustasium --help` says how |
 | `mirror` | `M-F`, `M-S-f`, `M-S-F` (`M-Shift-f`) | frame: open a float over the frame that mirrors the active pane of the window the right pane shows, on its host where the window is an `ssh-tmux` relay; see [Mirror float](#mirror-float) |
 
-The frame's mouse bindings (Option+drag, Ctrl+drag, `M-MouseDown3Pane` and
-the wheel) are not in the file.
+The frame's mouse bindings (Option+drag, Option+Ctrl+drag, Ctrl+drag,
+`M-MouseDown3Pane` and the wheel) are not in the file.
 
 A line that names an unknown action, has no key or more than one, names an
 action a second time, gives a frame action several keys, names a key tmux rejects, or takes a key an

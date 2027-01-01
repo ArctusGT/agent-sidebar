@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Check Option+drag and Ctrl+drag in the usual tmux, sent as a terminal's
-# mouse bytes: a float released over a split is tiled beside it, and a split
-# released over a split swaps with it; released over a float, a split leaves
-# both where they were. With the usual tmux in a frame's right pane, a drag
-# released over a frame float or the sidebar makes no mirror, changes nothing
-# and leaves the next click a click. A Ctrl+drag over the right pane floats a
-# pane in the usual tmux and one over the sidebar floats a frame pane; in an
-# ssh-tmux window the usual tmux sends it on to the pane.
+# Check Option+Ctrl+drag, Option+drag and Ctrl+drag in the usual tmux, sent as
+# a terminal's mouse bytes: with Option+Ctrl+drag, a float released over a
+# split is tiled beside it, and a split released over a split swaps with it;
+# released over a float, a split leaves both where they were. With the usual
+# tmux in a frame's right pane, a drag released over a frame float or the
+# sidebar makes no mirror, changes nothing and leaves the next click a click. A
+# Ctrl+drag over the right pane floats a pane in the usual tmux and one over
+# the sidebar floats a frame pane. In an ssh-tmux window the usual tmux sends
+# each of the three drags on to the pane.
 # Takes nothing.
 #   drag.sh       (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Runs in tmux servers of its own, -L chkdragu (the usual one, loading the
@@ -48,18 +49,30 @@ mouse() { o send-keys -t term: -H $(printf '\033[<%d;%d;%d%s' "$@" | od -An -tx1
 drag_src() { u show -wqv -t work: @drag_src; }
 # a point in pane $1, low enough that no float of these checks covers a split
 at() { u display -p -t "$1" '#{e|+:#{pane_left},3} #{e|+:#{pane_top},#{e|-:#{pane_height},2}}'; }
-# Option+drag from terminal point $1 $2 released at $3 $4, once tmux has taken it
+# the SGR button of a press or release: Option 8 (tmux's M-), Ctrl 16 (C-),
+# and both together (C-M-); a motion adds motion_flag to it
+opt=8 ctrl=16 motion_flag=32
+opt_ctrl=$((opt + ctrl))
+# button $1's motions from $2 $3 to $4 $5, along the row and then the column,
+# each cell reported as a terminal does, borders included
+walk() {
+  local button=$(($1 + motion_flag)) x=$2 y=$3
+  while ((x != $4)); do
+    ((x += $4 > x ? 1 : -1))
+    mouse "$button" "$x" "$y" M
+  done
+  while ((y != $5)); do
+    ((y += $5 > y ? 1 : -1))
+    mouse "$button" "$x" "$y" M
+  done
+}
+# Option+Ctrl+drag from terminal point $1 $2 released at $3 $4, once tmux has
+# taken it
 drag() {
-  mouse 8 "$1" "$2" M
-  # motions as a terminal sends them, two on the start pane and two on the
-  # target: tmux fires M-MouseDrag1Pane for more than one, and @drag_src has to
-  # stay the start through them
-  mouse 40 "$(($1 + 1))" "$2" M
+  mouse "$opt_ctrl" "$1" "$2" M
+  walk "$opt_ctrl" "$1" "$2" "$3" "$4"
   for _ in $(seq 40); do [[ -n $(drag_src) ]] && break; sleep 0.05; done
-  mouse 40 "$(($1 + 2))" "$2" M
-  mouse 40 "$(($3 + 1))" "$4" M
-  mouse 40 "$3" "$4" M
-  mouse 8 "$3" "$4" m
+  mouse "$opt_ctrl" "$3" "$4" m
   for _ in $(seq 40); do [[ -z $(drag_src) ]] && break; sleep 0.05; done
 }
 # the same from pane $1 of the usual tmux to pane $2, with the terminal on it
@@ -103,16 +116,18 @@ was_other=$(place "$other")
 drag_panes "$float" "$other"
 check "a float released over a float moves neither" test "$(place "$float"):$(place "$other")" = "$was_float:$was_other"
 
-# Ctrl+drag (SGR: 16 press and release, 48 motion) from $1 $2 released at $3 $4
-ctrl_drag() {
-  # a terminal reports each cell crossed: the first motion, one cell on, is
-  # still in the pane pressed and starts the float there
-  local first=$(($1 + 1))
-  mouse 16 "$1" "$2" M
-  mouse 48 "$first" "$2" M
-  mouse 48 "$3" "$4" M
-  mouse 16 "$3" "$4" m
+# button $1's drag from $2 $3 released at $4 $5, sent as two motions rather
+# than one per cell crossed
+hop() {
+  # a terminal reports each cell crossed, so the first motion, one cell on, is
+  # still in the pane pressed, where a drag that makes a float starts it
+  local first=$(($2 + 1)) motion=$(($1 + motion_flag))
+  mouse "$1" "$2" "$3" M
+  mouse "$motion" "$first" "$3" M
+  mouse "$motion" "$4" "$5" M
+  mouse "$1" "$4" "$5" m
 }
+ctrl_drag() { hop "$ctrl" "$@"; }
 # the floats of session $2's window, on server $1 (u or f)
 floats() { "$1" list-panes -t "$2:" -f '#{pane_floating_flag}' -F '#{pane_id}'; }
 
@@ -130,6 +145,16 @@ ended() { grep -q $'\e\\[<16;40;20m' "$run/sent"; }
 for _ in $(seq 40); do ended && break; sleep 0.05; done
 check "and so is its release" ended
 check "and opens no float there" test -z "$(floats u work)"
+# Option+Ctrl+drag and Option+drag are sent on the same way
+both_sent() { # $1 button
+  grep -q $'\e\\[<'"$(($1 + motion_flag));40;20M" "$run/sent" && grep -q $'\e\\[<'"$1;40;20m" "$run/sent"
+}
+for button in "$opt_ctrl" "$opt"; do
+  : >"$run/sent"
+  hop "$button" 10 10 40 20
+  for _ in $(seq 40); do both_sent "$button" && break; sleep 0.05; done
+  check "and a drag with button $button is sent on to the pane, release and all" both_sent "$button"
+done
 u kill-window -t work:
 
 # the frame, as tmux-frame lays it out, with the terminal's client now on it:
@@ -168,7 +193,10 @@ on_work() {
   echo "$((x + off)) $y"
 }
 float_runs() { f display -p -t "$frame_float" '#{pane_pid} #{pane_start_command} [#{@mirror}]'; }
-layout() { u list-panes -t work: -F '#{pane_id} #{pane_left} #{pane_top} #{pane_width} #{pane_height}'; }
+# the id and geometry of each pane server $1 (u or f) lists; the other arguments
+# are list-panes' own
+geometry() { "$1" list-panes "${@:2}" -F '#{pane_id} #{pane_left} #{pane_top} #{pane_width} #{pane_height}'; }
+layout() { geometry u -t work:; }
 work_active() { u display -p -t work: '#{pane_id}'; }
 click() { # $1 split of the usual tmux
   local x y
@@ -182,21 +210,74 @@ clicks() {
   return 1
 }
 
-# Option+drag from a split released over frame pane $2, which $1 names
+# a float of the usual tmux low on the left, clear of the frame float
+low_float() { u new-pane -d -P -F '#{pane_id}' -t work: -x 30 -y 10 -X 2 -Y 20 'sleep 3600'; }
+
+float=$(low_float)
+pid=$(pid_of "$float")
+read -r _ rx _ rw _ <<<"$(place "$right")"
+drag $(on_work "$float") $(on_work "$right")
+read -r floating x _ w _ <<<"$(place "$float")"
+check "over the right pane, a float dragged across its border onto a split is tiled there" \
+  test "$floating" = 0 -a "$x" -gt "$rx" -a "$((x + w))" = "$((rx + rw))" -a "$(pid_of "$float")" = "$pid"
+u kill-pane -t "$float"
+# the splits as they were, for the clicks below
+u resize-pane -t "$right" -x "$rw"
+
+splits() { geometry u -t work: -f '#{!:#{pane_floating_flag}}'; }
+float=$(low_float)
+was=$(splits)
+read -r _ x y _ <<<"$(place "$float")"
+read -r px py <<<"$(on_work "$float")"
+mouse "$opt" "$px" "$py" M
+walk "$opt" "$px" "$py" "$((px + 30))" "$((py + 5))"
+mouse "$opt" "$((px + 30))" "$((py + 5))" m
+moved() { [[ $(place "$float" | cut -d' ' -f1-3) == "1 $((x + 30)) $((y + 5))" ]]; }
+for _ in $(seq 40); do moved && break; sleep 0.05; done
+check "an Option+drag from inside a float moves it as far as the pointer goes" moved
+check "and leaves every split in place" test "$(splits)" = "$was"
+u kill-pane -t "$float"
+
+# a terminal point on the column between the sidebar and the right pane, which
+# the terminal counts from 1, at row 20 of its 40
+border="$(f display -p -t "$frame_right" '#{pane_left}') 20"
+
+frame_layout() { geometry f; }
+# button $1's drag of pane $2 of the usual tmux, released at terminal point $4
+# $5, which is $3 in the frame. The release moves nothing
 drag_out() {
-  local over=$1 ran was
-  ran=$(float_runs) was=$(layout)
-  # from the right split: the release `end-drag` sends lands on the top-left
-  # cell of the frame's right pane, which is the left split
-  drag $(on_work "$right") $(on_frame "$2")
-  check "a drag released over $over clears @drag_src" test -z "$(drag_src)"
+  local button=$1 pane=$2 over=$3 ran was was_frame px py held_place
+  ran=$(float_runs) was=$(splits) was_frame=$(frame_layout)
+  read -r px py <<<"$(on_work "$pane")"
+  mouse "$button" "$px" "$py" M
+  walk "$button" "$px" "$py" "$4" "$5"
   sleep 0.3
-  check "the float runs what it ran and mirrors nothing" test "$(float_runs)" = "$ran"
-  check "the usual tmux's panes stay where they were" test "$(layout)" = "$was"
+  held_place=$(place "$pane")
+  mouse "$button" "$4" "$5" m
+  # for `end-drag`, which the frame runs in the background
+  sleep 0.3
+  check "a drag with button $button released over $over clears @drag_src" test -z "$(drag_src)"
+  check "and leaves the pane dragged where it was at the release" test "$(place "$pane")" = "$held_place"
+  check "and the splits and the frame as they were" test "$(splits)$(frame_layout)" = "$was$was_frame"
+  check "and the frame float running what it ran, mirroring nothing" test "$(float_runs)" = "$ran"
   check "and the next click is a click" clicks "$left"
 }
-drag_out "a frame float" "$frame_float"
-drag_out "the sidebar" "$sidebar"
+# Option+drag from inside a float, which follows the pointer across the right
+# pane
+option_out() {
+  local float
+  float=$(low_float)
+  drag_out "$opt" "$float" "$@"
+  u kill-pane -t "$float"
+}
+# from the right split, as the release `end-drag` sends lands on the top-left
+# cell of the frame's right pane, which is the left split
+drag_out "$opt_ctrl" "$right" "a frame float" $(on_frame "$frame_float")
+drag_out "$opt_ctrl" "$right" "the sidebar" $(on_frame "$sidebar")
+drag_out "$opt_ctrl" "$right" "the sidebar's border" $border
+option_out "a frame float" $(on_frame "$frame_float")
+option_out "the sidebar" $(on_frame "$sidebar")
+option_out "the sidebar's border" $border
 
 frame_panes() { f list-panes -F '#{pane_id}'; }
 was_frame=$(frame_panes)
@@ -221,14 +302,13 @@ ctrl_out() { # $1 what is at terminal point $2 $3
   # for `end-drag`, which the frame runs in the background
   sleep 0.3
   check "after a Ctrl+drag released over $1 the next click is a click" clicks "$left"
-  # asserted once the click shows the frame has handled the release
+  # checked after the click, which shows the frame has handled the release
   check "and the frame's panes are as they were" test "$(frame_panes)" = "$was"
   kill_floats
 }
 ctrl_out "a frame float" $(on_frame "$frame_float")
 ctrl_out "the sidebar" $(on_frame "$sidebar")
-# the column between the two, as the terminal counts it from 1
-ctrl_out "the sidebar's border" "$(f display -p -t "$frame_right" '#{pane_left}')" 20
+ctrl_out "the sidebar's border" $border
 
 # over the sidebar the frame keeps the gesture
 was=$(layout) was_frame=$(frame_panes)
