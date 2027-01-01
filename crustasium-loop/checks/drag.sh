@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Check Option+drag in the usual tmux, sent as a terminal's mouse bytes: a
 # float released over a split is tiled beside it, and a split released over
-# a split swaps with it.
+# a split swaps with it; released over a float, a split leaves both where they
+# were.
 # Takes nothing.
 #   drag.sh
 # Runs in tmux servers of its own, -L chkdragu (the usual one, loading the
@@ -72,4 +73,17 @@ was_left=$(place "$left") was_right=$(place "$right")
 drag "$left" "$right"
 swapped() { [[ $(place "$left") == "$was_right" && $(place "$right") == "$was_left" ]]; }
 check "a split released over a split swaps with it" swapped
+
+float=$(float_pane)
+was_left=$(place "$left") was_float=$(place "$float")
+# onto the float, which `at` puts low in the pane and left of its middle
+drag "$right" "$float"
+check "a split released over a float keeps its place, and so does the float" \
+  test "$(place "$left"):$(place "$float")" = "$was_left:$was_float"
+check "with no drag left pending" test -z "$(drag_src)"
+# and a float over a float: nothing to tile beside
+other=$(u new-pane -d -P -F '#{pane_id}' -t work: -x 40 -y 10 -X 60 -Y 20 'sleep 3600')
+was_other=$(place "$other")
+drag "$float" "$other"
+check "a float released over a float moves neither" test "$(place "$float"):$(place "$other")" = "$was_float:$was_other"
 exit $fail

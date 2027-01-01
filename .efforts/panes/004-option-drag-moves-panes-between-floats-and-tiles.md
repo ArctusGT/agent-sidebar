@@ -37,7 +37,7 @@ into a mirror of the drag's start pane.
       split, same pid (validated by: test)
 - [x] With `@drag_src` naming a split and the pointer over another split, the
       two swap, as now (validated by: test)
-- [ ] With `@drag_src` naming a split and the pointer over a float, both
+- [x] With `@drag_src` naming a split and the pointer over a float, both
       panes keep their place and `@drag_src` is cleared (validated by: test)
 - [ ] A drag released over a frame float leaves that float running what it
       ran, sets no `@mirror`, and clears the usual tmux's `@drag_src`
