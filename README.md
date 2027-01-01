@@ -129,6 +129,8 @@ A host whose `~/.tmux-sidebar.conf` is a file or a link of its own is refused by
   otherwise moving to the pane that way, `Cmd+Right` included, without wrapping
 - `C-Left` and `C-Right` to the previous and next window
 - `M-!` to `M-(` and `M-S-1` to `M-S-9` running `crustasium pin-shown 1` to `9`
+- `M-f` floating the active split (`break-pane -W`) and tiling a float back
+  into its window (`join-pane`)
 - Option+drag: `M-MouseDrag1Pane` keeps the drag's start in its window's
   options, the pane in `@drag_src` and whether it floats in `@drag_src_float`,
   and `M-MouseDragEnd1Pane` tiles a float beside the split the drag ends over
@@ -141,8 +143,8 @@ A host whose `~/.tmux-sidebar.conf` is a file or a link of its own is refused by
 - `mode-keys vi`, `extended-keys always` in a server started inside tmux, and
   `update-environment` without `WAYLAND_DISPLAY`
 
-In an `ssh-tmux` window (`@ssh_tmux`) the window, pane and drag keys go to the
-remote tmux.
+In an `ssh-tmux` window (`@ssh_tmux`) the window, pane, drag and float keys go
+to the remote tmux.
 
 **The terminal** sends Option as Alt (Ghostty: `macos-option-as-alt = true`)
 and `Cmd+arrow` as `Ctrl+Option+arrow`, since tmux has no `Cmd` modifier.

@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** `M-f` in the usual tmux turns the active split into a float, closing its split, and turns a float back into a split, keeping the program running
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [panes/001-the-usual-tmux-lines-move-into-crustasium]
 
 **Current behavior:**
@@ -31,12 +31,12 @@ Option+right-click menu. No key does either.
 - `pane_floating_flag`, which picks between the two
 
 **Acceptance criteria:**
-- [ ] On a throwaway tmux server loading the file, `M-f` on one of two
+- [x] On a throwaway tmux server loading the file, `M-f` on one of two
       splits leaves one split at full width and the pane floating with the
       same pid (validated by: test)
-- [ ] `M-f` on that float again leaves two splits, the pane keeping its pid
+- [x] `M-f` on that float again leaves two splits, the pane keeping its pid
       (validated by: test)
-- [ ] With `@ssh_tmux` set on the window, `M-f` is sent on to the pane
+- [x] With `@ssh_tmux` set on the window, `M-f` is sent on to the pane
       rather than acted on (validated by: test)
 - [ ] In the frame on linux-ws and on the Mac workstation, `M-f` floats and
       tiles a split of the right pane, and does the same through an
