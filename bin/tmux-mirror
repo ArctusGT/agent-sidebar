@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# tmux-mirror drop | show | wheel: show a pane of the usual
+# tmux-mirror open | drop | show | wheel: show a pane of the usual
 # tmux, or of an ssh-tmux host's, live and read-only in a floating pane of the
 # frame (`tmux-frame`), which stays on screen whatever its right pane shows.
+#   open              open a float, with focus, that shows the active pane of
+#                     the window the right pane shows, in the usual tmux or,
+#                     in an ssh-tmux window, on its host (the frame's `mirror`
+#                     key runs this)
 #   drop PANE FLOATING
 #                     an Option+drag released over the frame's PANE, other
 #                     than its right pane (the frame's M-MouseDragEnd1Pane
@@ -45,6 +49,19 @@ take_drag_src() { # $1 window, $2 ssh host
       w=$(tmux list-clients -f "#{==:#{client_pid},$(tmux show -gqv @relay_client_'$workstation')}" -F "#{window_id}" | head -1)
       [ -n "$w" ] && tmux display -p -t "$w" "#{@drag_src}" \; set -wu -t "$w" @drag_src' </dev/null 2>/dev/null
   fi
+}
+
+# run in the frame's tmux, whichever of its panes has focus
+open() {
+  local right_tty pane host
+  right_tty=$(tmux list-panes -f '#{@frame_main}' -F '#{pane_tty}')
+  [[ -n $right_tty ]] || return 0
+  # by the client's own listing, as `display -c` takes the pane from the most
+  # recently used session, whichever client that is
+  read -r pane host < <(work list-clients -f "#{==:#{client_name},$right_tty}" -F '#{pane_id} #{@ssh_tmux}')
+  [[ -n $pane ]] || return 0
+  # @mirror tells the frame's wheel bindings which pane the float shows
+  tmux new-pane "$self show $pane $host" \; set -p @mirror "$pane${host:+ $host}"
 }
 
 drop() { # $1 the frame pane the drag ended over, $2 1 if it is floating
@@ -144,6 +161,7 @@ EOF
 }
 
 case $1 in
+  open) open ;;
   drop) drop "$2" "$3" ;;
   show) show "$2" "$3" ;;
   wheel) wheel "$2" "$3" "$4" ;;

@@ -423,12 +423,14 @@ window, session or host that shows, so it can hold a live, read-only copy of
 another pane: a Claude session's instructions, say, while acting in the window
 they are about.
 
-1. `Ctrl+drag` over the right pane opens a float (tmux's own binding); drag
+1. `M-Shift-f` opens a float that shows the bottom of the right pane's active
+   pane, cut to the float's size, whether pressed there, in the sidebar or in
+   a float. The float takes focus; click the right pane to go back to it. Drag
    its border to move it, and the corner to resize it.
-2. `Option+drag` a pane, on the workstation or in the `remote-1` window, and
-   release it over the float. The float now shows the bottom of that pane, cut
-   to the float's size. Whatever the float was running ends. Drop another pane
-   on it to switch.
+2. Or `Option+drag` a pane, on the workstation or in the `remote-1` window, and
+   release it over a float already open (`Ctrl+drag` over the right pane opens
+   one). Whatever the float was running ends. Drop another pane on it to
+   switch.
 3. The wheel over the float scrolls the mirrored pane as the wheel over that
    pane would: Claude Code or nvim scroll themselves, and a shell's pane
    enters copy-mode, which the float shows scrolled, and leaves the copy-mode

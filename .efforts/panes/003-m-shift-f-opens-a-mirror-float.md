@@ -35,7 +35,7 @@ the gesture ends whatever it was running.
 - [x] `crustasium keys frame` binds `mirror` to `M-Shift-f`'s names by
       default, and to the key the keybindings file gives it (validated by:
       test)
-- [ ] With a frame and a usual tmux on throwaway servers, the action opens
+- [x] With a frame and a usual tmux on throwaway servers, the action opens
       one float whose `@mirror` names the right pane's active pane
       (validated by: test)
 - [ ] From an `ssh-tmux` window, the float's `@mirror` names the host's pane
