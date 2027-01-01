@@ -6,10 +6,11 @@
 #                     the window the right pane shows, in the usual tmux or,
 #                     in an ssh-tmux window, on its host (bound to the
 #                     frame's `mirror` action)
-#   end-drag          an Option+drag released over a frame pane other than
-#                     the right one (the frame's M-MouseDragEnd1Pane runs
-#                     this): end the usual tmux's drag, or from an ssh-tmux
-#                     window its host's, moving no pane
+#   end-drag          an Option+drag or Ctrl+drag released over a frame pane
+#                     other than the right one, or a Ctrl+drag released on a
+#                     frame border (the frame's drag-end bindings run this):
+#                     end the usual tmux's drag, or from an ssh-tmux window its
+#                     host's, moving no pane
 #   show PANE [HOST]  draw PANE, on HOST if given, until it closes: what it
 #                     shows, copy-mode's scrolled view included, the bottom of
 #                     it cut to this pane's size. Reads no keys

@@ -2,7 +2,7 @@
 
 **Category:** bug
 **Summary:** a Ctrl+drag over the frame's right pane opens the float in the usual tmux, beside the splits it can tile into, instead of in the frame
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** []
 
 **Current behavior:**
@@ -28,16 +28,18 @@ one that can never join the splits.
 **Key interfaces:**
 - The frame's root bindings for `C-MouseDrag1Pane`, which gain a case for
   the right pane (`@frame_main`)
+- The frame's `C-MouseDragEnd1Pane`, which forwards on `@frame_main` and else
+  runs `tmux-mirror end-drag`, and its `C-MouseDragEnd1Border`, which runs it
 - The usual tmux's `C-MouseDrag1Pane`, through the file the host side ships,
   which forwards in an `ssh-tmux` window
 
 **Acceptance criteria:**
-- [ ] With a frame and a usual tmux on throwaway servers, a Ctrl+drag over
+- [x] With a frame and a usual tmux on throwaway servers, a Ctrl+drag over
       the right pane leaves one new float in the usual tmux's window and no
       new pane in the frame (validated by: test)
-- [ ] A Ctrl+drag over the sidebar still opens one frame float and no pane in
+- [x] A Ctrl+drag over the sidebar still opens one frame float and no pane in
       the usual tmux (validated by: test)
-- [ ] In an `ssh-tmux` window, the usual tmux sends the Ctrl+drag on to the
+- [x] In an `ssh-tmux` window, the usual tmux sends the Ctrl+drag on to the
       pane rather than opening a float itself (validated by: test)
 - [ ] On linux-ws and the Mac workstation, a float drawn with Ctrl+drag over
       the right pane tiles into a split with Option+drag, locally and in a
@@ -47,3 +49,8 @@ one that can never join the splits.
 - The `M-f` float/tile key: panes/002
 - Moving frame floats that already exist into the usual tmux
 - Changing what Ctrl+drag does inside the usual tmux itself
+
+**For the Maintainer:** the Option+drag bindings (panes/004) have no
+`M-MouseDragEnd1Border`, so an Option+drag released on a frame border may
+swallow the next click, as a Ctrl+drag did before its Border binding. Not
+tested with Option, and not changed here.
