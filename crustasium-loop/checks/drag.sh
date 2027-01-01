@@ -46,8 +46,13 @@ at() { u display -p -t "$1" '#{e|+:#{pane_left},3} #{e|+:#{pane_top},#{e|-:#{pan
 # Option+drag from terminal point $1 $2 released at $3 $4, once tmux has taken it
 drag() {
   mouse 8 "$1" "$2" M
+  # motions as a terminal sends them, two on the start pane and two on the
+  # target: tmux fires M-MouseDrag1Pane for more than one, and @drag_src has to
+  # stay the start through them
   mouse 40 "$(($1 + 1))" "$2" M
   for _ in $(seq 40); do [[ -n $(drag_src) ]] && break; sleep 0.05; done
+  mouse 40 "$(($1 + 2))" "$2" M
+  mouse 40 "$(($3 + 1))" "$4" M
   mouse 40 "$3" "$4" M
   mouse 8 "$3" "$4" m
   for _ in $(seq 40); do [[ -z $(drag_src) ]] && break; sleep 0.05; done
