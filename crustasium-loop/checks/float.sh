@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check M-f in the usual tmux, sent as a terminal sends it: a split floats and
 # its neighbour takes the width, a float is tiled back, with a pane marked
-# elsewhere too.
+# elsewhere too, and in an ssh-tmux window the key reaches the pane instead.
 # Takes nothing.
 #   float.sh      (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Runs in tmux servers of its own, -L chkfloatu (the usual one, loading the
@@ -58,4 +58,13 @@ press "$right" 1
 check "M-f tiles a float while another pane is marked" press "$right" 0
 check "and leaves the marked pane in its window" test "$(of "$other" '#{window_index} #{pane_marked}')" = "1 1"
 
+# an ssh-tmux window: a pane that keeps what it is sent
+got=$run/got
+keys=$(u split-window -h -P -F '#{pane_id}' -t "$left" "stty raw -echo; : >'$got.ready'; head -c 2 >'$got'; sleep 3600")
+for _ in $(seq 100); do [[ -e $got.ready ]] && break; sleep 0.05; done
+u set -w -t work: @ssh_tmux 1
+o send-keys -t term: M-f
+for _ in $(seq 40); do [[ -s $got ]] && break; sleep 0.05; done
+check "with @ssh_tmux set, M-f is sent on to the pane" test "$(od -An -tx1 "$got" | tr -d ' ')" = 1b66
+check "and the pane is not floated" floating "$keys" 0
 exit $fail

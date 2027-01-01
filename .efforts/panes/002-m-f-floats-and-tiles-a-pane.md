@@ -36,7 +36,7 @@ Option+right-click menu. No key does either.
       same pid (validated by: test)
 - [x] `M-f` on that float again leaves two splits, the pane keeping its pid
       (validated by: test)
-- [ ] With `@ssh_tmux` set on the window, `M-f` is sent on to the pane
+- [x] With `@ssh_tmux` set on the window, `M-f` is sent on to the pane
       rather than acted on (validated by: test)
 - [ ] In the frame on linux-ws and on the Mac workstation, `M-f` floats and
       tiles a split of the right pane, and does the same through an

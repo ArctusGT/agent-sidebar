@@ -143,8 +143,8 @@ A host whose `~/.tmux-sidebar.conf` is a file or a link of its own is refused by
 - `mode-keys vi`, `extended-keys always` in a server started inside tmux, and
   `update-environment` without `WAYLAND_DISPLAY`
 
-In an `ssh-tmux` window (`@ssh_tmux`) the window, pane and drag keys go to the
-remote tmux.
+In an `ssh-tmux` window (`@ssh_tmux`) the window, pane, drag and float keys go
+to the remote tmux.
 
 **The terminal** sends Option as Alt (Ghostty: `macos-option-as-alt = true`)
 and `Cmd+arrow` as `Ctrl+Option+arrow`, since tmux has no `Cmd` modifier.
