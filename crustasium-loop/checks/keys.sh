@@ -26,7 +26,7 @@ log=$run/crustasium.log
 mkdir -p "$run/home/.local/bin" "${keys_file%/*}"
 ln -s "$SIDEBAR" "$run/home/.local/bin/crustasium"
 
-# today's bindings the file covers, as the frame's conf bound them
+# the default bindings of the actions the file covers, but the hotkeys'
 read -r -d '' today <<'TODAY'
 bind-key  -T root M-Space                   display-popup -E -h "85%" -w "90%" "\~/.local/bin/crustasium picker"
 bind-key  -T root M-0                       run-shell -b "\~/.local/bin/crustasium pick 0"
@@ -39,12 +39,15 @@ bind-key  -T root M-6                       run-shell -b "\~/.local/bin/crustasi
 bind-key  -T root M-7                       run-shell -b "\~/.local/bin/crustasium pick 7"
 bind-key  -T root M-8                       run-shell -b "\~/.local/bin/crustasium pick 8"
 bind-key  -T root M-9                       run-shell -b "\~/.local/bin/crustasium pick 9"
+bind-key  -T root M-F                       run-shell -b "\~/.local/bin/tmux-mirror open"
 bind-key  -T root M-s                       if-shell -F "#{@claude_sidebar}" "select-pane -t \"{right}\"" "select-pane -t \"{left}\""
 bind-key  -T root M-w                       if-shell -F "#{pane_floating_flag}" kill-pane { if-shell -F "#{@frame_main}" { run-shell -b "\~/.local/bin/crustasium close-pane" } { if-shell -F "#{@claude_sidebar}" { run-shell -b "\~/.local/bin/crustasium close-entry" } } }
 bind-key  -T root C-M-Up                    if-shell -F "#{@claude_sidebar}" "send-keys Up" "send-keys C-M-Up"
 bind-key  -T root C-M-Down                  if-shell -F "#{@claude_sidebar}" "send-keys Down" "send-keys C-M-Down"
 bind-key  -T root C-M-Left                  if-shell -F "#{!:#{@claude_sidebar}}" "send-keys C-M-Left"
 bind-key  -T root C-M-Right                 if-shell -F "#{@claude_sidebar}" "send-keys Enter" "send-keys C-M-Right"
+bind-key  -T root M-S-F                     run-shell -b "\~/.local/bin/tmux-mirror open"
+bind-key  -T root M-S-f                     run-shell -b "\~/.local/bin/tmux-mirror open"
 TODAY
 
 # the frame's server, as the sidebar's environment has it
@@ -71,8 +74,8 @@ settled() {
 # every M- or C-M- key of the root table but the mouse's. list-keys quotes a
 # key tmux would read as something else (`M-#`, `M-$`), which is taken off
 bound() { tmux_on chkkeys list-keys -T root | grep -E ' "?(C-M|M)-[^ ]+ ' | grep -v Mouse | sed -E 's/^(bind-key +-T root) "([^ ]+)"/\1 \2/'; }
-# the lines of `bound` that are not a hotkey's, nor `mirror`'s
-bound_but_pin_shown() { bound | grep -v -e 'pin-shown' -e 'tmux-mirror'; }
+# the lines of `bound` that are not a hotkey's
+bound_but_pin_shown() { bound | grep -v 'pin-shown'; }
 is() { [[ $1 == "$2" ]]; }
 has() { grep -q -- "$2" <<<"$1"; }
 logged() { cat "$log" 2>/dev/null; }

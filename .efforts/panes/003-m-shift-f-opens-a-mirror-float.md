@@ -47,3 +47,8 @@ the gesture ends whatever it was running.
 **Out of scope:**
 - Removing the Option+drag drop: panes/004
 - Choosing which pane to mirror other than the active one
+
+**For the Maintainer:**
+- `tmux-mirror open` finds the right pane's client by `list-clients` filtered
+  by name, `drop` by `display -p -c`, which can read another client's window.
+  Left for panes/004 to settle.
