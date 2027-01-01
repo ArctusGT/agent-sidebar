@@ -43,12 +43,12 @@ work() { env -u TMUX -u TMUX_PANE tmux "$@"; }
 # client shows), so the drag's end moves nothing
 clear_drag_src() { # $1 window, $2 ssh host
   # shell words for a tmux command line, on the window the shell's $w names
-  local unset='set -wu -t "$w" @drag_src \; set -wu -t "$w" @drag_src_float'
+  local clear_cmd='set -wu -t "$w" @drag_src \; set -wu -t "$w" @drag_src_float'
   if [[ -z $2 ]]; then
-    w=$1 on_host "tmux $unset"
+    w=$1 on_host "tmux $clear_cmd"
   else
     on_host 'w=$('"$relay_client_cmd"' -F "#{window_id}" | head -1)
-      [ -n "$w" ] && tmux '"$unset" "$2" </dev/null 2>/dev/null
+      [ -n "$w" ] && tmux '"$clear_cmd" "$2" </dev/null 2>/dev/null
   fi
 }
 

@@ -129,11 +129,13 @@ A host whose `~/.tmux-sidebar.conf` is a file or a link of its own is refused by
   otherwise moving to the pane that way, `Cmd+Right` included, without wrapping
 - `C-Left` and `C-Right` to the previous and next window
 - `M-!` to `M-(` and `M-S-1` to `M-S-9` running `crustasium pin-shown 1` to `9`
-- Option+drag: `M-MouseDrag1Pane` keeps the drag's start pane in its window's
-  `@drag_src`, and `M-MouseDragEnd1Pane` tiles a float beside the split the
-  drag ends over or swaps a split with it, and does nothing where it ends over
-  a float. Where it ends over the sidebar or a frame float,
-  `tmux-mirror end-drag` clears `@drag_src`, on a remote host's tmux too
+- Option+drag: `M-MouseDrag1Pane` keeps the drag's start in its window's
+  options, the pane in `@drag_src` and whether it floats in `@drag_src_float`,
+  and `M-MouseDragEnd1Pane` tiles a float beside the split the drag ends over
+  or swaps a split with it, and does nothing where it ends over a float. Where
+  it ends over the sidebar or a frame float, `tmux-mirror end-drag` clears
+  both, on a remote host's tmux too, and sends the usual tmux the release, so
+  the next click is a click
 - `detach-on-destroy off`, so closing a session's last window does not end
   the frame or an `ssh-tmux` relay
 - `mode-keys vi`, `extended-keys always` in a server started inside tmux, and

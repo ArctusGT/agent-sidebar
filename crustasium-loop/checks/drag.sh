@@ -147,7 +147,8 @@ clicks() {
 drag_out() {
   local over=$1 ran was
   ran=$(float_runs) was=$(layout)
-  # from the right split, as the release `end-drag` sends lands on the left one
+  # from the right split: the release `end-drag` sends lands on the top-left
+  # cell of the frame's right pane, which is the left split
   drag $(on_work "$right") $(on_frame "$2")
   check "a drag released over $over clears @drag_src" test -z "$(drag_src)"
   sleep 0.3
