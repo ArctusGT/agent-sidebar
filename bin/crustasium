@@ -322,7 +322,8 @@
 #                     seconds `install-host` waits for a host's ssh to
 #                     authenticate, or for its relay's master connection,
 #                     before giving up (default 60: time to approve a
-#                     Touch ID prompt, well inside sshd's 120s login grace)
+#                     Touch ID prompt, well inside sshd's 120s login grace). A relay
+#                     a starting sidebar reopens gives its login as long
 # CLAUDE_SIDEBAR_CHIME
 #                     `off` stops the sounds the loop plays for a session the
 #                     frame is not showing: one starting to wait, or ending
