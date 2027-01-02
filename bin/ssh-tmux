@@ -35,6 +35,8 @@
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 kept=${XDG_STATE_HOME:-$HOME/.local/state}/crustasium/relays
 [[ $1 == --kept ]] && { [[ -n $2 && -e $kept/$2 ]]; exit; }
+mark_kept() { mkdir -p "$kept" && : >"$kept/$host"; }
+unmark_kept() { rm -f "$kept/$host"; }
 give_up=0
 [[ $1 == --give-up ]] && { give_up=$2; shift 2; }
 host=$1
@@ -82,6 +84,12 @@ login=(ssh "${ssh_opts[@]}" -o BatchMode=yes -o ControlMaster=auto -o ControlPer
 ((give_up)) && login=(perl -e 'alarm shift; exec @ARGV or exit 127' "$give_up" "${login[@]}")
 connected=0
 
+# whether a relay nobody is watching is to end on its last login: out of time
+# (142 is 128 + SIGALRM), refused, or failed before it ever connected
+given_up() {
+  ((status == 142)) || ((status == 255 && (wait == 30 || !connected)))
+}
+
 # tag the local window so window keys pass through to it until cleanup untags it
 [[ -z $TMUX_PANE ]] || tmux set -w -t "$TMUX_PANE" @ssh_tmux "$host"
 
@@ -94,11 +102,10 @@ while :; do
   cat "$clip_dir/err" >&2
   wait=3
   grep -q 'Permission denied' "$clip_dir/err" && wait=30
-  # 142 is 128 + SIGALRM: the login ran out of time
-  ((give_up && (status == 142 || status == 255 && (wait == 30 || !connected)))) && break
+  ((give_up)) && given_up && break
   if (( status != 255 )); then
     connected=1
-    mkdir -p "$kept" && : >"$kept/$host"
+    mark_kept
     # a listener that died or a host that gave no path leaves the connection
     # without a forward, and Ctrl+V as it was
     if [[ -n $host_sock ]] && kill -0 "$clip_pid" 2>/dev/null; then
@@ -117,4 +124,4 @@ done
 # 0: the remote tmux was detached from or exited, so the relay was ended on
 # purpose. A window closed or a shutdown never gets here, or gets here with
 # another status
-((status)) || rm -f "$kept/$host"
+((status)) || unmark_kept

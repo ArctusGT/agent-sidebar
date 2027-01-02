@@ -1561,6 +1561,11 @@ open_relay() { # $1 ssh host, $2 relay session, then ssh-tmux's options
   fi
 }
 
+# whether the relay of ssh host $1 in window $2 has connected, or has closed
+relay_settled() { # $1 ssh host, $2 window id
+  master_up "$1" || ! work list-windows -a -F '#{window_id}' | grep -qx "$2"
+}
+
 # open the relay of each `login = false` host `ssh-tmux` kept as having one,
 # where it has none, in the hosts file's order, each only once the one before
 # has connected or its window has gone, so one login at a time asks for
@@ -1581,7 +1586,7 @@ reopen_relays() {
     [[ $login == 0 && -z $(relay_window "$host") ]] || continue
     "$ssh_tmux" --kept "$host" || continue
     window=$(open_relay "$host" "$name" --give-up "${CLAUDE_SIDEBAR_AUTH_TIMEOUT:-60}") || continue
-    until master_up "$host" || ! work list-windows -a -F '#{window_id}' | grep -qx "$window"; do
+    until relay_settled "$host" "$window"; do
       sleep 0.5
     done
   done 3< <(crustasium-loop hosts)
@@ -2166,8 +2171,8 @@ picker_repo_items() { # $1 ssh host, $2 relay session, $3 heading, $4 heading as
   done
 }
 
-# the item for a host with no answer: no directory, shown grey, and why, which
-# an eighth field holds too, for a refusal to say
+# the item for a host with no answer: no directory, shown grey, and why. An
+# eighth field, not shown, repeats the why word, which the picker reads
 picker_unreachable() { # $1 ssh host, $2 relay session, $3 heading, $4 heading as shown, $5 why
   printf '%s\x1f%s\x1f\x1f\x1f\x1f%s\x1f\e[2m󰅖  %s\e[2m  %s\e[0m\x1f%s\n' "$1" "$2" "$3" "$4" "$5" "$5"
 }
@@ -2611,7 +2616,9 @@ picker_start_typed() {
     fi
     n=$((n + 1))
   done <"$3/heads"
-  [[ -n $why || ! -e $3/$n.down ]] || why=$(<"$3/$n.down")
+  if [[ -z $why && -e $3/$n.down ]]; then
+    why=$(<"$3/$n.down")
+  fi
   if ((!found)); then
     tmux display-message "no host headed $1"
   elif [[ -n $why ]]; then

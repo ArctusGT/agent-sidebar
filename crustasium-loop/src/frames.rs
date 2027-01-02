@@ -317,23 +317,12 @@ fn render_session(
 /// `colour`, why it has no answer where it has none, how its checkout stands
 /// against the workstation's where it differs, the tools it lacks, and its
 /// update, with why one failed wrapped to `width` columns on the lines below,
-/// what a heading and a hotkey's empty slot say of a host with no answer, and
-/// the colour a heading says it in
-fn no_answer(reach: Reach) -> Option<(&'static str, &'static str)> {
-    match reach {
-        Reach::Answered => None,
-        Reach::Unreachable => Some(("unreachable", RED)),
-        // no outage, so not in the red
-        Reach::NotConnected => Some(("not connected", YELLOW)),
-    }
-}
-
 /// then a blank line, so the heading stands apart from the entries
 fn header(host: &Host, colour: &str, width: i64) -> String {
-    let no_answer = no_answer(host.reach);
+    let silent = no_answer(host.reach);
     // the seven fields, then an empty one so the join ends in the tab
     // before the label, as `Entry::new` builds `fields`
-    let why = no_answer.map_or("", |(word, _)| word);
+    let why = silent.map_or("", |(word, _)| word);
     let fields = [&*host.ssh_host, "", &host.relay, "", "", "", why, ""];
     // paint closes only the colour, so the reset ends the bold
     let mut item = format!(
@@ -341,8 +330,8 @@ fn header(host: &Host, colour: &str, width: i64) -> String {
         fields.join("\t"),
         paint(&host.label, &format!("1;{colour}"))
     );
-    if let Some((word, colour)) = no_answer {
-        item += &format!("  {}", paint(word, colour));
+    if let Some((word, word_colour)) = silent {
+        item += &format!("  {}", paint(word, word_colour));
     }
     if let Some(standing) = host.health.standing {
         item += &format!("  {}", paint(standing.word(), YELLOW));
@@ -362,6 +351,17 @@ fn header(host: &Host, colour: &str, width: i64) -> String {
     }
     // a braille blank (U+2800) for the heading's last line
     item + "\n\u{2800}\0"
+}
+
+/// what a heading and a hotkey's empty slot say of a host with no answer, and
+/// the colour a heading says it in
+fn no_answer(reach: Reach) -> Option<(&'static str, &'static str)> {
+    match reach {
+        Reach::Answered => None,
+        Reach::Unreachable => Some(("unreachable", RED)),
+        // no outage, so not in the red
+        Reach::NotConnected => Some(("not connected", YELLOW)),
+    }
 }
 
 /// `text` as lines of up to `width` characters, broken at spaces, and inside a
