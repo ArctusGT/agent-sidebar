@@ -72,3 +72,6 @@ again every 30 s, raising another prompt each time.
   if closing the window should too
 - A host whose first poll has not ended reads `no session` on its hotkey
   entries, as one that answered does
+- Before its first connect, a reopened relay that cannot reach its host
+  retries until `CLAUDE_SIDEBAR_AUTH_TIMEOUT` from its start, then gives up.
+  That is the session's reading of "given up on", to be confirmed

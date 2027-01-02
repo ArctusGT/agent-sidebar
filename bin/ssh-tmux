@@ -27,7 +27,7 @@
 # With --give-up, as a starting sidebar reopens a relay nobody is watching, a
 # refused login ends it, so no approval is asked for again. Until it has first
 # connected it retries a host it cannot reach, but SECONDS from its start ends
-# it, a login still unapproved then with it. Once connected, each login has
+# it, as does a login still unapproved then. Once connected, each login has
 # SECONDS, and one not approved in them ends it.
 # Once connected, HOST is kept as a file in ${XDG_STATE_HOME:-~/.local/state}/
 # crustasium/relays, which has a starting sidebar reopen its relay; detaching or

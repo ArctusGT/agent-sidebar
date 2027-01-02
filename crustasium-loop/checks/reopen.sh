@@ -11,9 +11,10 @@
 # is not asked again; a relay opened by hand goes on trying, and a reopened one
 # reconnects after a dropped connection until a login is refused. A host not
 # reached at first is tried again: one that answers within the bound connects,
-# one that never does is given up on at it. Last, a
-# relay ended by detaching is not reopened at the next start, and one whose
-# window was closed by hand is.
+# one that never does is given up on at it; and a connected relay whose
+# reconnect is never approved closes after the bound, its host still kept.
+# Last, a relay ended by detaching is not reopened at the next start, and one
+# whose window was closed by hand is.
 #   reopen.sh     (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Two throwaway tmux servers: -L chkreopf the frame, its right pane attaching
 # to -L chkreopw, the usual tmux, or starting it, as tmux-frame's does, and
@@ -231,6 +232,17 @@ wait_for "only the relays that connected" 5 relays_are "iot-1 iot-1,remote-1 rem
 check "a host not reached within the bound is given up on, and the next opens" \
   eval '[[ $(logins) =~ ^"remote-1 remote-1 remote-1 "("rpi-1 "){2,}"iot-1 "$ ]]'
 check "and stays kept for the next start" kept rpi-1
+
+# remote-1, connected and by now past the bound since its start, drops and its
+# reconnect is never approved
+rm "$run/hosts/remote-1/answer"
+echo 255 >"$run/hosts/remote-1/end"
+wait_for "remote-1's reconnect login" 8 logged_in remote-1 4
+sleep 5
+check "a reconnect's login has the whole bound" relays_are "iot-1 iot-1,remote-1 remote-1,"
+wait_for "remote-1's relay to close" 10 relays_are "iot-1 iot-1,"
+check "a connected relay whose reconnect is never approved closes" relays_are "iot-1 iot-1,"
+check "and its host stays kept" kept remote-1
 
 # --- detaching takes a host off the kept list; closing its window does not
 approve_all() { for h in "${hosts[@]}"; do approve "$h"; done; }
