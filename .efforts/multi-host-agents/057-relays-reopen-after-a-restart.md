@@ -52,7 +52,7 @@ again every 30 s, raising another prompt each time.
       (validated by: test)
 - [x] A host whose relay was never opened, or was ended by detaching, is not
       opened on start (validated by: test)
-- [ ] Restarting the sidebar while the relays are up opens none
+- [x] Restarting the sidebar while the relays are up opens none
       (validated by: test)
 - [x] A `login = false` host with no master reads `not connected`, one with a
       master that does not answer reads `unreachable`, and the picker refuses

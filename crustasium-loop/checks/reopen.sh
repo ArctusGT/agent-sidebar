@@ -4,7 +4,8 @@
 # opened by hand and then every tmux server and master connection gone, the
 # sidebar opens them again in their relay sessions, in the hosts file's order,
 # rpi-1's only once remote-1's has connected, and the client stays on its own
-# session; `iot-1`, whose relay was never opened, is not logged in to. Then a
+# session; `iot-1`, whose relay was never opened, is not logged in to, and
+# restarting the sidebar while those relays are up opens none. Then a
 # login refused, and one never answered within CLAUDE_SIDEBAR_AUTH_TIMEOUT, are
 # each given up on: that relay closes, the next opens, the host stays kept and
 # is not asked again; a relay opened by hand goes on trying, and a reopened one
@@ -153,6 +154,17 @@ sleep 1
 check "each relay is in its host's session, and no relay never opened is" relays_are "remote-1 remote-1,rpi-1 rpi-1,"
 check "the host never kept is not logged in to" logins_are "remote-1 rpi-1 "
 check "the client is on no relay's session" eval '[[ -n $(client_session) && " remote-1 rpi-1 " != *" $(client_session) "* ]]'
+
+# --- a sidebar restarted while the relays are up opens none
+windows() { w list-windows -a -F '#{window_id}' | sort | tr '\n' ' '; }
+sidebar_pane() { f list-panes -F '#{@claude_sidebar} #{pane_id}' | awk '$1 == 1 {print $2}'; }
+before=$(windows)
+# tmux takes a new pane's PATH from the client that asks for it, so that
+# client is run as the sidebar is
+in_scratch "$real_tmux" -L chkreopf respawn-pane -k -t "$(sidebar_pane)" "'$SIDEBAR'"
+sleep 2
+check "restarting the sidebar while the relays are up opens no window" test "$(windows)" = "$before"
+check "and logs in to no host again" logins_are "remote-1 rpi-1 "
 
 # --- a login refused, and one never answered, are given up on
 answers iot-1 ok
