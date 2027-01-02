@@ -7,8 +7,10 @@
 //! shows its pane, or on this host a shell in its window), its repo
 //! if it leads one (what `crustasium pin-shown` gives a hotkey to), then
 //! its display lines. A header's fields are empty but for its host's ssh host
-//! and relay session, which `crustasium new` starts a session with;
-//! `jump` tells one, or a placeholder, by its having neither pane nor session id.
+//! and relay session, which `crustasium new` starts a session with, and, in
+//! the repo's field, why a host with no answer has none, which the picker
+//! reads; `jump` tells one, or a placeholder, by its having neither pane nor
+//! session id.
 //! A host's sessions come grouped by repo (`gather`'s `listed`). The first
 //! of each group leads it, the rest indented under it.
 //! An entry is numbered only where its repo holds a hotkey (`Pins`), on the
@@ -23,7 +25,7 @@
 //! Times are in whole minutes, so the rows change only when a session does,
 //! or with the frame while a Clawd moves.
 
-use crate::gather::{Host, Update};
+use crate::gather::{Host, Reach, Update};
 use crate::pins::Pins;
 use crate::session::{Number, Session, State};
 
@@ -203,7 +205,7 @@ pub fn render(hosts: &[Host], view: &View, frames: usize) -> Vec<String> {
         // the hotkey shows a session that is not stale where there is one
         group.sort_by_key(|s| is_stale(s, view.now));
         if group.is_empty() {
-            let note = host.down.unwrap_or("no session");
+            let note = no_answer(host.reach).map_or("no session", |(word, _)| word);
             placeholder(
                 &*host.ssh_host,
                 &*host.relay,
@@ -315,21 +317,32 @@ fn render_session(
 /// `colour`, why it has no answer where it has none, how its checkout stands
 /// against the workstation's where it differs, the tools it lacks, and its
 /// update, with why one failed wrapped to `width` columns on the lines below,
+/// what a heading and a hotkey's empty slot say of a host with no answer, and
+/// the colour a heading says it in
+fn no_answer(reach: Reach) -> Option<(&'static str, &'static str)> {
+    match reach {
+        Reach::Answered => None,
+        Reach::Unreachable => Some(("unreachable", RED)),
+        // no outage, so not in the red
+        Reach::NotConnected => Some(("not connected", YELLOW)),
+    }
+}
+
 /// then a blank line, so the heading stands apart from the entries
 fn header(host: &Host, colour: &str, width: i64) -> String {
+    let no_answer = no_answer(host.reach);
     // the seven fields, then an empty one so the join ends in the tab
     // before the label, as `Entry::new` builds `fields`
-    let fields = [&*host.ssh_host, "", &host.relay, "", "", "", "", ""];
+    let why = no_answer.map_or("", |(word, _)| word);
+    let fields = [&*host.ssh_host, "", &host.relay, "", "", "", why, ""];
     // paint closes only the colour, so the reset ends the bold
     let mut item = format!(
         "{}{}{RESET}",
         fields.join("\t"),
         paint(&host.label, &format!("1;{colour}"))
     );
-    if let Some(down) = host.down {
-        // a host not connected is no outage, so it is not in the red
-        let colour = if down == "unreachable" { RED } else { YELLOW };
-        item += &format!("  {}", paint(down, colour));
+    if let Some((word, colour)) = no_answer {
+        item += &format!("  {}", paint(word, colour));
     }
     if let Some(standing) = host.health.standing {
         item += &format!("  {}", paint(standing.word(), YELLOW));
@@ -1159,7 +1172,7 @@ mod tests {
             label: label.into(),
             ssh_host: ssh.into(),
             relay: ssh.into(),
-            down: None,
+            reach: Reach::Answered,
             on_show: None,
             sessions,
             health: Default::default(),
@@ -1263,7 +1276,7 @@ mod tests {
     #[test]
     fn a_slot_without_a_session_says_why() {
         let mut down = host_of("remote-1", &[]);
-        down.down = Some("unreachable");
+        down.reach = Reach::Unreachable;
         let hosts = [host_of("local", &[]), down];
         let found = items(&hosts, "1\tremote-1\t~/x\n2\t\t~/y\n3\tgone\t~/z\n");
         let notes: Vec<(String, &str)> = found[..3]
@@ -1288,7 +1301,7 @@ mod tests {
             label: "remote-1".into(),
             ssh_host: "remote-1".into(),
             relay: "remote-1".into(),
-            down: None,
+            reach: Reach::Answered,
             on_show: None,
             sessions: vec![],
             health: Default::default(),
@@ -1357,7 +1370,7 @@ mod tests {
                 label: ssh_host.into(),
                 ssh_host: ssh_host.into(),
                 relay: ssh_host.into(),
-                down: None,
+                reach: Reach::Answered,
                 on_show: None,
                 sessions: vec![],
                 health: Default::default(),
@@ -1394,7 +1407,7 @@ mod tests {
                 label: "local".into(),
                 ssh_host: String::new(),
                 relay: String::new(),
-                down: None,
+                reach: Reach::Answered,
                 on_show: None,
                 sessions: vec![],
                 health: Default::default(),
@@ -1456,7 +1469,7 @@ mod tests {
                 label: "local".into(),
                 ssh_host: String::new(),
                 relay: String::new(),
-                down: None,
+                reach: Reach::Answered,
                 on_show: None,
                 sessions: vec![],
                 health: Default::default(),

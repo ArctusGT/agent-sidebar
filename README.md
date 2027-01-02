@@ -436,8 +436,8 @@ or 0, only when `M-Shift-N` gave it one, and then its whole group is listed in
 an area above the first host's heading, in number order (1 to 9, then 0),
 with the repo's first entry labelled `host:repo`, the host in its heading's
 colour (`local:` for the workstation). The number stays on the repo while it has no session: its slot
-shows dimmed (`unreachable` or `not connected` where its heading says so), and `M-N` starts a
-session there on its host.
+shows dimmed (`unreachable` or `not connected` where its heading says so), and
+`M-N` starts a session there on its host.
 
 A number held for a host the hosts file no longer lists shows dimmed as
 `host:repo`, `unknown host`. `M-N` there starts nothing and says so in tmux's

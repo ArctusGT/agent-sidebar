@@ -88,10 +88,10 @@
 #                     each marked with its host's heading, in the colour the
 #                     sidebar draws it in, and a Nerd Font icon of its kind: a
 #                     session (green working, yellow waiting), a repo (dim with
-#                     no session), a host unreachable or not connected. Text that matches
-#                     no item, written HEADING:PATH or as a PATH for this host
-#                     (from `~` or absolute), starts a session in that
-#                     directory on that host, as `start` does; other text
+#                     no session), a host unreachable or not connected. Text
+#                     that matches no item, written HEADING:PATH or as a PATH
+#                     for this host (from `~` or absolute), starts a session in
+#                     that directory on that host, as `start` does; other text
 #                     that matches none is refused as not a path. Text typed as
 #                     `! COMMAND` runs COMMAND in this float, in the directory
 #                     of the item under the cursor on its host, and the float
@@ -322,8 +322,9 @@
 #                     seconds `install-host` waits for a host's ssh to
 #                     authenticate, or for its relay's master connection,
 #                     before giving up (default 60: time to approve a
-#                     Touch ID prompt, well inside sshd's 120s login grace). A relay
-#                     a starting sidebar reopens gives its login as long
+#                     Touch ID prompt, well inside sshd's 120s login
+#                     grace). A relay a starting sidebar reopens gives its
+#                     login as long
 # CLAUDE_SIDEBAR_CHIME
 #                     `off` stops the sounds the loop plays for a session the
 #                     frame is not showing: one starting to wait, or ending
@@ -1564,11 +1565,11 @@ open_relay() { # $1 ssh host, $2 relay session, then ssh-tmux's options
 # where it has none, in the hosts file's order, each only once the one before
 # has connected or its window has gone, so one login at a time asks for
 # approval. A relay reopened so gives up on a login refused, or not approved
-# within CLAUDE_SIDEBAR_AUTH_TIMEOUT seconds (default 60), as `:connect` waits.
-# Run by a starting sidebar
+# within CLAUDE_SIDEBAR_AUTH_TIMEOUT seconds (default 60), as `:connect`
+# waits. Run by a starting sidebar
 reopen_relays() {
-  local kept name host login window
-  kept=${XDG_STATE_HOME:-$HOME/.local/state}/crustasium/relays
+  # beside this script, as install.sh links them, and not off the PATH
+  local name host login window ssh_tmux=${self%/*}/ssh-tmux
   # the frame's right pane attaches to the usual tmux as the sidebar starts,
   # and would attach to a relay's session made before it had: wait for it, 10s
   # at most, as a sidebar outside the frame may have no client to wait for
@@ -1577,7 +1578,8 @@ reopen_relays() {
     sleep 0.1
   done
   while IFS=$'\x1f' read -r name host login <&3; do
-    [[ $login == 0 && -e $kept/$host && -z $(relay_window "$host") ]] || continue
+    [[ $login == 0 && -z $(relay_window "$host") ]] || continue
+    "$ssh_tmux" --kept "$host" || continue
     window=$(open_relay "$host" "$name" --give-up "${CLAUDE_SIDEBAR_AUTH_TIMEOUT:-60}") || continue
     until master_up "$host" || ! work list-windows -a -F '#{window_id}' | grep -qx "$window"; do
       sleep 0.5
@@ -2042,8 +2044,7 @@ picker_rows() {
         # marks after it are not part of it
         my $label = $f[2] eq "" ? "local" : $f[2];
         my ($colour) = $f[7] =~ /\e\[1;([0-9;]+)m/;
-        my ($down) = $l[0] =~ /^\Q$label\E  (unreachable|not connected)/;
-        push @heads, [$f[0], $f[2], $label, $down // "", $colour]
+        push @heads, [$f[0], $f[2], $label, $f[6], $colour]
       }
     } else {
       $repo = $f[6] if $f[7] !~ /^  \e\[2m/;
@@ -2069,14 +2070,14 @@ picker_rows() {
 # repos, `~` first, as `repos` lists them, when that host's scan returns; the
 # scans run at once, so the quickest host is first. A host the rows mark
 # unreachable or not connected, or whose repos do not come, has one item of an
-# empty directory, shown grey but for its heading's colour, and marked so. $1 is a directory for
-# the scans' files, which the caller removes, and $2 the rows as picker_rows
-# prints them. The stale sessions, the `T` lines, come before every other item,
+# empty directory, shown grey but for its heading's colour, and marked so. $1
+# is a directory for the scans' files, which the caller removes, and $2 the rows
+# as picker_rows prints them. The stale sessions, the `T` lines, come before every other item,
 # as their own kind, `stale`, with the age each has idled
 picker_items() { # $1 scratch directory, $2 picker_rows' output
   local tmp=$1 parsed=$2 kind host relay pane id repo state name i=-1 pending=0 mark
   local heads=0 names=0 k label colour age unseen sname dot
-  local -a up=() words=() hosts=() relays=() labels=() shown=() stale=()
+  local -a words=() hosts=() relays=() labels=() shown=() stale=()
   # the widest heading and session name, which every item is padded to, so the
   # kinds, names and paths each start in one column
   while IFS=$'\x1f' read -r kind host relay pane id repo state name; do
@@ -2099,7 +2100,7 @@ picker_items() { # $1 scratch directory, $2 picker_rows' output
     printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s  \e[%sm%-*s\e[0m  stale    %4s %s  %-*s  %s\x1f%s\n' "$host" "$relay" "$pane" "$id" "${repo:-~}" \
       "$label" "$(picker_session_mark idle)" "$colour" "$heads" "$label" "$age" "$dot" "$names" "$sname" "${repo:-no repo}" idle
   done
-  # each scan files its host's repos, or a mark that it failed, and then its
+  # each scan files its host's repos, or, where it failed, why, and then its
   # number on the fifo, which the end of this function reads
   mkfifo "$tmp/done"
   exec 3<>"$tmp/done"
@@ -2111,21 +2112,20 @@ picker_items() { # $1 scratch directory, $2 picker_rows' output
       # a heading's fields come as: host, relay, label, then why it has no
       # answer, if it has none, and the colour's SGR parameters, which come in
       # the field read as repo
-      hosts[i]=$host relays[i]=$relay labels[i]=$pane up[i]=1 words[i]=$id
-      [[ -z $id ]] || up[i]=0
+      hosts[i]=$host relays[i]=$relay labels[i]=$pane words[i]=$id
       shown[i]=$(printf '\e[%sm%-*s\e[0m' "$repo" "$heads" "$pane")
       # the repos this host has a session in, its stale sessions' included (the
       # `T` lines wrote stale-HOST.live), which picker_repo_items marks
       cat "$tmp/stale-$host.live" >"$tmp/$i.live" 2>/dev/null
-      if ((up[i])); then
+      if [[ -z ${words[i]} ]]; then
         # stdout and stderr shut, so a scan left running holds nothing of fzf's
         # input open, and fd 3 shut to ssh, which a ControlPersist master would keep
-        { repos_on "${hosts[i]}" 3>&- >"$tmp/$i" 2>/dev/null || : >"$tmp/$i.down"; echo "$i" >&3; } >/dev/null 2>&1 &
+        { repos_on "${hosts[i]}" 3>&- >"$tmp/$i" 2>/dev/null || echo unreachable >"$tmp/$i.down"; echo "$i" >&3; } >/dev/null 2>&1 &
         pending=$((pending + 1))
       else
         picker_unreachable "${hosts[i]}" "${relays[i]}" "${labels[i]}" "${shown[i]}" "${words[i]}"
       fi
-    elif ((up[i])); then
+    elif [[ -z ${words[i]} ]]; then
       mark=$(picker_session_mark "$state")
       [[ -z $repo ]] || echo "$repo" >>"$tmp/$i.live"
       printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s  %s  session  %-*s  %s\x1f%s\n' "$host" "$relay" "$pane" "$id" "${repo:-~}" \
@@ -2135,7 +2135,7 @@ picker_items() { # $1 scratch directory, $2 picker_rows' output
   while ((pending-- > 0)); do
     read -r -u 3 i
     if [[ -e $tmp/$i.down ]]; then
-      picker_unreachable "${hosts[i]}" "${relays[i]}" "${labels[i]}" "${shown[i]}" unreachable
+      picker_unreachable "${hosts[i]}" "${relays[i]}" "${labels[i]}" "${shown[i]}" "$(<"$tmp/$i.down")"
     else
       picker_repo_items "${hosts[i]}" "${relays[i]}" "${labels[i]}" "${shown[i]}" "$tmp/$i.live" <"$tmp/$i"
     fi
@@ -2602,19 +2602,20 @@ picker_path() {
 # filed in $3/heads name, whether or not their scans have returned. A host the rows
 # marked down, or whose scan failed ($3/N.down, for its Nth line), opens nothing
 picker_start_typed() {
-  local host relay label down n=0 found=0
-  # the heads' last field, the colour, is read into `_`, so it is not left in down
-  while IFS=$'\x1f' read -r host relay label down _; do
+  local host relay label why n=0 found=0
+  # the heads' last field, the colour, is read into `_`, so it is not left in why
+  while IFS=$'\x1f' read -r host relay label why _; do
     if [[ $label == "$1" ]]; then
       found=1
       break
     fi
     n=$((n + 1))
   done <"$3/heads"
+  [[ -n $why || ! -e $3/$n.down ]] || why=$(<"$3/$n.down")
   if ((!found)); then
     tmux display-message "no host headed $1"
-  elif [[ -n $down || -e $3/$n.down ]]; then
-    tmux display-message "$1 is ${down:-unreachable}: nothing opened"
+  elif [[ -n $why ]]; then
+    tmux display-message "$1 is $why: nothing opened"
   else
     picker_open "$host" "$relay" '' '' "$2"
   fi

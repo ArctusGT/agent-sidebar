@@ -82,6 +82,17 @@ fn sanitized(name: &str) -> String {
         .collect()
 }
 
+/// Whether a host has answered, and why not.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Reach {
+    /// it answered, or its first poll has not ended
+    Answered,
+    /// its poll failed
+    Unreachable,
+    /// it may not be logged in to, and has no master to be polled through
+    NotConnected,
+}
+
 /// A host's part of a gather, as the sidebar lists it.
 pub struct Host {
     /// its heading: `local`, or its name in the hosts file
@@ -91,9 +102,7 @@ pub struct Host {
     /// the workstation's tmux session relaying it, named for its heading;
     /// empty for this one
     pub relay: String,
-    /// why it has no answer, as its heading says it; none for one that
-    /// answered, or whose first poll has not ended
-    pub down: Option<&'static str>,
+    pub reach: Reach,
     /// its pane the frame's right pane shows, if any
     pub on_show: Option<String>,
     /// its sessions, grouped by repo as `listed` orders them
@@ -273,7 +282,7 @@ impl Host {
             label: "local".into(),
             ssh_host: String::new(),
             relay: String::new(),
-            down: None,
+            reach: Reach::Answered,
             sessions: listed(sessions, on_show.as_deref()),
             on_show,
             health,
@@ -920,18 +929,19 @@ impl Remote {
         .join("\x1f")
     }
 
-    /// the host as `answer` has it: down if ssh failed or there was no master
-    /// to ride, with its sessions if it answered, and neither if it has not. Its pane on show is set only
-    /// where the frame's right pane shows its relay window
+    /// the host as `answer` has it: unreachable if ssh failed, not connected
+    /// if there was no master to ride, with its sessions if it answered, and
+    /// none if it has not yet. Its pane on show is set only where the frame's
+    /// right pane shows its relay window
     fn host(&self, answer: &Answer, on_show: &OnShow, head: Option<&Head>) -> Host {
         let mut host = Host {
             label: self.name.clone(),
             ssh_host: self.ssh_host.clone(),
             relay: self.name.clone(),
-            down: match answer {
-                Answer::Down => Some("unreachable"),
-                Answer::NotConnected => Some("not connected"),
-                Answer::Unanswered | Answer::Up { .. } => None,
+            reach: match answer {
+                Answer::Down => Reach::Unreachable,
+                Answer::NotConnected => Reach::NotConnected,
+                Answer::Unanswered | Answer::Up { .. } => Reach::Answered,
             },
             on_show: None,
             sessions: Vec::new(),
