@@ -183,7 +183,8 @@ file's order, so one approval is asked at a time. `ssh-tmux` keeps which hosts
 had one in `~/.local/state/crustasium/relays` (under `$XDG_STATE_HOME` where it
 is set), a file per host. A reopened relay whose login is refused, or not
 approved in time (`CLAUDE_SIDEBAR_AUTH_TIMEOUT`, 60s), closes and asks no more;
-showing its heading opens it again.
+showing its heading opens it again. Detaching from the host's tmux, or exiting
+it, takes the host off that list; closing the relay's window does not.
 
 `:connect` in the `M-Space` picker adds one: as soon as it is typed the picker
 lists the `Host` aliases of `~/.ssh/config` (and the files it `Include`s,

@@ -28,7 +28,8 @@
 # login refused or not done in SECONDS ends it, as does any failure before it
 # has first connected, so no approval is asked for again.
 # Once connected, HOST is kept as a file in ${XDG_STATE_HOME:-~/.local/state}/
-# crustasium/relays, which has a starting sidebar reopen its relay.
+# crustasium/relays, which has a starting sidebar reopen its relay; detaching or
+# exiting the remote tmux removes it, and closing the window leaves it.
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 give_up=0
 [[ $1 == --give-up ]] && { give_up=$2; shift 2; }
@@ -111,3 +112,7 @@ while :; do
   echo "lost connection to $host, reconnecting in ${wait}s (ctrl-c to stop)"
   sleep "$wait"
 done
+# 0: the remote tmux was detached from or exited, so the relay was ended on
+# purpose. A window closed or a shutdown never gets here, or gets here with
+# another status
+((status)) || rm -f "$kept/$host"

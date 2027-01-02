@@ -50,7 +50,7 @@ again every 30 s, raising another prompt each time.
 - [x] A refused login and one never answered are each given up on, the next
       relay still opens, and the host is not asked again
       (validated by: test)
-- [ ] A host whose relay was never opened, or was ended by detaching, is not
+- [x] A host whose relay was never opened, or was ended by detaching, is not
       opened on start (validated by: test)
 - [ ] Restarting the sidebar while the relays are up opens none
       (validated by: test)

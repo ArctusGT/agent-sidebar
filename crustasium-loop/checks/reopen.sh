@@ -8,12 +8,14 @@
 # login refused, and one never answered within CLAUDE_SIDEBAR_AUTH_TIMEOUT, are
 # each given up on: that relay closes, the next opens, the host stays kept and
 # is not asked again; a relay opened by hand goes on trying, and a reopened one
-# reconnects after a dropped connection until a login is refused.
+# reconnects after a dropped connection until a login is refused. Last, a
+# relay ended by detaching is not reopened at the next start, and one whose
+# window was closed by hand is.
 #   reopen.sh     (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Two throwaway tmux servers: -L chkreopf the frame, its right pane attaching
 # to -L chkreopw, the usual tmux, or starting it, as tmux-frame's does, and
 # its left pane the sidebar. ssh and ssh-tmux-clipboard are stubs; a stub ssh
-# logs each login and answers it as the host's file says. Takes about 30 s.
+# logs each login and answers it as the host's file says. Takes about 40 s.
 # Changes nothing outside its temporary directory; kills only its own servers
 # stubs and sleep.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
@@ -192,5 +194,26 @@ echo 255 >"$run/hosts/iot-1/end"
 gone() { [[ -z $(relays | awk '$2 == "iot-1"') ]]; }
 wait_for "iot-1's relay to close" 8 gone
 check "and closes once that login is refused, asked once" logged_in iot-1 3
+
+# --- detaching takes a host off the kept list; closing its window does not
+approve_all() { for h in "${hosts[@]}"; do approve "$h"; done; }
+window_of() { w list-windows -a -F '#{window_id} #{@ssh_tmux}' | awk -v h="$1" '$2 == h {print $1}'; }
+not_kept() { ! kept "$1"; }
+export -n CLAUDE_SIDEBAR_AUTH_TIMEOUT
+reboot
+approve_all
+wait_for "all three relays" 10 relays_are "iot-1 iot-1,remote-1 remote-1,rpi-1 rpi-1,"
+wait_for "rpi-1 attached" 5 test -e "$run/hosts/rpi-1/attached"
+echo 0 >"$run/hosts/rpi-1/end"
+wait_for "rpi-1 no longer kept" 5 not_kept rpi-1
+check "a relay ended by detaching is taken off the kept list" not_kept rpi-1
+w kill-window -t "$(window_of remote-1)"
+sleep 1
+check "a relay whose window is closed by hand stays kept" kept remote-1
+reboot
+approve_all
+wait_for "the two still kept" 10 logins_are "remote-1 iot-1 "
+sleep 2
+check "a host whose relay was ended by detaching is not opened on start" logins_are "remote-1 iot-1 "
 
 exit $fail
