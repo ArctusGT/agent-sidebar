@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** When the sidebar starts after a reboot, it reopens the relays that were open before, one login at a time, and a host with no relay reads `not connected` rather than `unreachable`
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [multi-host-agents/056-the-sidebar-starts-fewer-programs]
 
 **Current behavior:**
