@@ -9,15 +9,17 @@
 # login refused, and one never answered within CLAUDE_SIDEBAR_AUTH_TIMEOUT, are
 # each given up on: that relay closes, the next opens, the host stays kept and
 # is not asked again; a relay opened by hand goes on trying, and a reopened one
-# reconnects after a dropped connection until a login is refused. Last, a
+# reconnects after a dropped connection until a login is refused. A host not
+# reached at first is tried again: one that answers within the bound connects,
+# one that never does is given up on at it. Last, a
 # relay ended by detaching is not reopened at the next start, and one whose
 # window was closed by hand is.
 #   reopen.sh     (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Two throwaway tmux servers: -L chkreopf the frame, its right pane attaching
 # to -L chkreopw, the usual tmux, or starting it, as tmux-frame's does, and
 # its left pane the sidebar. ssh and ssh-tmux-clipboard are stubs; a stub ssh
-# logs each login and answers it as the host's file says. Takes about 40 s.
-# Changes nothing outside its temporary directory; kills only its own servers
+# logs each login and answers it as the host's file says.
+# Changes nothing outside its temporary directory; kills only its own servers,
 # stubs and sleep.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
@@ -44,7 +46,7 @@ trap cleanup EXIT
 # a host is a directory: `master` while its master connection is up; `answer`,
 # how it takes a login (`refuse`d, `ok` at once, else once `approve` is there);
 # `attached`, made as a relay attaches; `end`, the status its attach is to end
-# with
+# with; `down`, how many more logins fail to reach it
 cat >"$run/bin/ssh" <<STUB
 #!/usr/bin/env bash
 op= tty= query=
@@ -57,6 +59,12 @@ h=$run/hosts/\$1
 [[ -z \$op ]] || { [[ -e \$h/master ]]; exit; }
 if [[ -z \$tty ]]; then
   echo "\$1" >>$run/logins
+  down=\$(cat "\$h/down" 2>/dev/null)
+  if (( down > 0 )); then
+    echo \$((down - 1)) >"\$h/down"
+    echo "ssh: connect to host \$1: Network is unreachable" >&2
+    exit 255
+  fi
   [[ \$(cat "\$h/answer" 2>/dev/null) != refuse ]] || { echo "Permission denied (publickey)." >&2; exit 255; }
   [[ \$(cat "\$h/answer" 2>/dev/null) == ok ]] || until [[ -e \$h/approve ]]; do sleep 0.05; done
   touch "\$h/master"
@@ -95,7 +103,7 @@ start() {
 # a reboot: both servers and every master connection gone, and no host approving
 reboot() {
   halt
-  rm -f "$run"/hosts/*/{master,approve,answer,end}
+  rm -f "$run"/hosts/*/{master,approve,answer,end,down}
   : >"$run/logins"
   start
 }
@@ -206,6 +214,23 @@ echo 255 >"$run/hosts/iot-1/end"
 gone() { [[ -z $(relays | awk '$2 == "iot-1"') ]]; }
 wait_for "iot-1's relay to close" 8 gone
 check "and closes once that login is refused, asked once" logged_in iot-1 3
+
+# --- a host not reached is tried again, up to the bound from its relay's start
+export CLAUDE_SIDEBAR_AUTH_TIMEOUT=10
+halt
+rm -f "$run"/hosts/*/{master,approve,answer,end,down}
+: >"$run/logins"
+for h in "${hosts[@]}"; do answers $h ok; done
+echo 2 >"$run/hosts/remote-1/down"
+echo 1000 >"$run/hosts/rpi-1/down"
+start
+wait_for "iot-1's login" 30 eval '[[ $(logins) == *"iot-1 " ]]'
+check "a host reached on a later try connects, and the next relay opens after it" \
+  eval '[[ $(logins) == "remote-1 remote-1 remote-1 rpi-1 "* ]]'
+wait_for "only the relays that connected" 5 relays_are "iot-1 iot-1,remote-1 remote-1,"
+check "a host not reached within the bound is given up on, and the next opens" \
+  eval '[[ $(logins) =~ ^"remote-1 remote-1 remote-1 "("rpi-1 "){2,}"iot-1 "$ ]]'
+check "and stays kept for the next start" kept rpi-1
 
 # --- detaching takes a host off the kept list; closing its window does not
 approve_all() { for h in "${hosts[@]}"; do approve "$h"; done; }

@@ -181,9 +181,11 @@ A reboot closes every relay. A starting sidebar reopens those of the
 `login = false` hosts that had one, without taking focus, one at a time in the
 file's order, so one approval is asked at a time. `ssh-tmux` keeps which hosts
 had one in `~/.local/state/crustasium/relays` (under `$XDG_STATE_HOME` where it
-is set), a file per host. A reopened relay whose login is refused, or not
-approved in time (`CLAUDE_SIDEBAR_AUTH_TIMEOUT`, 60s), closes and asks no more;
-showing its heading opens it again. Detaching from the host's tmux, or exiting
+is set), a file per host. A reopened relay whose login is refused closes and
+asks no more. One that cannot reach its host, as before the network is up,
+tries again until `CLAUDE_SIDEBAR_AUTH_TIMEOUT` (60s) from its start, and
+closes then, as does one whose login is still not approved. Showing its heading
+opens it again. Detaching from the host's tmux, or exiting
 it, takes the host off that list; closing the relay's window does not.
 
 `:connect` in the `M-Space` picker adds one: as soon as it is typed the picker

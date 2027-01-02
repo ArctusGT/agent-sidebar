@@ -25,8 +25,10 @@
 # the one that a host listed with `login = false` in the hosts file is polled
 # through.
 # With --give-up, as a starting sidebar reopens a relay nobody is watching, a
-# login refused or not done in SECONDS ends it, as does any failure before it
-# has first connected, so no approval is asked for again.
+# refused login ends it, so no approval is asked for again. Until it has first
+# connected it retries a host it cannot reach, but SECONDS from its start ends
+# it, a login still unapproved then with it. Once connected, each login has
+# SECONDS, and one not approved in them ends it.
 # Once connected, HOST is kept as a file in ${XDG_STATE_HOME:-~/.local/state}/
 # crustasium/relays, which has a starting sidebar reopen its relay; detaching or
 # exiting the remote tmux removes it, and closing the window leaves it.
@@ -37,7 +39,7 @@ kept=${XDG_STATE_HOME:-$HOME/.local/state}/crustasium/relays
 [[ $1 == --kept ]] && { [[ -n $2 && -e $kept/$2 ]]; exit; }
 mark_kept() { mkdir -p "$kept" && : >"$kept/$host"; }
 unmark_kept() { rm -f "$kept/$host"; }
-# seconds a login may take to be approved; 0 where no relay is being reopened
+# the seconds --give-up names; 0 where no relay is being reopened
 auth_wait=0
 [[ $1 == --give-up ]] && { auth_wait=$2; shift 2; }
 host=$1
@@ -78,11 +80,8 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
-# the connection that logs in, ended after $auth_wait seconds where that is set,
-# as an ssh left waiting on an approval never ends by itself; macOS has no
-# `timeout`, so perl sets an alarm and becomes ssh, which SIGALRM kills
+# the connection that logs in
 login=(ssh "${ssh_opts[@]}" -o BatchMode=yes -o ControlMaster=auto -o ControlPersist=60)
-((auth_wait)) && login=(perl -e 'alarm shift; exec @ARGV or exit 127' "$auth_wait" "${login[@]}")
 connected=0
 # exit statuses: ssh's own failure, and 128 + SIGALRM for a login out of time
 ssh_failed=255
@@ -90,10 +89,10 @@ alarm_ended=142
 # seconds before the retry after a refused key
 denied_wait=30
 
-# whether a reopened relay gives up on its last login: out of time, refused
-# (the key was denied), or failed before it ever connected
+# whether a reopened relay gives up on its last login: out of time, or refused
+# (the key was denied)
 reopen_gives_up() {
-  ((status == alarm_ended)) || ((status == ssh_failed && (wait == denied_wait || !connected)))
+  ((status == alarm_ended)) || ((status == ssh_failed && wait == denied_wait))
 }
 
 # tag the local window so window keys pass through to it until cleanup untags it
@@ -101,9 +100,20 @@ reopen_gives_up() {
 
 while :; do
   forward=()
+  # where reopened, the login is ended after `limit` seconds, as an ssh left
+  # waiting on an approval never ends by itself; macOS has no `timeout`, so
+  # perl sets an alarm and becomes ssh, which SIGALRM kills
+  bound=()
+  if ((auth_wait)); then
+    limit=$auth_wait
+    # until first connected, what is left of them since this relay started
+    ((connected)) || limit=$((auth_wait - SECONDS))
+    ((limit > 0)) || break
+    bound=(perl -e 'alarm shift; exec @ARGV or exit 127' "$limit")
+  fi
   # </dev/null keeps ssh from reading the loop's terminal
   # BatchMode: no passphrase prompt to fall back to when the agent fails
-  host_sock=$("${login[@]}" "$host" "$prepare" </dev/null 2>"$clip_dir/err")
+  host_sock=$("${bound[@]}" "${login[@]}" "$host" "$prepare" </dev/null 2>"$clip_dir/err")
   status=$?
   cat "$clip_dir/err" >&2
   wait=3

@@ -323,8 +323,8 @@
 #                     authenticate, or for its relay's master connection,
 #                     before giving up (default 60: time to approve a
 #                     Touch ID prompt, well inside sshd's 120s login
-#                     grace). The same wait bounds a relay that a starting
-#                     sidebar reopens, which gives up on that login
+#                     grace). A relay a starting sidebar reopens has as long,
+#                     from its start, to reach its host and log in
 # CLAUDE_SIDEBAR_CHIME
 #                     `off` stops the sounds the loop plays for a session the
 #                     frame is not showing: one starting to wait, or ending
@@ -339,7 +339,7 @@
 #                     only the master its ssh-tmux relay opens. A starting
 #                     sidebar reopens the relays of those that had one, one
 #                     login at a time, in this file's order, giving up on a
-#                     login refused or not approved
+#                     login refused or not done in time
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 # ServerAlive drops a master connection to a host gone quiet within 4s, where
@@ -1569,9 +1569,9 @@ relay_settled() { # $1 ssh host, $2 window id
 # open the relay of each `login = false` host `ssh-tmux` kept as having one,
 # where it has none, in the hosts file's order, each only once the one before
 # has connected or its window has gone, so one login at a time asks for
-# approval. A relay reopened so gives up on a login refused, or not approved
-# within CLAUDE_SIDEBAR_AUTH_TIMEOUT seconds (default 60), as `:connect`
-# waits. Run by a starting sidebar
+# approval. A relay reopened so gives up on a login refused, and on a host it
+# has not logged in to within CLAUDE_SIDEBAR_AUTH_TIMEOUT seconds, the time
+# `:connect` waits. Run by a starting sidebar
 reopen_relays() {
   # beside this script, as install.sh links them, and not off the PATH
   local name host login window ssh_tmux=${self%/*}/ssh-tmux

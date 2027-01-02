@@ -71,4 +71,4 @@ again every 30 s, raising another prompt each time.
   that host is reopened at the next start. Detaching is what takes it off; say
   if closing the window should too
 - A host whose first poll has not ended reads `no session` on its hotkey
-  entries, as one that answered does. It did before this slice too
+  entries, as one that answered does
