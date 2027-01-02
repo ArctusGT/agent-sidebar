@@ -2,7 +2,7 @@
 
 **Category:** enhancement
 **Summary:** When the sidebar starts after a reboot, it reopens the relays that were open before, one login at a time, and a host with no relay reads `not connected` rather than `unreachable`
-**Status:** ready-for-agent
+**Status:** ready-for-human
 **blocked-by:** [multi-host-agents/056-the-sidebar-starts-fewer-programs]
 
 **Current behavior:**
@@ -45,16 +45,16 @@ again every 30 s, raising another prompt each time.
   opening a session there
 
 **Acceptance criteria:**
-- [ ] With two hosts kept and stub logins, starting the sidebar opens the
+- [x] With two hosts kept and stub logins, starting the sidebar opens the
       second relay only after the first has connected (validated by: test)
-- [ ] A refused login and one never answered are each given up on, the next
+- [x] A refused login and one never answered are each given up on, the next
       relay still opens, and the host is not asked again
       (validated by: test)
-- [ ] A host whose relay was never opened, or was ended by detaching, is not
+- [x] A host whose relay was never opened, or was ended by detaching, is not
       opened on start (validated by: test)
-- [ ] Restarting the sidebar while the relays are up opens none
+- [x] Restarting the sidebar while the relays are up opens none
       (validated by: test)
-- [ ] A `login = false` host with no master reads `not connected`, one with a
+- [x] A `login = false` host with no master reads `not connected`, one with a
       master that does not answer reads `unreachable`, and the picker refuses
       to open a session on either (validated by: test)
 - [ ] After a reboot of the Mac, the relays open before it come back with one
@@ -70,3 +70,8 @@ again every 30 s, raising another prompt each time.
 - Closing a relay's tmux window by hand looks the same to it as a shutdown, so
   that host is reopened at the next start. Detaching is what takes it off; say
   if closing the window should too
+- A host whose first poll has not ended reads `no session` on its hotkey
+  entries, as one that answered does
+- Before its first connect, a reopened relay that cannot reach its host
+  retries until `CLAUDE_SIDEBAR_AUTH_TIMEOUT` from its start, then gives up.
+  That is the session's reading of "given up on", to be confirmed

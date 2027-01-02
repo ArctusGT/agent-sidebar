@@ -173,9 +173,22 @@ neither. With no file the sidebar lists the workstation alone.
 
 `login = false` keeps the sidebar's polls from logging in to a host: they ride
 only the master connection its `ssh-tmux` relay opens, and the host shows
-unreachable while no relay is connected. It is for a host whose key asks for
+`not connected` while no relay is connected. It is for a host whose key asks for
 approval at each signature (Secretive with Touch ID), where a poll would raise
 a prompt nobody sees and wait on it.
+
+A reboot closes every relay. A starting sidebar reopens those of the
+`login = false` hosts that had one, without taking focus, one at a time in the
+file's order, so one approval is asked at a time. `ssh-tmux` keeps which hosts
+had one in `~/.local/state/crustasium/relays` (under `$XDG_STATE_HOME` where it
+is set), a file per host. A reopened relay whose login is refused closes and
+asks no more. Until it first connects, one that cannot reach its host, as
+before the network is up, tries again until `CLAUDE_SIDEBAR_AUTH_TIMEOUT`
+(60s) from its start, and closes then, as does one whose login is still not
+approved. Once connected it retries after a drop as usual, each login having
+that long, and closes if one is refused or not approved. Showing its heading
+opens it again. Detaching from the host's tmux, or exiting
+it, takes the host off that list; closing the relay's window does not.
 
 `:connect` in the `M-Space` picker adds one: as soon as it is typed the picker
 lists the `Host` aliases of `~/.ssh/config` (and the files it `Include`s,
@@ -275,7 +288,8 @@ At or past `CLAUDE_CTX_WARN` percent (default 50) the filled part and
 percentage turn red, the cue to hand off and clear. A session the frame's right
 pane is not showing plays a sound on the workstation when it starts waiting or
 its turn closes; `CLAUDE_SIDEBAR_CHIME=off` turns the sounds off. A host whose poll
-has failed shows `unreachable` beside its heading; one that has not answered since
+has failed shows `unreachable` beside its heading, or `not connected` where it
+is `login = false` and has no relay connected; one that has not answered since
 the sidebar started is listed with no sessions. The list comes from the same
 session files and process table read in-process on the workstation, rebuilt
 every second and at once when a tmux client changes session or window, and from
@@ -426,8 +440,8 @@ or 0, only when `M-Shift-N` gave it one, and then its whole group is listed in
 an area above the first host's heading, in number order (1 to 9, then 0),
 with the repo's first entry labelled `host:repo`, the host in its heading's
 colour (`local:` for the workstation). The number stays on the repo while it has no session: its slot
-shows dimmed (`unreachable` where its host does not answer), and `M-N` starts a
-session there on its host.
+shows dimmed (`unreachable` or `not connected` where its heading says so), and
+`M-N` starts a session there on its host.
 
 A number held for a host the hosts file no longer lists shows dimmed as
 `host:repo`, `unknown host`. `M-N` there starts nothing and says so in tmux's

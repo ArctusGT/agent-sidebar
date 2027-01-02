@@ -4,7 +4,7 @@
 //! knows nothing of audio; `Player` runs the host's player, and is the only
 //! part that touches it.
 
-use crate::gather::{Host, is_shown};
+use crate::gather::{Host, Reach, is_shown};
 use crate::session::State;
 use std::collections::HashMap;
 use std::env;
@@ -44,7 +44,7 @@ impl Chime {
     pub fn hear(&mut self, hosts: &[Host]) -> Option<Sound> {
         let mut heard = None;
         let mut states = HashMap::new();
-        for host in hosts.iter().filter(|h| !h.down) {
+        for host in hosts.iter().filter(|h| h.reach == Reach::Answered) {
             for session in &host.sessions {
                 let key = (host.label.clone(), session.id.clone());
                 let sound = sound_for(self.last.get(&key).copied(), session.state);
@@ -160,7 +160,7 @@ mod tests {
             label: label.into(),
             ssh_host: String::new(),
             relay: String::new(),
-            down: false,
+            reach: Reach::Answered,
             on_show: on_show.map(Into::into),
             sessions,
             health: Default::default(),
@@ -248,7 +248,7 @@ mod tests {
         assert_eq!(chime.hear(&[up(Working)]), None);
         // down, whatever it still holds; and not yet answered, with none
         let mut down = up(Idle);
-        down.down = true;
+        down.reach = Reach::Unreachable;
         assert_eq!(chime.hear(&[down]), None);
         assert_eq!(chime.hear(&[host("far", None, Vec::new())]), None);
         assert_eq!(chime.hear(&[up(Waiting)]), None);

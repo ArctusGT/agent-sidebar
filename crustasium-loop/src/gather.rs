@@ -82,6 +82,17 @@ fn sanitized(name: &str) -> String {
         .collect()
 }
 
+/// Whether a host has answered, and why not.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Reach {
+    /// it answered, or its first poll has not ended
+    Answered,
+    /// its poll failed
+    Unreachable,
+    /// it may not be logged in to, and has no master to be polled through
+    NotConnected,
+}
+
 /// A host's part of a gather, as the sidebar lists it.
 pub struct Host {
     /// its heading: `local`, or its name in the hosts file
@@ -91,8 +102,8 @@ pub struct Host {
     /// the workstation's tmux session relaying it, named for its heading;
     /// empty for this one
     pub relay: String,
-    /// whether it did not answer
-    pub down: bool,
+    /// whether it answered, and if not, why
+    pub reach: Reach,
     /// its pane the frame's right pane shows, if any
     pub on_show: Option<String>,
     /// its sessions, grouped by repo as `listed` orders them
@@ -272,7 +283,7 @@ impl Host {
             label: "local".into(),
             ssh_host: String::new(),
             relay: String::new(),
-            down: false,
+            reach: Reach::Answered,
             sessions: listed(sessions, on_show.as_deref()),
             on_show,
             health,
@@ -287,7 +298,7 @@ struct Remote {
     name: String,
     ssh_host: String,
     /// whether its polls may log in. Where not (`login = false`), they ride
-    /// only the master its `ssh-tmux` relay opens, and it shows unreachable
+    /// only the master its `ssh-tmux` relay opens, and it shows not connected
     /// while there is none: for a host whose key asks for approval at each
     /// signature, which a poll nobody sees would only leave waiting
     login: bool,
@@ -406,6 +417,8 @@ enum Answer {
     Unanswered,
     /// ssh failed
     Down,
+    /// a host that may not be logged in to has no master to poll it through
+    NotConnected,
     /// the sessions it printed, and the pane of the client this workstation's
     /// relay holds there, if any
     Up {
@@ -917,15 +930,20 @@ impl Remote {
         .join("\x1f")
     }
 
-    /// the host as `answer` has it: down if ssh failed, with its sessions if
-    /// it answered, and neither if it has not. Its pane on show is set only
-    /// where the frame's right pane shows its relay window
+    /// the host as `answer` has it: unreachable if ssh failed, not connected
+    /// if there was no master to ride, with its sessions if it answered, and
+    /// none if it has not yet. Its pane on show is set only where the frame's
+    /// right pane shows its relay window
     fn host(&self, answer: &Answer, on_show: &OnShow, head: Option<&Head>) -> Host {
         let mut host = Host {
             label: self.name.clone(),
             ssh_host: self.ssh_host.clone(),
             relay: self.name.clone(),
-            down: matches!(answer, Answer::Down),
+            reach: match answer {
+                Answer::Down => Reach::Unreachable,
+                Answer::NotConnected => Reach::NotConnected,
+                Answer::Unanswered | Answer::Up { .. } => Reach::Answered,
+            },
             on_show: None,
             sessions: Vec::new(),
             health: Health::default(),
@@ -949,11 +967,11 @@ impl Remote {
     /// what the host answers: its sessions, and the pane of its client held
     /// by this workstation's relay; down if ssh failed. One master
     /// connection per host, so a poll is not a login. A host that may not be
-    /// logged in to is down, with no ssh to poll it, while `master` finds
-    /// none
+    /// logged in to is not connected, with no ssh to poll it, while `master`
+    /// finds none
     fn poll(&self, command: &str, master: &mut Master) -> Answer {
         if !self.login && !master.listening(master_sockets, || self.control_path()) {
-            return Answer::Down;
+            return Answer::NotConnected;
         }
         match self.ssh_stdout(command) {
             Some(out) => Answer::from_output(&out),
