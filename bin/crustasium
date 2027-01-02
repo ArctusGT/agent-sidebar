@@ -336,7 +336,8 @@
 #                     and `login = false` where the loop's polls are to ride
 #                     only the master its ssh-tmux relay opens. A starting
 #                     sidebar reopens the relays of those that had one, one
-#                     login at a time, in this file's order
+#                     login at a time, in this file's order, giving up on a
+#                     login refused or not approved
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 # ServerAlive drops a master connection to a host gone quiet within 4s, where
@@ -1546,21 +1547,24 @@ picker_close_keys() {
 }
 
 # the window of ssh host $1's relay, opened in tmux session $2 (created if
-# absent) where none is, without taking focus; prints its window id
-open_relay() { # $1 ssh host, $2 relay session
+# absent) where none is, without taking focus; prints its window id. Further
+# arguments go to `ssh-tmux`, ahead of the host
+open_relay() { # $1 ssh host, $2 relay session, then ssh-tmux's options
   local window
   window=$(relay_window "$1")
   if [[ -n $window ]]; then
     echo "$window"
   else
-    open_in "$2" -d -P -F '#{window_id}' ssh-tmux "$1"
+    open_in "$2" -d -P -F '#{window_id}' ssh-tmux "${@:3}" "$1"
   fi
 }
 
 # open the relay of each `login = false` host `ssh-tmux` kept as having one,
 # where it has none, in the hosts file's order, each only once the one before
 # has connected or its window has gone, so one login at a time asks for
-# approval. Run by a starting sidebar
+# approval. A relay reopened so gives up on a login refused, or not approved
+# within CLAUDE_SIDEBAR_AUTH_TIMEOUT seconds (default 60), as `:connect` waits.
+# Run by a starting sidebar
 reopen_relays() {
   local kept name host login window
   kept=${XDG_STATE_HOME:-$HOME/.local/state}/crustasium/relays
@@ -1573,7 +1577,7 @@ reopen_relays() {
   done
   while IFS=$'\x1f' read -r name host login <&3; do
     [[ $login == 0 && -e $kept/$host && -z $(relay_window "$host") ]] || continue
-    window=$(open_relay "$host" "$name") || continue
+    window=$(open_relay "$host" "$name" --give-up "${CLAUDE_SIDEBAR_AUTH_TIMEOUT:-60}") || continue
     until master_up "$host" || ! work list-windows -a -F '#{window_id}' | grep -qx "$window"; do
       sleep 0.5
     done

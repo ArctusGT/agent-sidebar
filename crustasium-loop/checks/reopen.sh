@@ -4,14 +4,18 @@
 # opened by hand and then every tmux server and master connection gone, the
 # sidebar opens them again in their relay sessions, in the hosts file's order,
 # rpi-1's only once remote-1's has connected, and the client stays on its own
-# session; `iot-1`, whose relay was never opened, is not logged in to.
+# session; `iot-1`, whose relay was never opened, is not logged in to. Then a
+# login refused, and one never answered within CLAUDE_SIDEBAR_AUTH_TIMEOUT, are
+# each given up on: that relay closes, the next opens, the host stays kept and
+# is not asked again; a relay opened by hand goes on trying, and a reopened one
+# reconnects after a dropped connection until a login is refused.
 #   reopen.sh     (SIDEBAR and BINARY choose what runs, as in lib.sh)
 # Two throwaway tmux servers: -L chkreopf the frame, its right pane attaching
 # to -L chkreopw, the usual tmux, or starting it, as tmux-frame's does, and
 # its left pane the sidebar. ssh and ssh-tmux-clipboard are stubs; a stub ssh
-# logs each login and answers it as the host's file says. Takes about 15 s.
+# logs each login and answers it as the host's file says. Takes about 30 s.
 # Changes nothing outside its temporary directory; kills only its own servers
-# and sleep.
+# stubs and sleep.
 usage() { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; }
 [[ $1 == --help ]] && { usage; exit 0; }
 (( $# == 0 )) || { usage >&2; exit 2; }
@@ -20,17 +24,24 @@ for s in f w; do claim_server chkreop$s; done
 scratch chkreopw
 f() { tmux_on chkreopf "$@"; }
 w() { tmux_on chkreopw "$@"; }
-cleanup() {
+# both servers gone, and the relays and their stubs with them: a relay left
+# waiting on a stub outlives its server, where a reboot leaves nothing running
+halt() {
   f kill-server 2>/dev/null
   w kill-server 2>/dev/null
+  pkill -9 -f "$run/bin/ssh"
+}
+cleanup() {
+  halt
   kill $live 2>/dev/null
   rm -rf "$run"
 }
 trap cleanup EXIT
 
 # a host is a directory: `master` while its master connection is up; `answer`,
-# how it takes a login (`ok` at once, else once `approve` is there); `end`, the
-# status its attach is to end with
+# how it takes a login (`refuse`d, `ok` at once, else once `approve` is there);
+# `attached`, made as a relay attaches; `end`, the status its attach is to end
+# with
 cat >"$run/bin/ssh" <<STUB
 #!/usr/bin/env bash
 op= tty= query=
@@ -43,11 +54,13 @@ h=$run/hosts/\$1
 [[ -z \$op ]] || { [[ -e \$h/master ]]; exit; }
 if [[ -z \$tty ]]; then
   echo "\$1" >>$run/logins
+  [[ \$(cat "\$h/answer" 2>/dev/null) != refuse ]] || { echo "Permission denied (publickey)." >&2; exit 255; }
   [[ \$(cat "\$h/answer" 2>/dev/null) == ok ]] || until [[ -e \$h/approve ]]; do sleep 0.05; done
   touch "\$h/master"
   echo "\$h/clipboard.sock"
   exit
 fi
+touch "\$h/attached"
 until [[ -e \$h/end ]]; do sleep 0.05; done
 status=\$(cat "\$h/end")
 rm "\$h/end"
@@ -78,8 +91,7 @@ start() {
 }
 # a reboot: both servers and every master connection gone, and no host approving
 reboot() {
-  f kill-server 2>/dev/null
-  w kill-server 2>/dev/null
+  halt
   rm -f "$run"/hosts/*/{master,approve,answer,end}
   : >"$run/logins"
   start
@@ -139,5 +151,46 @@ sleep 1
 check "each relay is in its host's session, and no relay never opened is" relays_are "remote-1 remote-1,rpi-1 rpi-1,"
 check "the host never kept is not logged in to" logins_are "remote-1 rpi-1 "
 check "the client is on no relay's session" eval '[[ -n $(client_session) && " remote-1 rpi-1 " != *" $(client_session) "* ]]'
+
+# --- a login refused, and one never answered, are given up on
+answers iot-1 ok
+open_by_hand iot-1
+wait_for "iot-1 kept" 5 kept iot-1
+export CLAUDE_SIDEBAR_AUTH_TIMEOUT=2
+halt
+rm -f "$run"/hosts/*/{master,approve,answer,end}
+: >"$run/logins"
+answers remote-1 refuse
+answers iot-1 ok
+start
+wait_for "the three logins" 10 logins_are "remote-1 rpi-1 iot-1 "
+check "the next relay still opens after a refused login and an unanswered one" logins_are "remote-1 rpi-1 iot-1 "
+wait_for "only iot-1's relay" 5 relays_are "iot-1 iot-1,"
+check "the relays given up on close" relays_are "iot-1 iot-1,"
+sleep 4
+check "a host given up on is not asked again" logins_are "remote-1 rpi-1 iot-1 "
+check "and stays kept for the next start" eval 'kept remote-1 && kept rpi-1'
+
+# a relay opened by hand goes on trying
+answers rpi-1 refuse
+open_by_hand rpi-1
+rpi() { w list-windows -a -F '#{window_id} #{@ssh_tmux}' | awk '$2 == "rpi-1" {print $1}'; }
+says() { w capture-pane -p -t "$(rpi)" 2>/dev/null | grep -qF -- "$1"; }
+wait_for "its refusal" 5 says "reconnecting in 30s"
+check "a relay opened by hand keeps trying after a refused login" says "reconnecting in 30s"
+
+# a reopened relay reconnects after a dropped connection, until a login is refused
+logins_of() { grep -cx "$1" "$run/logins"; }
+logged_in() { [[ $(logins_of "$1") == "$2" ]]; }
+rm "$run/hosts/iot-1/attached"
+echo 255 >"$run/hosts/iot-1/end"
+wait_for "iot-1's second login" 8 logged_in iot-1 2
+check "a reopened relay reconnects after a dropped connection" logged_in iot-1 2
+wait_for "iot-1 attached again" 5 test -e "$run/hosts/iot-1/attached"
+answers iot-1 refuse
+echo 255 >"$run/hosts/iot-1/end"
+gone() { [[ -z $(relays | awk '$2 == "iot-1"') ]]; }
+wait_for "iot-1's relay to close" 8 gone
+check "and closes once that login is refused, asked once" logged_in iot-1 3
 
 exit $fail

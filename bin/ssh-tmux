@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ssh-tmux HOST: attach to tmux on HOST and reconnect when the connection
+# ssh-tmux [--give-up SECONDS] HOST: attach to tmux on HOST and reconnect when the connection
 # drops (sleep, wifi change, idle timeout).
 # Attaches to the host's most recently used session, or creates `main` if the
 # host has none, and records that client's pid on HOST as @relay_client_<workstation>,
@@ -24,14 +24,19 @@
 # one is open already, and the attach rides it: one login per connection, and
 # the one that a host listed with `login = false` in the hosts file is polled
 # through.
+# With --give-up, as a starting sidebar reopens a relay nobody is watching, a
+# login refused or not done in SECONDS ends it, as does any failure before it
+# has first connected, so no approval is asked for again.
 # Once connected, HOST is kept as a file in ${XDG_STATE_HOME:-~/.local/state}/
 # crustasium/relays, which has a starting sidebar reopen its relay.
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
+give_up=0
+[[ $1 == --give-up ]] && { give_up=$2; shift 2; }
 host=$1
 workstation=${CLAUDE_SIDEBAR_WORKSTATION:-$(uname -n)}
 # per byte, in the C locale, as the loop's gather makes it
 workstation=$(printf %s "${workstation%%.*}" | LC_ALL=C tr -c 'A-Za-z0-9_' _)
-[[ -n $host ]] || { echo "usage: ssh-tmux HOST" >&2; exit 2; }
+[[ -n $host ]] || { echo "usage: ssh-tmux [--give-up SECONDS] HOST" >&2; exit 2; }
 # `reopen_relays` in `crustasium` reads it; change both
 kept=${XDG_STATE_HOME:-$HOME/.local/state}/crustasium/relays
 
@@ -67,6 +72,13 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
+# the connection that logs in, ended after $give_up seconds where that is set,
+# as an ssh left waiting on an approval never ends by itself; macOS has no
+# `timeout`, so perl sets an alarm and becomes ssh, which SIGALRM kills
+login=(ssh "${ssh_opts[@]}" -o BatchMode=yes -o ControlMaster=auto -o ControlPersist=60)
+((give_up)) && login=(perl -e 'alarm shift; exec @ARGV or exit 127' "$give_up" "${login[@]}")
+connected=0
+
 # tag the local window so window keys pass through to it until cleanup untags it
 [[ -z $TMUX_PANE ]] || tmux set -w -t "$TMUX_PANE" @ssh_tmux "$host"
 
@@ -74,13 +86,15 @@ while :; do
   forward=()
   # </dev/null keeps ssh from reading the loop's terminal
   # BatchMode: no passphrase prompt to fall back to when the agent fails
-  host_sock=$(ssh "${ssh_opts[@]}" -o BatchMode=yes -o ControlMaster=auto -o ControlPersist=60 \
-    "$host" "$prepare" </dev/null 2>"$clip_dir/err")
+  host_sock=$("${login[@]}" "$host" "$prepare" </dev/null 2>"$clip_dir/err")
   status=$?
   cat "$clip_dir/err" >&2
   wait=3
   grep -q 'Permission denied' "$clip_dir/err" && wait=30
+  # 142 is 128 + SIGALRM: the login ran out of time
+  ((give_up && (status == 142 || status == 255 && (wait == 30 || !connected)))) && break
   if (( status != 255 )); then
+    connected=1
     mkdir -p "$kept" && : >"$kept/$host"
     # a listener that died or a host that gave no path leaves the connection
     # without a forward, and Ctrl+V as it was

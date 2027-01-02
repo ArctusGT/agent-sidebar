@@ -47,7 +47,7 @@ again every 30 s, raising another prompt each time.
 **Acceptance criteria:**
 - [x] With two hosts kept and stub logins, starting the sidebar opens the
       second relay only after the first has connected (validated by: test)
-- [ ] A refused login and one never answered are each given up on, the next
+- [x] A refused login and one never answered are each given up on, the next
       relay still opens, and the host is not asked again
       (validated by: test)
 - [ ] A host whose relay was never opened, or was ended by detaching, is not
