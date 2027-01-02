@@ -323,8 +323,8 @@
 #                     authenticate, or for its relay's master connection,
 #                     before giving up (default 60: time to approve a
 #                     Touch ID prompt, well inside sshd's 120s login
-#                     grace). A relay a starting sidebar reopens gives its
-#                     login as long
+#                     grace). The same wait bounds a relay that a starting
+#                     sidebar reopens, which gives up on that login
 # CLAUDE_SIDEBAR_CHIME
 #                     `off` stops the sounds the loop plays for a session the
 #                     frame is not showing: one starting to wait, or ending
@@ -1576,8 +1576,8 @@ reopen_relays() {
   # beside this script, as install.sh links them, and not off the PATH
   local name host login window ssh_tmux=${self%/*}/ssh-tmux
   # the frame's right pane attaches to the usual tmux as the sidebar starts,
-  # and would attach to a relay's session made before it had: wait for it, 10s
-  # at most, as a sidebar outside the frame may have no client to wait for
+  # and would attach to a relay's session made before it had: wait for a
+  # client, 10s at most, as a sidebar outside the frame may have none
   for _ in $(seq 100); do
     [[ -z $(work list-clients -F x 2>/dev/null) ]] || break
     sleep 0.1
@@ -2077,8 +2077,8 @@ picker_rows() {
 # unreachable or not connected, or whose repos do not come, has one item of an
 # empty directory, shown grey but for its heading's colour, and marked so. $1
 # is a directory for the scans' files, which the caller removes, and $2 the rows
-# as picker_rows prints them. The stale sessions, the `T` lines, come before every other item,
-# as their own kind, `stale`, with the age each has idled
+# as picker_rows prints them. The stale sessions, the `T` lines, come before
+# every other item, as their own kind, `stale`, with the age each has idled
 picker_items() { # $1 scratch directory, $2 picker_rows' output
   local tmp=$1 parsed=$2 kind host relay pane id repo state name i=-1 pending=0 mark
   local heads=0 names=0 k label colour age unseen sname dot
@@ -2604,8 +2604,9 @@ picker_path() {
 }
 
 # start a session in directory $2 on the host headed $1, which the hosts picker()
-# filed in $3/heads name, whether or not their scans have returned. A host the rows
-# marked down, or whose scan failed ($3/N.down, for its Nth line), opens nothing
+# filed in $3/heads name, whether or not their scans have returned. A host the
+# rows give no answer for, or whose scan failed ($3/N.down, for its Nth line),
+# opens nothing
 picker_start_typed() {
   local host relay label why n=0 found=0
   # the heads' last field, the colour, is read into `_`, so it is not left in why

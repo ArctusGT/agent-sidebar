@@ -37,8 +37,9 @@ kept=${XDG_STATE_HOME:-$HOME/.local/state}/crustasium/relays
 [[ $1 == --kept ]] && { [[ -n $2 && -e $kept/$2 ]]; exit; }
 mark_kept() { mkdir -p "$kept" && : >"$kept/$host"; }
 unmark_kept() { rm -f "$kept/$host"; }
-give_up=0
-[[ $1 == --give-up ]] && { give_up=$2; shift 2; }
+# seconds a login may take to be approved; 0 where no relay is being reopened
+auth_wait=0
+[[ $1 == --give-up ]] && { auth_wait=$2; shift 2; }
 host=$1
 workstation=${CLAUDE_SIDEBAR_WORKSTATION:-$(uname -n)}
 # per byte, in the C locale, as the loop's gather makes it
@@ -77,17 +78,22 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
-# the connection that logs in, ended after $give_up seconds where that is set,
+# the connection that logs in, ended after $auth_wait seconds where that is set,
 # as an ssh left waiting on an approval never ends by itself; macOS has no
 # `timeout`, so perl sets an alarm and becomes ssh, which SIGALRM kills
 login=(ssh "${ssh_opts[@]}" -o BatchMode=yes -o ControlMaster=auto -o ControlPersist=60)
-((give_up)) && login=(perl -e 'alarm shift; exec @ARGV or exit 127' "$give_up" "${login[@]}")
+((auth_wait)) && login=(perl -e 'alarm shift; exec @ARGV or exit 127' "$auth_wait" "${login[@]}")
 connected=0
+# exit statuses: ssh's own failure, and 128 + SIGALRM for a login out of time
+ssh_failed=255
+alarm_ended=142
+# seconds before the retry after a refused key
+denied_wait=30
 
-# whether a relay nobody is watching is to end on its last login: out of time
-# (142 is 128 + SIGALRM), refused, or failed before it ever connected
-given_up() {
-  ((status == 142)) || ((status == 255 && (wait == 30 || !connected)))
+# whether a reopened relay gives up on its last login: out of time, refused
+# (the key was denied), or failed before it ever connected
+reopen_gives_up() {
+  ((status == alarm_ended)) || ((status == ssh_failed && (wait == denied_wait || !connected)))
 }
 
 # tag the local window so window keys pass through to it until cleanup untags it
@@ -101,9 +107,9 @@ while :; do
   status=$?
   cat "$clip_dir/err" >&2
   wait=3
-  grep -q 'Permission denied' "$clip_dir/err" && wait=30
-  ((give_up)) && given_up && break
-  if (( status != 255 )); then
+  grep -q 'Permission denied' "$clip_dir/err" && wait=$denied_wait
+  ((auth_wait)) && reopen_gives_up && break
+  if (( status != ssh_failed )); then
     connected=1
     mark_kept
     # a listener that died or a host that gave no path leaves the connection
@@ -114,14 +120,13 @@ while :; do
     ssh -t "${ssh_opts[@]}" "${forward[@]}" "$host" "$remote"
     status=$?
   fi
-  (( status == 255 )) || break # 255 = connection error; anything else was deliberate
+  (( status == ssh_failed )) || break # a connection error; anything else was deliberate
   # undo mouse reporting, alt screen and hidden cursor left by the remote tmux
   # and stop if that fails: the window was closed, and its terminal is gone
   printf '\e[?1000l\e[?1002l\e[?1003l\e[?1006l\e[?1049l\e[?25h' 2>/dev/null || break
   echo "lost connection to $host, reconnecting in ${wait}s (ctrl-c to stop)"
   sleep "$wait"
 done
-# 0: the remote tmux was detached from or exited, so the relay was ended on
-# purpose. A window closed or a shutdown never gets here, or gets here with
-# another status
+# a status of 0 means the remote tmux was detached from or exited, so the relay
+# was ended on purpose. A closed window or a shutdown never gets here with 0
 ((status)) || unmark_kept

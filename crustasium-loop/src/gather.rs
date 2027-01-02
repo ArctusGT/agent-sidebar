@@ -102,6 +102,7 @@ pub struct Host {
     /// the workstation's tmux session relaying it, named for its heading;
     /// empty for this one
     pub relay: String,
+    /// whether it answered, and if not, why
     pub reach: Reach,
     /// its pane the frame's right pane shows, if any
     pub on_show: Option<String>,

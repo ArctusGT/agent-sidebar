@@ -8,9 +8,9 @@
 //! if it leads one (what `crustasium pin-shown` gives a hotkey to), then
 //! its display lines. A header's fields are empty but for its host's ssh host
 //! and relay session, which `crustasium new` starts a session with, and, in
-//! the repo's field, why a host with no answer has none, which the picker
-//! reads; `jump` tells one, or a placeholder, by its having neither pane nor
-//! session id.
+//! the repo field, why a host has given no answer, which the picker reads;
+//! `jump` tells one, or a placeholder, by its having neither pane nor session
+//! id.
 //! A host's sessions come grouped by repo (`gather`'s `listed`). The first
 //! of each group leads it, the rest indented under it.
 //! An entry is numbered only where its repo holds a hotkey (`Pins`), on the
