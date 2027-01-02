@@ -334,7 +334,9 @@
 #                     a [[host]] table per host, in the order listed, its
 #                     heading as `name` and its ssh destination as `ssh`,
 #                     and `login = false` where the loop's polls are to ride
-#                     only the master its ssh-tmux relay opens
+#                     only the master its ssh-tmux relay opens. A starting
+#                     sidebar reopens the relays of those that had one, one
+#                     login at a time, in this file's order
 [[ $1 == --help ]] && { awk 'NR>1 && /^#/ {sub(/^# ?/, ""); print; next} NR>1 {exit}' "$0"; exit 0; }
 self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 # ServerAlive drops a master connection to a host gone quiet within 4s, where
@@ -1555,6 +1557,29 @@ open_relay() { # $1 ssh host, $2 relay session
   fi
 }
 
+# open the relay of each `login = false` host `ssh-tmux` kept as having one,
+# where it has none, in the hosts file's order, each only once the one before
+# has connected or its window has gone, so one login at a time asks for
+# approval. Run by a starting sidebar
+reopen_relays() {
+  local kept name host login window
+  kept=${XDG_STATE_HOME:-$HOME/.local/state}/crustasium/relays
+  # the frame's right pane attaches to the usual tmux as the sidebar starts,
+  # and would attach to a relay's session made before it had: wait for it, 10s
+  # at most, as a sidebar outside the frame may have no client to wait for
+  for _ in $(seq 100); do
+    [[ -z $(work list-clients -F x 2>/dev/null) ]] || break
+    sleep 0.1
+  done
+  while IFS=$'\x1f' read -r name host login <&3; do
+    [[ $login == 0 && -e $kept/$host && -z $(relay_window "$host") ]] || continue
+    window=$(open_relay "$host" "$name") || continue
+    until master_up "$host" || ! work list-windows -a -F '#{window_id}' | grep -qx "$window"; do
+      sleep 0.5
+    done
+  done 3< <(crustasium-loop hosts)
+}
+
 # the workstation's window holding ssh host $1's relay, tagged by ssh-tmux
 relay_window() { # $1 ssh host
   work list-windows -a -F '#{window_id} #{@ssh_tmux}' | awk -v h="$1" '$2 == h {print $1; exit}'
@@ -2643,6 +2668,7 @@ case $1 in
     mkdir "$cache" && mkfifo "$cache/kick" && moved
     claim &
     claimer=$!
+    reopen_relays </dev/null >/dev/null 2>&1 &
     # the link goes only if it is still this sidebar's
     trap 'kill $claimer 2>/dev/null; [[ $(readlink "$link") == "$cache" ]] && rm -f "$link"; rm -rf "$cache"' EXIT
     # the loop owns this terminal. Errors to a log: written to the pane, they

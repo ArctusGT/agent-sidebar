@@ -177,6 +177,12 @@ only the master connection its `ssh-tmux` relay opens, and the host shows
 approval at each signature (Secretive with Touch ID), where a poll would raise
 a prompt nobody sees and wait on it.
 
+A reboot closes every relay. A starting sidebar reopens those of the
+`login = false` hosts that had one, without taking focus, one at a time in the
+file's order, so one approval is asked at a time. `ssh-tmux` keeps which hosts
+had one in `~/.local/state/crustasium/relays` (under `$XDG_STATE_HOME` where it
+is set), a file per host.
+
 `:connect` in the `M-Space` picker adds one: as soon as it is typed the picker
 lists the `Host` aliases of `~/.ssh/config` (and the files it `Include`s,
 wildcards left out) that the file lacks, filtered by what follows it, Tab
