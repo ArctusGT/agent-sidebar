@@ -54,7 +54,7 @@ again every 30 s, raising another prompt each time.
       opened on start (validated by: test)
 - [ ] Restarting the sidebar while the relays are up opens none
       (validated by: test)
-- [ ] A `login = false` host with no master reads `not connected`, one with a
+- [x] A `login = false` host with no master reads `not connected`, one with a
       master that does not answer reads `unreachable`, and the picker refuses
       to open a session on either (validated by: test)
 - [ ] After a reboot of the Mac, the relays open before it come back with one

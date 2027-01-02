@@ -448,6 +448,28 @@ check "remote-1 down: typing for it opens nothing" is "$(panes)" "$before"
 check "remote-1 down: typing for it makes no directory" not test -e "$run/host/work/never"
 rm -f "$run/mgmt-down"
 
+# --- a `login = false` host with no master connection: not connected, and
+# nothing opens on it
+cp "$run/hosts.toml" "$run/hosts.listed"
+printf '\n[[host]]\nname = "rpi-1"\nssh = "rpi-1"\nlogin = false\n' >>"$run/hosts.toml"
+refresh_rows
+press
+wait_for "the picker" 8 picker_up
+wait_for "rpi-1 marked" 8 shows 'rpi-1     not connected'
+check "no master: rpi-1 is marked not connected in the picker" shows 'rpi-1     not connected'
+before=$(panes)
+typed 'rpi-1 not connected'
+key Enter
+wait_for "the message of picking it" 3 message_shows 'rpi-1 is not connected: nothing opened'
+check "no master: picking it opens nothing" is "$(panes)" "$before"
+press
+wait_for "the picker" 8 picker_up
+typed 'rpi-1:~/work/never'
+key Enter
+wait_for "the message of typing for it" 3 message_shows 'rpi-1 is not connected: nothing opened'
+check "no master: typing for it opens nothing" is "$(panes)" "$before"
+cp "$run/hosts.listed" "$run/hosts.toml"
+
 # --- `:` commands. The hosts file is a symlink, as dotfiles' is, holding
 # comments and a table with no newline at its end; the ssh config has an
 # Include, wildcards, and a host the hosts file already has

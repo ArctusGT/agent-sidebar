@@ -7,10 +7,11 @@
 # once its poll ends. `live` stopping answering is marked unreachable, and
 # listed again once it answers. A kick shows a local change in well under a
 # second, and has `live` and `dead` poll again at once, without waiting out
-# the interval after their poll ended. `ridden` (`login = false`) is marked
-# unreachable with no ssh started to poll it while it has no master; once a
+# the interval after their poll ended. `ridden` (`login = false`) reads
+# `not connected` with no ssh started to poll it while it has no master; once a
 # master listens it is polled, with ssh's own connections ruled out, and
-# listed, and once that master has gone it is polled no more. The others are
+# listed, reads unreachable while that master does not answer, and once that
+# master has gone reads `not connected` and is polled no more. The others are
 # polled with a master made if there is none.
 #   unanswered-host.sh
 # Environment: BINARY, the crustasium-loop to run (default: this crate's
@@ -46,7 +47,7 @@ case "\$host" in
   live) [ -e "$run/live.down" ] && exit 255; cat "$run/live.out" ;;
   late) sleep 2; cat "$run/live.out" ;;
   dead) sleep 3; exit 255 ;;
-  ridden) [ -S "$master" ] || exit 255; cat "$run/live.out" ;;
+  ridden) [ -S "$master" ] && [ ! -e "$run/ridden.down" ] || exit 255; cat "$run/live.out" ;;
 esac
 STUB
 chmod +x "$run/bin/ssh"
@@ -69,6 +70,7 @@ sessions_of() {
 }
 listed_up() { [[ $(sessions_of "$1") == 1 && $(heading "$1") != *unreachable* ]]; }
 down() { [[ $(heading "$1") == *unreachable* ]]; }
+unconnected() { [[ $(heading "$1") == *'not connected'* && $(heading "$1") != *unreachable* ]]; }
 listed_bare() { [[ -n $(heading "$1") && $(heading "$1") != *unreachable* && $(sessions_of "$1") == 0 ]]; }
 wait_for() { # $1 what, $2 seconds, $3.. test
   local what=$1 secs=$2 t0; t0=$(now); shift 2
@@ -102,8 +104,8 @@ check "a host that does not answer is marked down within its timeout" down dead
 
 # ridden, which may not be logged in to: reached only through a master
 printf '[[host]]\nname = "ridden"\nssh = "ridden"\nlogin = false\n' >>"$run/hosts.toml"
-wait_for "ridden marked down" 4 down ridden
-check "a host with no login and no master is marked down" down ridden
+wait_for "ridden marked not connected" 4 unconnected ridden
+check "a host with no login and no master reads not connected" unconnected ridden
 sleep 2.5 # two intervals of its poll
 check "and no ssh is started to poll it" test "$(polls_of ridden)" = 0
 perl -MIO::Socket::UNIX -e 'my $s = IO::Socket::UNIX->new(Listen => 64, Local => shift) or die; 1 while $s->accept' "$master" &
@@ -111,13 +113,18 @@ listener=$!
 wait_for "ridden's session listed" 4 listed_up ridden
 check "once its master is open it is polled and listed" listed_up ridden
 check "its poll rules out a connection of ssh's own" grep -q 'ControlMaster=no -o ProxyCommand=false' "$run/ridden.args"
+: >"$run/ridden.down"
+wait_for "ridden marked unreachable" 4 down ridden
+check "with its master open and no answer it reads unreachable" down ridden
+rm "$run/ridden.down"
+wait_for "ridden's session listed again" 4 listed_up ridden
 # the listener gone, its socket stays, as a master killed leaves it
 kill $listener
 wait $listener 2>/dev/null
-wait_for "ridden marked down again" 4 down ridden
+wait_for "ridden marked not connected again" 4 unconnected ridden
 n=$(polls_of ridden)
 sleep 2.5
-check "with its master gone it is marked down, and not polled" test "$(polls_of ridden)" = "$n"
+check "with its master gone it reads not connected, and is not polled" test "$(polls_of ridden)" = "$n"
 check "a host that may be logged in to has a master made" grep -q 'ControlMaster=auto' "$run/live.args"
 
 # live stops answering: marked down within one interval (1 s) and one poll

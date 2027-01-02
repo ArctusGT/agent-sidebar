@@ -203,11 +203,7 @@ pub fn render(hosts: &[Host], view: &View, frames: usize) -> Vec<String> {
         // the hotkey shows a session that is not stale where there is one
         group.sort_by_key(|s| is_stale(s, view.now));
         if group.is_empty() {
-            let note = if host.down {
-                "unreachable"
-            } else {
-                "no session"
-            };
+            let note = host.down.unwrap_or("no session");
             placeholder(
                 &*host.ssh_host,
                 &*host.relay,
@@ -316,7 +312,7 @@ fn render_session(
 }
 
 /// a host's heading: its ssh host and relay session, then its label in
-/// `colour`, `unreachable` if it did not answer, how its checkout stands
+/// `colour`, why it has no answer where it has none, how its checkout stands
 /// against the workstation's where it differs, the tools it lacks, and its
 /// update, with why one failed wrapped to `width` columns on the lines below,
 /// then a blank line, so the heading stands apart from the entries
@@ -330,8 +326,10 @@ fn header(host: &Host, colour: &str, width: i64) -> String {
         fields.join("\t"),
         paint(&host.label, &format!("1;{colour}"))
     );
-    if host.down {
-        item += &format!("  {}", paint("unreachable", RED));
+    if let Some(down) = host.down {
+        // a host not connected is no outage, so it is not in the red
+        let colour = if down == "unreachable" { RED } else { YELLOW };
+        item += &format!("  {}", paint(down, colour));
     }
     if let Some(standing) = host.health.standing {
         item += &format!("  {}", paint(standing.word(), YELLOW));
@@ -1161,7 +1159,7 @@ mod tests {
             label: label.into(),
             ssh_host: ssh.into(),
             relay: ssh.into(),
-            down: false,
+            down: None,
             on_show: None,
             sessions,
             health: Default::default(),
@@ -1265,7 +1263,7 @@ mod tests {
     #[test]
     fn a_slot_without_a_session_says_why() {
         let mut down = host_of("remote-1", &[]);
-        down.down = true;
+        down.down = Some("unreachable");
         let hosts = [host_of("local", &[]), down];
         let found = items(&hosts, "1\tremote-1\t~/x\n2\t\t~/y\n3\tgone\t~/z\n");
         let notes: Vec<(String, &str)> = found[..3]
@@ -1290,7 +1288,7 @@ mod tests {
             label: "remote-1".into(),
             ssh_host: "remote-1".into(),
             relay: "remote-1".into(),
-            down: false,
+            down: None,
             on_show: None,
             sessions: vec![],
             health: Default::default(),
@@ -1359,7 +1357,7 @@ mod tests {
                 label: ssh_host.into(),
                 ssh_host: ssh_host.into(),
                 relay: ssh_host.into(),
-                down: false,
+                down: None,
                 on_show: None,
                 sessions: vec![],
                 health: Default::default(),
@@ -1396,7 +1394,7 @@ mod tests {
                 label: "local".into(),
                 ssh_host: String::new(),
                 relay: String::new(),
-                down: false,
+                down: None,
                 on_show: None,
                 sessions: vec![],
                 health: Default::default(),
@@ -1458,7 +1456,7 @@ mod tests {
                 label: "local".into(),
                 ssh_host: String::new(),
                 relay: String::new(),
-                down: false,
+                down: None,
                 on_show: None,
                 sessions: vec![],
                 health: Default::default(),

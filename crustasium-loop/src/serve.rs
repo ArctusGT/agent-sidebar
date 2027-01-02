@@ -388,7 +388,7 @@ mod tests {
             label: "local".into(),
             ssh_host: String::new(),
             relay: String::new(),
-            down: false,
+            down: None,
             on_show: None,
             sessions,
             health: Default::default(),
