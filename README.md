@@ -296,6 +296,17 @@ was what failed, until an `:update` or `:connect` of that host succeeds.
 A failure under `local` stays until a later bare `:update` or `install.sh
 workstation` there succeeds.
 
+### Fonts
+
+Clawd is drawn in Unicode 16's block octants (U+1CD00 on, and the quadrants
+listed above `OCTANTS` in `crustasium-loop/src/frames.rs`), and the picker marks
+a repo with a session by the Nerd Font branch icon, U+E725. A terminal that
+draws block characters itself, as Ghostty does, needs only a Nerd Font. One
+that takes every character from a single font, as Termux does from
+`~/.termux/font.ttf`, shows a box for each glyph that font lacks: Adwaita Mono
+has the octants but not the icon, and JetBrainsMono Nerd Font the icon but not
+the octants.
+
 ### A session another account runs
 
 `claude-agent DIR` runs Claude Code as the local account `agent`, through
